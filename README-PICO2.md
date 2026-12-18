@@ -32,8 +32,8 @@ are disabled in both by `PICO2_NO_PSRAM=1`.
 | `shell.sh` selector | `--board pico2` (default) | `--board weact-rp2350` |
 | Flash / app store | 4 MB, 1 MB at `0x10300000` | 16 MB, 12 MB at `0x10400000` |
 | OpenOCD `FLASHSIZE` | `0x400000` | `0x1000000` |
-| UART0 TX / RX | GPIO0 / GPIO1 | GPIO12 / GPIO13 |
-| LED | GPIO25 | GPIO25 |
+| UART0 TX / RX | GPIO0 / GPIO1 (`uart_tx_pin=0`, `uart_rx_pin=1`) | GPIO12 / GPIO13 (`uart_tx_pin=12`, `uart_rx_pin=13`) |
+| LED | GPIO25 (`led_pin=25`) | GPIO25 (`led_pin=25`) |
 | microSD | SPI0 GPIO16–19, 12 MHz | SPI0 GPIO16–19, 12 MHz |
 | SRAM VRAM frames | 16 × 4 KB = **64 KB** (`frames_kb = 64`) | 24 × 4 KB = **96 KB** (`frames_kb = 96`) |
 | Process slots | **3** (`max_procs = guest_max_tasks = 3`) | **5** (`5 / 5`) |
@@ -370,9 +370,10 @@ files. Use `./shell.sh --board weact-rp2350 --root arm --test` (or
   parameterized flash length/app-store checks.
 - `CMakePresets.json` — `arm`/`riscv` (Pico 2) and `weact-arm`/`weact-riscv`
   (WeAct RP2350B) presets and build folders.
-- `cmake/board-rp2350-arm.cmake`, `cmake/board-rp2350-riscv.cmake` — LED
-  GPIO25, UART0 GPIO0/1 (`pico2`) or GPIO12/13 (`weact-rp2350`), no PSRAM,
-  no `PICO2_PSRAM_COPY`.
+- `cmake/board-rp2350-arm.cmake`, `cmake/board-rp2350-riscv.cmake` — board
+  pins from the selected JSON (`uart_tx_pin`/`uart_rx_pin`/`led_pin`: Pico 2
+  UART0 GPIO0/1 + LED GPIO25; WeAct RP2350B UART0 GPIO12/13 + LED GPIO25),
+  no PSRAM, no `PICO2_PSRAM_COPY`.
 - `tlb_smmu/src/ports/rp2350_uos_smp.cpp`,
   `tlb_smmu/src/ports/rp2350_uos_smp_rv.cpp` — skip PSRAM bring-up, SRAM
   L2 pool (32 tables), 32 MB window, optional SD swap.

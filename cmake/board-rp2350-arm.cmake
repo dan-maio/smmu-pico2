@@ -1,8 +1,8 @@
 # micro-os-plus::board for the ARM root: 2x Cortex-M33 on the RP2350
 # (Pico 2 / WeAct RP2350B), with the kernel's cortexm-pico2 platform files.
 # The same file set as the rp2350-unix-lite Makefile. Board pins come from
-# BOARD_PROFILE (CMakeLists.txt): Pico 2 UART0 GPIO0/1; WeAct RP2350B UART0
-# GPIO12/13; LED GPIO25 on both.
+# the selected profile JSON (cmake/os-config.cmake): pico2 UART0 GPIO0/1 and
+# LED GPIO25; weact-rp2350 UART0 GPIO12/13 and LED GPIO25.
 
 set (_p "${UOS_KERNEL_DIR}/tests/platforms/cortexm-pico2")
 
@@ -29,9 +29,9 @@ target_compile_definitions (
             "PICO2_NO_PSRAM=1"
             "__ARM_ARCH_8M_MAIN__"
             "SEMIHOST"
-            "PICO2_UART_TX_PIN=${BOARD_UART_TX}"
-            "PICO2_UART_RX_PIN=${BOARD_UART_RX}"
-            "PICO2_LED_PIN=${BOARD_LED}"
+            "PICO2_UART_TX_PIN=${CFG_UART_TX_PIN}"
+            "PICO2_UART_RX_PIN=${CFG_UART_RX_PIN}"
+            "PICO2_LED_PIN=${CFG_LED_PIN}"
             "PICO2_SYS_CLK_KHZ=${SYS_KHZ}"
 )
 

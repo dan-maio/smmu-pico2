@@ -2,7 +2,7 @@
  * rp2350_uos_smp.cpp - One-call RP2350 + µOS++ IIIe SMP port for tlb_smmu.
  *
  * Provides:
- *   - Early RP2350 bring-up (clocks 150/250 MHz, UART0, LED GP5, DWT, PSRAM
+ *   - Early RP2350 bring-up (clocks 150/250 MHz, UART0, board LED, DWT, PSRAM
  *     GP47 with 250 MHz QMI M1 timing, µOS++ free-store init)
  *   - Hardware SIO spinlock 31 for tlb_port_lock/unlock
  *   - Automatic per-thread tlb_space_t lookup via

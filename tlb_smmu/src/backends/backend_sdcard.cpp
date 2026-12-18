@@ -5,7 +5,7 @@
  * Features:
  *   - 25 MHz SPI1 pipelined multi-block CMD18/CMD25 transfers (8 x 512 B = 4 KB)
  *   - MBR Partition 2 (type 0x82) auto-discovery up to 1,024 MiB (1 GB swap)
- *   - Rapid ~20 Hz GP5 activity LED blink on SD I/O
+ *   - Rapid ~20 Hz board LED (GPIO25) activity blink on SD I/O
  *   - tlb_sd_clean_swap() to zero first + last 64 KB on app startup
  */
 
@@ -73,8 +73,9 @@ namespace
   uint32_t       g_led_last_cyc = 0u;
   tlb_sd_stats_t g_sd_stats     = { 0u, 0u, 0u };
 
-  /* Flash GP5 LED strictly during active SD-card transfers (~20 Hz flicker on
-   * sustained bursts, immediate flash on single ops, ALWAYS OFF when idle!). */
+  /* Flash the board LED (GPIO25 on Pico 2 and WeAct RP2350B) strictly during
+   * active SD-card transfers (~20 Hz flicker on sustained bursts, immediate
+   * flash on single ops, ALWAYS OFF when idle!). */
   void
   sd_led_begin (void)
   {

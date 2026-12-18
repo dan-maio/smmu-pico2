@@ -8,6 +8,20 @@
     "'step N' are read and defined already but used from that step on",
     "(docs/psram_flash_apps_design.md)."
   ],
+  "board": {
+    "uart_tx_pin": {
+      "value": 0,
+      "doc": "UART0 console TX on standard Raspberry Pi Pico 2 (GPIO0)"
+    },
+    "uart_rx_pin": {
+      "value": 1,
+      "doc": "UART0 console RX on standard Raspberry Pi Pico 2 (GPIO1)"
+    },
+    "led_pin": {
+      "value": 25,
+      "doc": "onboard status LED on standard Raspberry Pi Pico 2 (GPIO25)"
+    }
+  },
   "sram": {
     "frames_kb": {
       "value": 64,

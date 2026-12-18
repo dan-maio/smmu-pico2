@@ -459,6 +459,7 @@ where different:
 
 | Key | `pico2` [`weact-rp2350`] | Meaning |
 |---|---|---|
+| `uart_tx_pin`, `uart_rx_pin`, `led_pin` | `0`, `1`, `25` [`12`, `13`, `25`] | Board pins: UART0 console TX/RX and onboard LED GPIO (0–47) |
 | `frames_kb` | `64` [`96`] | SRAM page frames of the TLB (16 × 4 KB [`24 × 4 KB`]) |
 | `max_procs` | `3` [`5`] | apps running at once: each has a process-table entry (about 3 KB) and takes its memory from the SRAM pool |
 | `default_stack_kb` | `8` [`12`] | main-thread stack of an app that declares none (`UNIX_APP_NEEDS`, `docs/new_app.md`) |

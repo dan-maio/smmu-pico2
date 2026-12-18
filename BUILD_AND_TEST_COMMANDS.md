@@ -16,7 +16,7 @@ This project builds two profiles from the same source code:
 | Board flash | 4 MB | 16 MB |
 | App store | 1 MB reserved at `0x10300000` | 12 MB active at `0x10400000` |
 | UART0 | GPIO0 TX / GPIO1 RX | GPIO12 TX / GPIO13 RX |
-| LED | GPIO25 | GPIO25 |
+| LED | GPIO25 (`led_pin=25`) | GPIO25 (`led_pin=25`) |
 | microSD | SPI0 GPIO16–19, 12 MHz | SPI0 GPIO16–19, 12 MHz |
 | Flash app cache / data files | disabled | enabled (`flash put`, `sys_flash_map`/`mmap`) |
 | SRAM frames | 16 × 4 KB = 64 KB | 24 × 4 KB = 96 KB |
@@ -30,9 +30,12 @@ cd /home/dan/Downloads/PICO2/mmu-pico2
 ```
 
 On the WeAct RP2350B, connect the CMSIS-DAP probe's serial wires to **UART0
-GPIO12 (TX) / GPIO13 (RX)**. `shell.sh` selects the right pins and OpenOCD
-`FLASHSIZE` (`0x400000` for `pico2`, `0x1000000` for `weact-rp2350`)
-automatically from `--board`.
+GPIO12 (TX) / GPIO13 (RX)**. Board pins are parameters in the selected JSON
+(`board.uart_tx_pin`, `board.uart_rx_pin`, `board.led_pin`): Pico 2 uses
+UART0 GPIO0/1 and LED GPIO25; WeAct RP2350B uses UART0 GPIO12/13 and LED
+GPIO25. `shell.sh` selects the right board profile and OpenOCD `FLASHSIZE`
+(`0x400000` for `pico2`, `0x1000000` for `weact-rp2350`) automatically from
+`--board`.
 
 # 1. One-time tools and SD card
 

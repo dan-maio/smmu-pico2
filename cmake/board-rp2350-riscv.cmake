@@ -32,9 +32,9 @@ target_compile_definitions (
             "PICO2_NO_PSRAM=1"
             "TRACE"
             "SEMIHOST_TRAP_CHOSEN"
-            "PICO2_UART_TX_PIN=${BOARD_UART_TX}"
-            "PICO2_UART_RX_PIN=${BOARD_UART_RX}"
-            "PICO2_LED_PIN=${BOARD_LED}"
+            "PICO2_UART_TX_PIN=${CFG_UART_TX_PIN}"
+            "PICO2_UART_RX_PIN=${CFG_UART_RX_PIN}"
+            "PICO2_LED_PIN=${CFG_LED_PIN}"
             "PORT_GREETING=\"RP2350-UnixMixt-RV32-Root\""
             "PICO2_SYS_CLK_KHZ=${SYS_KHZ}"
 )

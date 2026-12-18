@@ -39,15 +39,9 @@ set_property (CACHE BOARD_PROFILE PROPERTY STRINGS pico2 weact-rp2350)
 if (BOARD_PROFILE STREQUAL "weact-rp2350")
   set (BOARD_TITLE "WeAct RP2350B")
   set (BOARD_DESC "WeAct RP2350B (RP2350B)")
-  set (BOARD_UART_TX 12)
-  set (BOARD_UART_RX 13)
-  set (BOARD_LED 25)
 elseif (BOARD_PROFILE STREQUAL "pico2")
   set (BOARD_TITLE "Pico 2")
   set (BOARD_DESC "standard Raspberry Pi Pico 2 (RP2350A)")
-  set (BOARD_UART_TX 0)
-  set (BOARD_UART_RX 1)
-  set (BOARD_LED 25)
 else ()
   message (FATAL_ERROR
     "BOARD_PROFILE='${BOARD_PROFILE}' is not one of: pico2, weact-rp2350")
@@ -95,15 +89,15 @@ endif ()
 add_subdirectory ("${SCL_DIR}" "${CMAKE_BINARY_DIR}/xpacks/SCL-shared-new" EXCLUDE_FROM_ALL)
 
 # --- Libraries --------------------------------------------------------------
+# The OS's build-time constants (board pins, slots, stacks, frames, app area,
+# flash): selected os_config*.json -> gen/os_config.h and CFG_* variables.
+include (cmake/os-config.cmake)
 if (CMAKE_SYSTEM_PROCESSOR STREQUAL "riscv")
   include (cmake/board-rp2350-riscv.cmake)
 else ()
   include (cmake/board-rp2350-arm.cmake)
 endif ()
 add_subdirectory (tlb_smmu)
-# The OS's build-time constants (slots, stacks, frames, app area, flash):
-# os_config.json -> gen/os_config.h.
-include (cmake/os-config.cmake)
 include (cmake/guest-apps.cmake)
 
 # --- The OS image -----------------------------------------------------------

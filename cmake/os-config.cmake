@@ -68,7 +68,8 @@ foreach (_i RANGE ${_last})
 endforeach ()
 
 # The checks: what the code relies on.
-foreach (_k FRAMES_KB MAX_PROCS DEFAULT_STACK_KB THREAD_STACK_KB UOS_THREADS_PER_PROC DEFAULT_HEAP_KB
+foreach (_k UART_TX_PIN UART_RX_PIN LED_PIN
+            FRAMES_KB MAX_PROCS DEFAULT_STACK_KB THREAD_STACK_KB UOS_THREADS_PER_PROC DEFAULT_HEAP_KB
             SRAM_POOL_KB_ARM SRAM_POOL_KB_RISCV L2_TABLES VRAM_WINDOW_MB GUEST_MAX_TASKS APP_AREA_BASE APP_AREA_KB APP_AREA_ALIGN
             APP_AREA_BLOCKS LIB_WINDOW_BASE LIB_WINDOW_KB LIB_AREA_KB PSRAM_HEAP_KB FLASH_BASE FLASH_MB
             APP_STORE_BASE APP_STORE_MB FLASH_APP_CACHE FLASH_DATA_FILES FLASH_CACHE_GLOBALS_KB)
@@ -82,6 +83,9 @@ function (_cfg_check msg)
     message (FATAL_ERROR "os_config.json: ${msg}")
   endif ()
 endfunction ()
+foreach (_k UART_TX_PIN UART_RX_PIN LED_PIN)
+  _cfg_check ("${_k} must be an RP2350 GPIO number 0 to 47" ${CFG_${_k}} GREATER_EQUAL 0 AND ${CFG_${_k}} LESS_EQUAL 47)
+endforeach ()
 _cfg_check ("max_procs must be at least 1" ${CFG_MAX_PROCS} GREATER_EQUAL 1)
 _cfg_check ("guest_max_tasks must be 1 to 11 (the 1 KB mailbox: 72 + 80 per task)" ${CFG_GUEST_MAX_TASKS} GREATER_EQUAL 1 AND ${CFG_GUEST_MAX_TASKS} LESS_EQUAL 11)
 _cfg_check ("l2_tables must be 1 to 256 (2 KB each)" ${CFG_L2_TABLES} GREATER_EQUAL 1 AND ${CFG_L2_TABLES} LESS_EQUAL 256)
