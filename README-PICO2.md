@@ -10,7 +10,7 @@ and two JSON parameter files:
   UART0 GPIO0/1, 16 SRAM frames, 3 processes, pools 160/128 KB.
 - **`weact-rp2350`** — **WeAct RP2350B Core Board (16 MB Flash, no PSRAM)**:
   `os_config-weact-rp2350.json`, **16 MB QSPI Flash**
-  (`0x10000000`–`0x10FFFFFF`), UART0 GPIO12/13, 24 SRAM frames,
+  (`0x10000000`–`0x10FFFFFF`), UART0 GPIO0/1, 24 SRAM frames,
   5 processes, defaults 12/6/3 KB, pools 160/120 KB, **flash app cache**
   (code/linked libraries run from flash, globals in 24 KB SRAM cache
   region) and **flash data files** enabled in the 12 MB app store.
@@ -32,7 +32,7 @@ are disabled in both by `PICO2_NO_PSRAM=1`.
 | `shell.sh` selector | `--board pico2` (default) | `--board weact-rp2350` |
 | Flash / app store | 4 MB, 1 MB at `0x10300000` | 16 MB, 12 MB at `0x10400000` |
 | OpenOCD `FLASHSIZE` | `0x400000` | `0x1000000` |
-| UART0 TX / RX | GPIO0 / GPIO1 (`uart_tx_pin=0`, `uart_rx_pin=1`) | GPIO12 / GPIO13 (`uart_tx_pin=12`, `uart_rx_pin=13`) |
+| UART0 TX / RX | GPIO0 / GPIO1 (`uart_tx_pin=0`, `uart_rx_pin=1`) | GPIO0 / GPIO1 (`uart_tx_pin=0`, `uart_rx_pin=1`) |
 | LED | GPIO25 (`led_pin=25`) | GPIO25 (`led_pin=25`) |
 | microSD | SPI0 GPIO16–19, 12 MHz | SPI0 GPIO16–19, 12 MHz |
 | SRAM VRAM frames | 16 × 4 KB = **64 KB** (`frames_kb = 64`) | 24 × 4 KB = **96 KB** (`frames_kb = 96`) |
@@ -78,11 +78,11 @@ SRAM VRAM frames (24 on `weact-rp2350`). To create a two-partition card with
 1 GB raw swap, run `sudo ./scripts/format-sdcard.sh /dev/sdX 1024` (erases the
 card).
 
-For the **WeAct RP2350B (`weact-rp2350`)** profile, wire UART0 to **GPIO12
-(TX) / GPIO13 (RX)** (the WeAct RP2350B convention used by the µOS++ WeAct
-board profile; LED is still GPIO25) and keep microSD on SPI0 **GPIO16–19**.
-The onboard 16 MB QSPI Flash is addressed with OpenOCD `FLASHSIZE
-0x1000000`. Both board profiles use the same SD partition layout.
+For the **WeAct RP2350B (`weact-rp2350`)** profile, UART0 is on the same
+pins as Pico 2: **GPIO0 (TX) / GPIO1 (RX)**, LED GPIO25. Keep microSD on
+SPI0 **GPIO16–19**. The onboard 16 MB QSPI Flash is addressed with OpenOCD
+`FLASHSIZE 0x1000000`. Both board profiles use the same UART0 and SD
+partition layout.
 
 ## What changed from `micro-os-tlb-smmu-elf-opt`
 
@@ -194,7 +194,7 @@ cmake --build --preset arm -j4
 cmake --preset riscv
 cmake --build --preset riscv -j4
 
-# WeAct RP2350B profile — 16 MB Flash, UART0 GPIO12/13, higher SRAM limits
+# WeAct RP2350B profile — 16 MB Flash, UART0 GPIO0/1, higher SRAM limits
 cmake --preset weact-arm
 cmake --build --preset weact-arm -j4
 cmake --preset weact-riscv
@@ -346,7 +346,7 @@ roots (ARM image ends `0x100ACBA0` with 6,432 B linker spare; RISC-V image
 ends `0x100BE4D0` with 53,008 B µOS++ heap, above the 46 KB assert), but has
 not been flashed or hardware-tested in this workspace. Its expected boot
 report is `flash ... 16 MB`, `24/24` free frames, `free` showing 160 KB ARM /
-120 KB RISC-V pools and 24 KB SRAM Cache Data, and UART0 on GPIO12/13. The
+120 KB RISC-V pools and 24 KB SRAM Cache Data, and UART0 on GPIO0/1. The
 WeAct profile also enables the flash app cache and data files:
 `exec hello-arm.elf` prints `caching hello-arm.elf in flash (...)` on the
 first run and runs from flash on later runs; `flash ls` shows the entries;
@@ -372,7 +372,7 @@ files. Use `./shell.sh --board weact-rp2350 --root arm --test` (or
   (WeAct RP2350B) presets and build folders.
 - `cmake/board-rp2350-arm.cmake`, `cmake/board-rp2350-riscv.cmake` — board
   pins from the selected JSON (`uart_tx_pin`/`uart_rx_pin`/`led_pin`: Pico 2
-  UART0 GPIO0/1 + LED GPIO25; WeAct RP2350B UART0 GPIO12/13 + LED GPIO25),
+  UART0 GPIO0/1 + LED GPIO25; WeAct RP2350B UART0 GPIO0/1 + LED GPIO25),
   no PSRAM, no `PICO2_PSRAM_COPY`.
 - `tlb_smmu/src/ports/rp2350_uos_smp.cpp`,
   `tlb_smmu/src/ports/rp2350_uos_smp_rv.cpp` — skip PSRAM bring-up, SRAM

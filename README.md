@@ -4,7 +4,7 @@ subtitle: "How it is built: xpm tools, cloning µOS++, patching, building with C
 date: "16 December 2026"
 ---
 
-> **Board profiles note:** This tree builds two no-PSRAM profiles from the same source and the selected JSON: **`pico2`** (default; standard Raspberry Pi Pico 2, RP2350A, 520 KB SRAM, 4 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config.json`) and **`weact-rp2350`** (WeAct RP2350B, 520 KB SRAM, 16 MB QSPI Flash, UART0 GPIO12/13, LED GPIO25, `os_config-weact-rp2350.json`). Both use microSD on **SPI0 GPIO16-19 (12 MHz)**; PSRAM-dependent features (PSRAM app area, PSRAM fast swap tier, PSRAM heap, PSRAM library windows) are **disabled** by `PICO2_NO_PSRAM=1`. The `weact-rp2350` profile enables the **flash app cache** (code/linked libraries in flash, globals in a 24 KB SRAM cache region) and **flash data files** (`flash put`, `sys_flash_map`/`mmap`) in its 12 MB app store at `0x10400000`; `pico2` keeps those disabled and reserves 1 MB at `0x10300000`. Unless stated otherwise, numbers below are the `pico2` profile: 32 MB VRAM window (32 SRAM L2 tables, 64 KB), 16 SRAM frames (64 KB), `max_procs = 3`, defaults 8 KB main stack / 4 KB heap / 2 KB thread stack, and SRAM pools 160 KB ARM / 128 KB RISC-V. The `weact-rp2350` profile has 24 SRAM frames (96 KB), `max_procs = 5`, defaults 12/6/3 KB, `uos_threads_per_proc = 2`, SRAM pools 160 KB ARM / 120 KB RISC-V, 24 KB SRAM cache globals, 16 MB Flash, and a 12 MB app store at `0x10400000` (the 32 MB window is unchanged). See [`README-PICO2.md`](README-PICO2.md) for the full profile summary. Build with `cmake --preset weact-arm` / `weact-riscv` or `./shell.sh --board weact-rp2350 --root arm|riscv`.
+> **Board profiles note:** This tree builds two no-PSRAM profiles from the same source and the selected JSON: **`pico2`** (default; standard Raspberry Pi Pico 2, RP2350A, 520 KB SRAM, 4 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config.json`) and **`weact-rp2350`** (WeAct RP2350B, 520 KB SRAM, 16 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config-weact-rp2350.json`). Both use microSD on **SPI0 GPIO16-19 (12 MHz)**; PSRAM-dependent features (PSRAM app area, PSRAM fast swap tier, PSRAM heap, PSRAM library windows) are **disabled** by `PICO2_NO_PSRAM=1`. The `weact-rp2350` profile enables the **flash app cache** (code/linked libraries in flash, globals in a 24 KB SRAM cache region) and **flash data files** (`flash put`, `sys_flash_map`/`mmap`) in its 12 MB app store at `0x10400000`; `pico2` keeps those disabled and reserves 1 MB at `0x10300000`. Unless stated otherwise, numbers below are the `pico2` profile: 32 MB VRAM window (32 SRAM L2 tables, 64 KB), 16 SRAM frames (64 KB), `max_procs = 3`, defaults 8 KB main stack / 4 KB heap / 2 KB thread stack, and SRAM pools 160 KB ARM / 128 KB RISC-V. The `weact-rp2350` profile has 24 SRAM frames (96 KB), `max_procs = 5`, defaults 12/6/3 KB, `uos_threads_per_proc = 2`, SRAM pools 160 KB ARM / 120 KB RISC-V, 24 KB SRAM cache globals, 16 MB Flash, and a 12 MB app store at `0x10400000` (the 32 MB window is unchanged). See [`README-PICO2.md`](README-PICO2.md) for the full profile summary. Build with `cmake --preset weact-arm` / `weact-riscv` or `./shell.sh --board weact-rp2350 --root arm|riscv`.
 
 
 # Pico 2 (no PSRAM, 4 MB Flash) port
@@ -308,7 +308,7 @@ To refresh them after changing the kernel branch:
 cmake --preset arm   && cmake --build --preset arm     # -> build/arm/rp2350-unix-lite.elf
 cmake --preset riscv && cmake --build --preset riscv   # -> build/riscv/rp2350-unix-mixt-rv.elf
 
-# WeAct RP2350B profile (os_config-weact-rp2350.json, 16 MB flash, UART0 GPIO12/13)
+# WeAct RP2350B profile (os_config-weact-rp2350.json, 16 MB flash, UART0 GPIO0/1)
 cmake --preset weact-arm   && cmake --build --preset weact-arm     # -> build/weact-arm/rp2350-unix-lite.elf
 cmake --preset weact-riscv && cmake --build --preset weact-riscv   # -> build/weact-riscv/rp2350-unix-mixt-rv.elf
 ```
@@ -336,8 +336,8 @@ toolchain's: `CMAKE_SYSTEM_PROCESSOR` is `arm` or `riscv`.
    stops: "run scripts/clone-deps.sh first".
 4. **Defines the board** `micro-os-plus::board` with
    `cmake/board-rp2350-arm.cmake` or `cmake/board-rp2350-riscv.cmake`;
-   `BOARD_PROFILE` selects the UART pins (GPIO0/1 for `pico2`, GPIO12/13
-   for `weact-rp2350`) and LED (GPIO25).
+   the selected profile JSON selects the UART pins (GPIO0/1 on both `pico2`
+   and `weact-rp2350`) and LED (GPIO25).
 5. **Adds the MMU library** `tlb-smmu::tlb-smmu` (`tlb_smmu/CMakeLists.txt`).
 6. **Reads the selected profile JSON** (`os_config.json` for `pico2`,
    `os_config-weact-rp2350.json` for `weact-rp2350`) and writes
@@ -414,7 +414,7 @@ only what changed.
 
 | Option | Default | Meaning |
 |---|---|---|
-| `BOARD_PROFILE` | `pico2` | board/resource profile and JSON file: `pico2` (`os_config.json`, 4 MB Flash, UART0 GPIO0/1) or `weact-rp2350` (`os_config-weact-rp2350.json`, 16 MB Flash, UART0 GPIO12/13) |
+| `BOARD_PROFILE` | `pico2` | board/resource profile and JSON file: `pico2` (`os_config.json`, 4 MB Flash, UART0 GPIO0/1) or `weact-rp2350` (`os_config-weact-rp2350.json`, 16 MB Flash, UART0 GPIO0/1) |
 | `PICO2_NO_PSRAM` | `ON` | no PSRAM on both profiles: SRAM L2 pool, lean boot, no flash cache/data files |
 | `SYS_KHZ` | `250000` | system clock, kHz |
 | `SD_SPI_MHZ` | `12` | SD clock, MHz (`shell.sh --sd-mhz`; 12 MHz validated on Pico 2) |
@@ -459,7 +459,7 @@ where different:
 
 | Key | `pico2` [`weact-rp2350`] | Meaning |
 |---|---|---|
-| `uart_tx_pin`, `uart_rx_pin`, `led_pin` | `0`, `1`, `25` [`12`, `13`, `25`] | Board pins: UART0 console TX/RX and onboard LED GPIO (0–47) |
+| `uart_tx_pin`, `uart_rx_pin`, `led_pin` | `0`, `1`, `25` [same] | Board pins: UART0 console TX/RX and onboard LED GPIO (0–47) |
 | `frames_kb` | `64` [`96`] | SRAM page frames of the TLB (16 × 4 KB [`24 × 4 KB`]) |
 | `max_procs` | `3` [`5`] | apps running at once: each has a process-table entry (about 3 KB) and takes its memory from the SRAM pool |
 | `default_stack_kb` | `8` [`12`] | main-thread stack of an app that declares none (`UNIX_APP_NEEDS`, `docs/new_app.md`) |
@@ -586,7 +586,7 @@ image is byte-identical whatever folder the project is in.
 ./shell.sh --cmd "ls"              # run one shell command, print the reply
 ./shell.sh --dev /dev/ttyACM1 ...  # serial port (default: auto-detect CMSIS-DAP probe)
 
-# WeAct RP2350B profile (16 MB flash, UART0 GPIO12/13, higher SRAM limits)
+# WeAct RP2350B profile (16 MB flash, UART0 GPIO0/1, higher SRAM limits)
 ./shell.sh --board weact-rp2350 --root arm --mux
 ./shell.sh --board weact-rp2350 --root riscv --test
 ```

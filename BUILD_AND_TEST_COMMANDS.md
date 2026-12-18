@@ -15,7 +15,7 @@ This project builds two profiles from the same source code:
 | Build folders | `build/arm`, `build/riscv` | `build/weact-arm`, `build/weact-riscv` |
 | Board flash | 4 MB | 16 MB |
 | App store | 1 MB reserved at `0x10300000` | 12 MB active at `0x10400000` |
-| UART0 | GPIO0 TX / GPIO1 RX | GPIO12 TX / GPIO13 RX |
+| UART0 | GPIO0 TX / GPIO1 RX | GPIO0 TX / GPIO1 RX |
 | LED | GPIO25 (`led_pin=25`) | GPIO25 (`led_pin=25`) |
 | microSD | SPI0 GPIO16–19, 12 MHz | SPI0 GPIO16–19, 12 MHz |
 | Flash app cache / data files | disabled | enabled (`flash put`, `sys_flash_map`/`mmap`) |
@@ -29,13 +29,12 @@ All commands below are run from the project directory:
 cd /home/dan/Downloads/PICO2/mmu-pico2
 ```
 
-On the WeAct RP2350B, connect the CMSIS-DAP probe's serial wires to **UART0
-GPIO12 (TX) / GPIO13 (RX)**. Board pins are parameters in the selected JSON
-(`board.uart_tx_pin`, `board.uart_rx_pin`, `board.led_pin`): Pico 2 uses
-UART0 GPIO0/1 and LED GPIO25; WeAct RP2350B uses UART0 GPIO12/13 and LED
-GPIO25. `shell.sh` selects the right board profile and OpenOCD `FLASHSIZE`
-(`0x400000` for `pico2`, `0x1000000` for `weact-rp2350`) automatically from
-`--board`.
+Both boards use the same UART0 wiring: connect the CMSIS-DAP probe's serial
+wires to **GPIO0 (TX) / GPIO1 (RX)**. Board pins are parameters in the
+selected JSON (`board.uart_tx_pin = 0`, `board.uart_rx_pin = 1`,
+`board.led_pin = 25` for both profiles). `shell.sh` selects the right board
+profile and OpenOCD `FLASHSIZE` (`0x400000` for `pico2`, `0x1000000` for
+`weact-rp2350`) automatically from `--board`.
 
 # 1. One-time tools and SD card
 
@@ -77,7 +76,7 @@ cmake --build --preset arm -j4
 cmake --preset riscv
 cmake --build --preset riscv -j4
 
-# WeAct RP2350B (16 MB flash, UART0 GPIO12/13)
+# WeAct RP2350B (16 MB flash, UART0 GPIO0/1)
 cmake --preset weact-arm
 cmake --build --preset weact-arm -j4
 
@@ -127,7 +126,7 @@ flashing but still resets the board.
 ## WeAct RP2350B (`weact-rp2350`)
 
 ```sh
-# ARM root (UART0 GPIO12/13)
+# ARM root (UART0 GPIO0/1)
 ./shell.sh --board weact-rp2350 --root arm
 
 # RISC-V root

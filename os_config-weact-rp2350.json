@@ -14,12 +14,12 @@
   ],
   "board": {
     "uart_tx_pin": {
-      "value": 12,
-      "doc": "UART0 console TX on WeAct RP2350B (GPIO12)"
+      "value": 0,
+      "doc": "UART0 console TX on WeAct RP2350B (GPIO0, same as Pico 2)"
     },
     "uart_rx_pin": {
-      "value": 13,
-      "doc": "UART0 console RX on WeAct RP2350B (GPIO13)"
+      "value": 1,
+      "doc": "UART0 console RX on WeAct RP2350B (GPIO1, same as Pico 2)"
     },
     "led_pin": {
       "value": 25,

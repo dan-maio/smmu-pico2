@@ -7,7 +7,7 @@
 #
 # Choose the board/resource profile (same source, selected JSON):
 #   --board pico2              (default) 4 MB Flash, UART0 GPIO0/1, os_config.json
-#   --board weact-rp2350       16 MB Flash, UART0 GPIO12/13, higher SRAM limits,
+#   --board weact-rp2350       16 MB Flash, UART0 GPIO0/1, higher SRAM limits,
 #                              os_config-weact-rp2350.json
 #
 # Usage:
