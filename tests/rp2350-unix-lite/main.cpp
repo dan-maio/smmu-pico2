@@ -2666,10 +2666,66 @@ static blk_area_t s_cdata{ kAppAreaBase + kCodeAreaBytes, kCacheDataBytes,
                            kAppAreaAlign, kMaxCachedApps, s_cdata_v, 0u,
                            &s_area_mtx };
 
+/* Without PSRAM a flash-cached app still needs a writable, stable address
+ * for its globals (its code in flash was linked for that address). This
+ * small SRAM cache-globals region is used instead of the PSRAM cache-data
+ * area when FLASH_CACHE_GLOBALS_KB is set; entries reserve blocks in it
+ * exactly as on the PSRAM path. */
+constexpr uint32_t kSramCacheBytes = FLASH_CACHE_GLOBALS_KB * 1024u;
+static uint8_t     s_sram_cdata_storage[kSramCacheBytes ? kSramCacheBytes : 1u]
+    __attribute__ ((aligned (32)));
+static blk_t       s_sram_cdata_v[kMaxCachedApps];
+static blk_area_t  s_sram_cdata{ 0u, kSramCacheBytes, kAppAreaAlign, kMaxCachedApps,
+                                 s_sram_cdata_v, 0u, &s_area_mtx };
+
 static bool
 app_area_ok (void)
 {
   return tlb_uos_psram_ok ();
+}
+
+static bool
+cache_enabled (void)
+{
+  return FLASH_APP_CACHE != 0u
+         && (tlb_uos_psram_ok () || kSramCacheBytes >= kAppAreaAlign);
+}
+
+static uint32_t
+sram_cache_base (void)
+{
+  return static_cast<uint32_t> (reinterpret_cast<uintptr_t> (s_sram_cdata_storage));
+}
+
+static blk_area_t&
+cache_data_area (void)
+{
+  if (tlb_uos_psram_ok ())
+    return s_cdata;
+  s_sram_cdata.base = sram_cache_base ();
+  return s_sram_cdata;
+}
+
+/* Cached globals blocks are encoded as a non-zero offset from the cache
+ * area's base (PSRAM: from kAppAreaBase; SRAM: from s_sram_cdata_storage,
+ * biased by 1 so offset 0 means "none"). */
+static uint32_t
+cache_data_off (const void* blk)
+{
+  if (tlb_uos_psram_ok ())
+    return static_cast<uint32_t> (reinterpret_cast<uintptr_t> (blk)) - kAppAreaBase;
+  return static_cast<uint32_t> (reinterpret_cast<uintptr_t> (blk))
+         - sram_cache_base () + 1u;
+}
+
+static uint8_t*
+cache_data_addr (uint32_t off)
+{
+  if (tlb_uos_psram_ok ())
+    return reinterpret_cast<uint8_t*> (static_cast<uintptr_t> (kAppAreaBase + off));
+  if (off == 0u)
+    return nullptr;
+  return s_sram_cdata_storage + (off - 1u);
 }
 
 /* -------------------------------------------------------------------------
@@ -3505,8 +3561,11 @@ cache_data_block_free (unsigned idx, const flash_dir_ent& e)
 {
   if (idx < kFlashDirEntries && s_blk_owned[idx] && e.kind == FK_APP
       && e.data_blk != 0u && e.data_bytes != 0u)
-    blk_free (s_cdata, reinterpret_cast<uint8_t*> (
-                           static_cast<uintptr_t> (kAppAreaBase + e.data_blk)));
+    {
+      uint8_t* b = cache_data_addr (e.data_blk);
+      if (b != nullptr)
+        blk_free (cache_data_area (), b);
+    }
   if (idx < kFlashDirEntries)
     s_blk_owned[idx] = false;
 }
@@ -3551,9 +3610,15 @@ cache_same_name (const char* filename, unsigned slot, const flash_dir_ent& ne, u
 static uint8_t*
 cache_data_take_at (uint32_t app_off, uint32_t len)
 {
-  if (app_off < kCodeAreaBytes)
+  if (tlb_uos_psram_ok ())
+    {
+      if (app_off < kCodeAreaBytes)
+        return nullptr;
+      return blk_take_at (s_cdata, app_off - kCodeAreaBytes, len);
+    }
+  if (app_off == 0u)
     return nullptr;
-  return blk_take_at (s_cdata, app_off - kCodeAreaBytes, len);
+  return blk_take_at (cache_data_area (), app_off - 1u, len);
 }
 
 /* Drop the oldest app cache entry that is not running, freeing its
@@ -3723,7 +3788,7 @@ flash_store_init (void)
 {
   build_id_compute ();
   dir_load ();
-  if (!app_area_ok () || s_dir_copy < 0)
+  if (!cache_enabled () || s_dir_copy < 0)
     return;
   /* Reserve the globals blocks of the cached apps, but never more than the
    * app area can hold beside the running apps. Above kMaxCachedApps the
@@ -3818,8 +3883,13 @@ static int
 cache_lookup (unsigned slot, const char* filename, const uint8_t* file, uint32_t flen,
               uint16_t machine, cache_hit_t* hit)
 {
-  if (!s_flash_ready || !app_area_ok () || s_dir_copy < 0 || s_cache_disabled)
+  if (!s_flash_ready || !cache_enabled () || s_cache_disabled)
     return -1;
+  if (s_dir_copy < 0)
+    {
+      g_cache_misses++;
+      return 0; /* empty store: the first exec creates the directory */
+    }
   const uint32_t crc = crc32_ieee (file, flen);
   const uint32_t nh  = name_hash_ci (filename);
   for (unsigned i = 1u; i < kFlashDirEntries; ++i)
@@ -4530,7 +4600,7 @@ unit_evict_one (void)
 static bool
 libfile_store_ok (void)
 {
-  return s_flash_ready && app_area_ok () && s_dir_copy >= 0 && !s_cache_disabled;
+  return s_flash_ready && cache_enabled () && !s_cache_disabled;
 }
 
 static bool
@@ -4582,21 +4652,22 @@ libfile_get (const char* name, uint32_t size)
   flash_obj_hdr& h = *ht.p;
   unsigned       old_idx[4];
   unsigned       nold = 0u;
-  for (unsigned i = 1u; i < kFlashDirEntries; ++i)
-    {
-      flash_dir_ent e;
-      std::memcpy (&e, dir_ent_at (s_dir_copy, i), sizeof (e));
-      if (!ent_valid (e) || e.kind != FK_LIBFILE || e.name_hash != nh || !obj_read (e, &h)
-          || strcasecmp (h.name, name) != 0)
-        continue;
-      if (e.key_size == sz && e.key_crc == crc && h.data_bytes == sz)
-        {
-          pin_extent (e.extent);
-          return reinterpret_cast<const uint8_t*> (kAppStoreBase + e.extent + h.data_off);
-        }
-      if (nold < 4u && !unit_pinned (e.extent))
-        old_idx[nold++] = i; /* an older copy: replaced */
-    }
+  if (s_dir_copy >= 0)
+    for (unsigned i = 1u; i < kFlashDirEntries; ++i)
+      {
+        flash_dir_ent e;
+        std::memcpy (&e, dir_ent_at (s_dir_copy, i), sizeof (e));
+        if (!ent_valid (e) || e.kind != FK_LIBFILE || e.name_hash != nh || !obj_read (e, &h)
+            || strcasecmp (h.name, name) != 0)
+          continue;
+        if (e.key_size == sz && e.key_crc == crc && h.data_bytes == sz)
+          {
+            pin_extent (e.extent);
+            return reinterpret_cast<const uint8_t*> (kAppStoreBase + e.extent + h.data_off);
+          }
+        if (nold < 4u && !unit_pinned (e.extent))
+          old_idx[nold++] = i; /* an older copy: replaced */
+      }
 
   /* Copy it: the file in pieces through a sector buffer, then the header. */
   const uint32_t data_off     = MU_FLASH_SECTOR;
@@ -5160,7 +5231,7 @@ cache_build (unsigned slot, const char* filename, const uint8_t* file, uint32_t 
 {
   proc_slot_t* p = &s_procs[slot];
   (void)area_sz;
-  if (!s_flash_ready || !app_area_ok () || s_cache_disabled || flen < 52u)
+  if (!s_flash_ready || !cache_enabled () || s_cache_disabled || flen < 52u)
     return 1;
   lib_scan_t& s = s_scan;
   if (lib_scan (filename, file, flen, area, 0u, file_at, guest, &s) != 0)
@@ -5224,14 +5295,15 @@ cache_build (unsigned slot, const char* filename, const uint8_t* file, uint32_t 
       cache_note ("no SRAM pool block"); shprintf ("cache: no SRAM pool block\n");
       return 1;
     }
-  uint8_t* data_blk = blk_alloc (s_cdata, data_mem);
+  blk_area_t& cdata = cache_data_area ();
+  uint8_t*    data_blk = blk_alloc (cdata, data_mem);
   while (data_blk == nullptr && cache_evict_one ())
-    data_blk = blk_alloc (s_cdata, data_mem);
+    data_blk = blk_alloc (cdata, data_mem);
   auto fail = [&] (const char* what) {
     cache_note (what);
     shprintf ("cache: %s\n", what);
     if (data_blk != nullptr)
-      blk_free (s_cdata, data_blk);
+      blk_free (cdata, data_blk);
     blk_free (pool (), p->blk);
     p->blk = nullptr;
     return 1;
@@ -5278,7 +5350,7 @@ cache_build (unsigned slot, const char* filename, const uint8_t* file, uint32_t 
   h.code_bytes     = a.code_used;
   h.data_off       = data_off;
   h.data_bytes     = data_mem;
-  h.data_blk       = data_blk_addr - kAppAreaBase;
+  h.data_blk       = cache_data_off (data_blk);
   h.data_bytes_mem = data_mem;
   h.entry_off      = a.entry_off;
   h.app_data_bytes = a.data_used;
@@ -5379,8 +5451,9 @@ cache_start (unsigned slot, const char* filename, const cache_hit_t& hit,
   (void)filename;
   proc_slot_t*         p        = &s_procs[slot];
   const flash_obj_hdr& h        = hit.hdr;
-  uint8_t*             data_blk = reinterpret_cast<uint8_t*> (
-      static_cast<uintptr_t> (kAppAreaBase + hit.ent.data_blk));
+  uint8_t*             data_blk = cache_data_addr (hit.ent.data_blk);
+  if (data_blk == nullptr || hit.ent.data_blk == 0u)
+    return 1;
 
   p->blk = blk_alloc (pool (), nd.heap + nd.stack);
   if (p->blk == nullptr)
@@ -5393,6 +5466,221 @@ cache_start (unsigned slot, const char* filename, const cache_hit_t& hit,
   if (h.data_bytes_mem > h.data_bytes)
     std::memset (data_blk + h.data_bytes, 0, h.data_bytes_mem - h.data_bytes);
   if (cache_setup (slot, hit.ent, h, data_blk, nd, guest) != 0)
+    {
+      cache_unsetup (p);
+      blk_free (pool (), p->blk);
+      p->blk = nullptr;
+      return 1;
+    }
+  return 0;
+}
+
+/* Cache an app in flash without PSRAM: its code and linked libraries are
+ * written to the app store and run in place; its globals live in a block
+ * of the SRAM cache-globals region (FLASH_CACHE_GLOBALS_KB). All the
+ * app's libraries are linked with it (no per-slot PSRAM library window),
+ * so the entry is reusable in any process slot. 0: cached and ready;
+ * 1: fall back to the normal SRAM loader. */
+static int
+cache_build_sram (unsigned slot, const char* filename, const uint8_t* file,
+                  uint32_t flen, uint16_t machine, const app_needs_t& nd,
+                  bool guest, uint8_t* area, uint32_t area_sz, uint32_t file_at)
+{
+  (void)area_sz;
+  proc_slot_t* p = &s_procs[slot];
+  if (!s_flash_ready || !cache_enabled () || s_cache_disabled || flen < 52u)
+    return 1;
+  lib_scan_t& s = s_scan;
+  if (lib_scan (filename, file, flen, area, 0u, file_at, guest, &s) != 0)
+    {
+      cache_note ("library scan failed");
+      return 1;
+    }
+  for (unsigned q = 0u; q < s.n; ++q)
+    s.shared[q] = false;
+  s.napp   = s.n;
+  s.nunits = 0u;
+  struct unpin_t
+  {
+    ~unpin_t () { s_npin = 0u; }
+  } unpin;
+
+  uint32_t code_b = 0u, data_b = 0u;
+  elf_split_bytes (file, flen, &code_b, &data_b);
+  code_b += 64u;
+  data_b += 64u;
+  if (s.napp != 0u)
+    {
+      uint32_t c = 0u, d = 0u, x = 0u;
+      lib_split_bound (s, false, &c, &d, &x);
+      code_b += c;
+      data_b += d;
+    }
+  const bool     hdr_in_blk = s.napp != 0u;
+  const uint32_t grp_off    = hdr_in_blk ? kLibHdrBytes : 0u;
+  const uint32_t data_mem   = (grp_off + data_b + 7u) & ~7u;
+
+  uint8_t* code_buf = blk_alloc (pool (), code_b);
+  if (code_buf == nullptr)
+    {
+      cache_note ("no SRAM for the code");
+      return 1;
+    }
+  blk_area_t& cdata    = cache_data_area ();
+  uint8_t*    data_blk = blk_alloc (cdata, data_mem);
+  while (data_blk == nullptr && cache_evict_one ())
+    data_blk = blk_alloc (cdata, data_mem);
+  if (data_blk == nullptr)
+    {
+      blk_free (pool (), code_buf);
+      cache_note ("no globals block");
+      shprintf ("cache: no globals block\n");
+      return 1;
+    }
+  std::memset (data_blk, 0, data_mem);
+  const uint32_t data_blk_addr
+      = static_cast<uint32_t> (reinterpret_cast<uintptr_t> (data_blk));
+  auto fail_pre = [&] (const char* what) {
+    cache_note (what);
+    shprintf ("cache: %s\n", what);
+    blk_free (cdata, data_blk);
+    blk_free (pool (), code_buf);
+    return 1;
+  };
+
+  const uint32_t code_off = MU_FLASH_SECTOR;
+  const uint32_t data_off
+      = (code_off + code_b + MU_FLASH_SECTOR - 1u) & ~(MU_FLASH_SECTOR - 1u);
+  const uint32_t extent_bytes
+      = data_off + ((data_mem + MU_FLASH_SECTOR - 1u) & ~(MU_FLASH_SECTOR - 1u));
+  uint32_t extent = 0u;
+  if (extent_alloc (extent_bytes, &extent) != 0)
+    return fail_pre ("no extent");
+
+  lib_hdr_t* hdr = hdr_in_blk ? reinterpret_cast<lib_hdr_t*> (data_blk) : nullptr;
+  lib_link_t link{ guest,
+                   hdr ? static_cast<uint32_t> (reinterpret_cast<uintptr_t> (&hdr->sys)) : 0u,
+                   nullptr, nullptr, 0u };
+  static app_link_out_t s_link_out;
+  app_link_out_t&        a = s_link_out;
+  if (app_link (filename, file, flen, &s, code_buf, code_b,
+                kAppStoreBase + extent + code_off, data_blk + grp_off,
+                data_mem - grp_off, data_blk_addr + grp_off, link, &a)
+      != 0)
+    return fail_pre ("app link failed");
+
+  pool_tmp<flash_obj_hdr> ht;
+  if (ht.p == nullptr)
+    return fail_pre ("no pool block for the object header");
+  flash_obj_hdr& h = *ht.p;
+  h                = flash_obj_hdr{};
+  h.magic          = kObjMagic;
+  h.header_bytes   = sizeof (h);
+  std::snprintf (h.name, sizeof h.name, "%s", filename);
+  h.kind               = FK_APP;
+  h.isa                = machine;
+  h.file_size          = flen;
+  h.file_crc           = crc32_ieee (file, flen);
+  h.build_id           = g_build_id;
+  h.code_off           = code_off;
+  h.code_bytes         = a.code_used;
+  h.data_off           = data_off;
+  h.data_bytes         = data_mem;
+  h.data_blk           = cache_data_off (data_blk);
+  h.data_bytes_mem     = data_mem;
+  h.entry_off          = a.entry_off;
+  h.app_data_bytes     = a.data_used;
+  h.lib_data_off       = grp_off;
+  h.lib_hdr_off        = 0u;
+  h.app_init_off       = a.init_count ? a.init_base - data_blk_addr : 0u;
+  h.app_init_count     = a.init_count;
+  h.app_fini_off       = a.fini_count ? a.fini_base - data_blk_addr : 0u;
+  h.app_fini_count     = a.fini_count;
+  h.app_exidx_off      = a.exidx_count ? a.exidx_base - kAppStoreBase - extent : 0u;
+  h.app_exidx_count    = a.exidx_count;
+  h.unix_sys_off       = a.unix_sys ? a.unix_sys - data_blk_addr : 0u;
+  h.has_unix_sys       = a.unix_sys ? 1u : 0u;
+  h.needs_stack        = nd.stack;
+  h.needs_heap         = nd.heap;
+  h.needs_thread_stack = nd.thread_stack;
+  h.nlibs              = a.nrt;
+  for (unsigned i = 0u; i < a.nrt; ++i)
+    h.libs[i] = { a.rt[i].init_count ? a.rt[i].init_base - data_blk_addr : 0u,
+                  a.rt[i].init_count,
+                  a.rt[i].fini_count ? a.rt[i].fini_base - data_blk_addr : 0u,
+                  a.rt[i].fini_count };
+  h.nlibfiles = 0u;
+  for (unsigned q = 0u; q < s.n; ++q)
+    {
+      flash_libfile_disk& lf = h.libfiles[h.nlibfiles++];
+      std::snprintf (lf.name, sizeof lf.name, "%s", s.name[q]);
+      lf.size = s.size[q];
+      lf.crc  = s.crc[q];
+    }
+  h.slot   = 0u;
+  h.nunits = 0u;
+  h.crc    = obj_crc (h);
+
+  if (!flash_txn_begin ())
+    return fail_pre ("flash transaction failed");
+  flash_write_bytes (store_rel (extent), &h, sizeof (h));
+  flash_write_bytes (store_rel (extent + code_off), code_buf, a.code_used);
+  flash_write_bytes (store_rel (extent + data_off), data_blk, data_mem);
+  if (!flash_txn_end ())
+    return fail_pre ("flash write abandoned");
+  blk_free (pool (), code_buf);
+  code_buf = nullptr;
+
+  p->blk = blk_alloc (pool (), nd.heap + nd.stack);
+  if (p->blk == nullptr)
+    {
+      cache_note ("no SRAM pool block");
+      shprintf ("cache: no SRAM pool block\n");
+      blk_free (cdata, data_blk);
+      return 1;
+    }
+
+  flash_dir_ent e{};
+  e.magic        = kEntMagic;
+  e.state        = 0xFFFFFFFFu;
+  e.kind         = FK_APP;
+  e.isa          = machine;
+  e.name_hash    = name_hash_ci (filename);
+  e.key_size     = flen;
+  e.key_crc      = h.file_crc;
+  e.key_build    = g_build_id;
+  e.extent       = extent;
+  e.extent_bytes = extent_bytes;
+  e.data_blk     = h.data_blk;
+  e.data_bytes   = data_mem;
+  e.reserved[0]  = 0u;
+  unsigned      old_idx[4];
+  flash_dir_ent old_ent[4];
+  while (!dir_has_free ()
+         && (cache_evict_one () || libfile_evict_one () || unit_evict_one ()))
+    {
+    }
+  const unsigned nold    = cache_same_name (filename, slot, e, old_idx, old_ent, 4u);
+  unsigned       new_idx = 0u;
+  e.generation           = s_dir_gen + 1u;
+  e.crc                  = ent_crc (e);
+  if (dir_add (e, old_idx, nold, &new_idx) != 0)
+    {
+      cache_note ("directory add failed");
+      shprintf ("cache: directory add failed\n");
+      blk_free (pool (), p->blk);
+      p->blk = nullptr;
+      blk_free (cdata, data_blk);
+      return 1;
+    }
+  for (unsigned k = 0u; k < nold; ++k)
+    cache_data_block_free (old_idx[k], old_ent[k]);
+  s_blk_owned[new_idx] = true;
+  shprintf ("  caching %s in flash (%lu KB code, %lu KB globals, libraries linked in)\n",
+            filename, static_cast<unsigned long> ((a.code_used + 1023u) >> 10),
+            static_cast<unsigned long> ((data_mem + 1023u) >> 10));
+
+  if (cache_setup (slot, e, h, data_blk, nd, guest) != 0)
     {
       cache_unsetup (p);
       blk_free (pool (), p->blk);
@@ -6656,6 +6944,96 @@ guest_proxy_func (void*)
 
 static int proc_launch (unsigned slot, const char* filename, int nargs,
                         char* const* args, bool is_guest_app, uint32_t flen);
+static bool fat_file_size (const char* name, uint32_t* size);
+
+constexpr int kProcCacheFallback = -123456;
+
+/* No-PSRAM flash cache path: try to run/fill a cache entry before the normal
+ * SRAM loader. The file is read into a pool workspace (with room for the
+ * library scan's module sets), and the cache build links into a separate
+ * pool code buffer and the SRAM cache-globals area, so the process's own
+ * heap/stack block remains available. Returns kProcCacheFallback when the
+ * normal loader should run instead (e.g. UNIX_CODE_IN_SRAM, cache off, or
+ * no room in the cache area). */
+static int
+proc_spawn_cached_nopsram (unsigned slot, const char* filename, int nargs,
+                           char* const* args)
+{
+  proc_slot_t* p   = &s_procs[slot];
+  uint32_t     fsz = 0u;
+  if (!fat_file_size (filename, &fsz) || fsz < 52u)
+    return kProcCacheFallback;
+  const uint32_t set_bytes = (sizeof (reloc::module_set) + 7u) & ~7u;
+  uint32_t       ws_sz     = fsz + 2u * set_bytes + 4096u + 16u;
+  ws_sz                    = (ws_sz + kPoolAlign - 1u) & ~(kPoolAlign - 1u);
+  uint8_t* ws              = blk_alloc (pool (), ws_sz);
+  if (ws == nullptr)
+    return kProcCacheFallback;
+  auto fallback = [&] () {
+    if (ws != nullptr)
+      blk_free (pool (), ws);
+    p->code_blk      = nullptr;
+    p->lib_code_base = 0u;
+    p->nux           = 0u;
+    p->nlibs         = 0u;
+    p->blk           = nullptr;
+    p->blk_len       = 0u;
+    p->stack_lo      = nullptr;
+    p->stack_sz      = 0u;
+    p->tstack        = nullptr;
+    p->tstack_sz     = 0u;
+    p->heap_lo       = nullptr;
+    p->heap_hi       = nullptr;
+    p->nxheap        = 0u;
+    p->globals_blk   = nullptr;
+    p->globals_len   = 0u;
+    p->lib_hdr       = nullptr;
+    p->from_flash    = false;
+    p->flash_extent  = 0u;
+    return kProcCacheFallback;
+  };
+  const uint32_t file_at = (ws_sz - fsz) & ~3u;
+  uint32_t       got     = 0u;
+  s_fs_mtx.lock ();
+  const int fr = fat32_read_file (&g_fs, filename, ws + file_at, ws_sz - file_at, &got);
+  s_fs_mtx.unlock ();
+  if (fr != 0 || got != fsz)
+    return fallback ();
+  const uint8_t* f = ws + file_at;
+  if (!(f[0] == 0x7Fu && f[1] == 'E' && f[2] == 'L' && f[3] == 'F'))
+    return fallback ();
+  const uint16_t machine = static_cast<uint16_t> (f[18] | (f[19] << 8));
+  if (machine != 40u && machine != 243u)
+    return fallback ();
+  const bool       is_guest_app = (machine == 243u) != (ROOT_RV != 0);
+  const app_needs_t nd          = elf_needs (f, fsz);
+  if (nd.code_in_sram)
+    return fallback ();
+
+  pool_tmp<cache_hit_t> ht;
+  if (ht.p == nullptr)
+    return fallback ();
+  const int lk = cache_lookup (slot, filename, f, fsz, machine, ht.p);
+  if (lk > 0)
+    {
+      blk_free (pool (), ws);
+      ws = nullptr;
+      if (cache_start (slot, filename, *ht.p, nd, is_guest_app) == 0)
+        return proc_launch (slot, filename, nargs, args, is_guest_app, fsz);
+      p->blk = nullptr;
+      return fallback ();
+    }
+  if (lk == 0)
+    {
+      const int br = cache_build_sram (slot, filename, f, fsz, machine, nd,
+                                       is_guest_app, ws, ws_sz, file_at);
+      blk_free (pool (), ws);
+      ws = nullptr;
+      if (br == 0)
+        return proc_launch (slot, filename, nargs, args, is_guest_app, fsz);
+    }
+  return fallback ();
+}
 
 /* bench only: 0 as usual (the flash cache), 1 code in PSRAM (no cache),
  * 2 code in SRAM (as UNIX_CODE_IN_SRAM). */
@@ -6697,6 +7075,12 @@ proc_spawn (unsigned slot, const char* filename, int nargs, char* const* args)
   p->lib_hdr       = nullptr;
   p->from_flash    = false;
   p->flash_extent  = 0u;
+  if (!app_area_ok () && cache_enabled () && s_force_place == 0u)
+    {
+      const int cr = proc_spawn_cached_nopsram (slot, filename, nargs, args);
+      if (cr != kProcCacheFallback)
+        return cr;
+    }
   uint8_t* area    = nullptr;
   uint32_t area_sz = 0u;
   uint8_t* gap     = nullptr; /* the reserved app-area gap, while loading */
@@ -7679,6 +8063,19 @@ cmd_free (void)
                 static_cast<unsigned long> (kAppAreaBase + kCodeAreaBytes),
                 static_cast<unsigned long> (clg >> 10));
     }
+  else if (cache_enabled ())
+    {
+      blk_area_t& cd = cache_data_area ();
+      uint32_t    cu = blk_used (cd);
+      uint32_t    cat = 0u;
+      uint32_t    clg = blk_largest (cd, &cat);
+      shprintf ("  Cache Data :  %3lu KB   %4lu KB    %4lu KB  (SRAM 0x%08lx: cached app globals; largest free %lu KB)\n",
+                static_cast<unsigned long> (kSramCacheBytes >> 10),
+                static_cast<unsigned long> ((cu + 1023u) >> 10),
+                static_cast<unsigned long> ((kSramCacheBytes - cu) >> 10),
+                static_cast<unsigned long> (sram_cache_base ()),
+                static_cast<unsigned long> (clg >> 10));
+    }
   tlb_tiered_stats_t ts;
   if (tlb_uos_tiered_stats (&ts))
     {
@@ -8158,94 +8555,122 @@ fat_file_size (const char* name, uint32_t* size)
 static int
 flash_put (const char* file, const char* name)
 {
+  if (FLASH_DATA_FILES == 0u)
+    {
+      shprintf ("  flash put: data files are disabled in this profile (flash_data_files=0)\n");
+      return -1;
+    }
   uint32_t sz = 0u;
   if (!fat_file_size (file, &sz) || sz == 0u)
     {
       shprintf ("  flash put: '%s' not found on FAT32\n", file);
       return -1;
     }
-  blk_area_t* from = &s_area;
-  uint8_t*    buf  = blk_alloc (s_area, sz);
-  if (buf == nullptr)
-    {
-      from = &pool ();
-      buf  = blk_alloc (*from, sz);
-    }
-  if (buf == nullptr)
-    {
-      shprintf ("  flash put: no free SRAM/PSRAM for %lu bytes\n",
-                static_cast<unsigned long> (sz));
-      return -1;
-    }
-  auto free_buf = [&] { blk_free (*from, buf); };
-  uint32_t got = 0u;
-  s_fs_mtx.lock ();
-  int r = fat32_read_file (&g_fs, file, buf, sz, &got);
-  s_fs_mtx.unlock ();
-  if (r != 0 || got != sz)
-    {
-      shprintf ("  flash put: cannot read '%s'\n", file);
-      free_buf ();
-      return -1;
-    }
-  const uint32_t crc = crc32_ieee (buf, sz);
-  flash_dir_ent       old;
+  flash_dir_ent           old;
   pool_tmp<flash_obj_hdr> oldht, ht;
   if (oldht.p == nullptr || ht.p == nullptr)
     {
       shprintf ("  flash put: no pool block for the headers\n");
-      free_buf ();
       return -1;
     }
-  flash_obj_hdr& oldh = *oldht.p;
-  unsigned            old_idx = 0u;
-  if (flash_find_entry (name, &old, &oldh, &old_idx))
+  flash_obj_hdr& oldh    = *oldht.p;
+  unsigned       old_idx = 0u;
+  const bool     had_old = flash_find_entry (name, &old, &oldh, &old_idx);
+  if (had_old && extent_running (old))
     {
-      if (extent_running (old))
-        {
-          shprintf ("  flash put: '%s' is running\n", name);
-          free_buf ();
-          return -1;
-        }
-      if (dir_drop (old_idx) != 0)
-        {
-          free_buf ();
-          return -1;
-        }
-      cache_data_block_free (old_idx, old);
+      shprintf ("  flash put: '%s' is running\n", name);
+      return -1;
     }
   const uint32_t data_off = MU_FLASH_SECTOR;
   const uint32_t extent_bytes
       = data_off + ((sz + MU_FLASH_SECTOR - 1u) & ~(MU_FLASH_SECTOR - 1u));
   uint32_t extent = 0u;
+  /* Stream the FAT32 file in 4 KB chunks: no whole-file SRAM/PSRAM buffer,
+   * so a data file can use the full 12 MB app store on WeAct. */
+  struct stream_t
+  {
+    uint8_t  buf[MU_FLASH_SECTOR];
+    uint32_t fill, off, extent, crc;
+  };
+  pool_tmp<stream_t> st;
+  if (st.p == nullptr)
+    {
+      shprintf ("  flash put: no pool block for the sector buffer\n");
+      return -1;
+    }
+  if (had_old)
+    {
+      if (dir_drop (old_idx) != 0)
+        return -1;
+      cache_data_block_free (old_idx, old);
+    }
   if (extent_alloc (extent_bytes, &extent) != 0)
     {
       shprintf ("  flash put: the app store is full\n");
-      free_buf ();
       return -1;
     }
-  flash_obj_hdr& h = *ht.p;
-  h.magic        = kObjMagic;
-  h.header_bytes = sizeof (h);
-  std::snprintf (h.name, sizeof h.name, "%s", name);
-  h.kind         = FK_DATA;
-  h.file_size    = sz;
-  h.file_crc     = crc;
-  h.build_id     = g_build_id;
-  h.data_off     = data_off;
-  h.data_bytes   = sz;
-  h.crc          = obj_crc (h);
+  stream_t& s = *st.p;
+  s.fill      = 0u;
+  s.off       = 0u;
+  s.extent    = extent + data_off;
+  s.crc       = 0xFFFFFFFFu;
   if (!flash_txn_begin ())
+    return -1;
+  uint32_t got = 0u;
+  s_fs_mtx.lock ();
+  const int r = fat32_read_chunks (
+      &g_fs, file,
+      [] (const uint8_t* d, uint32_t n, void* x) {
+        stream_t* k = static_cast<stream_t*> (x);
+        const uint8_t* p = d;
+        uint32_t left = n;
+        while (left != 0u)
+          {
+            uint32_t take = MU_FLASH_SECTOR - k->fill;
+            if (take > left)
+              take = left;
+            std::memcpy (k->buf + k->fill, p, take);
+            k->fill += take;
+            p += take;
+            left -= take;
+            if (k->fill == MU_FLASH_SECTOR)
+              {
+                k->crc = crc32_more (k->crc, k->buf, MU_FLASH_SECTOR);
+                flash_write_bytes (store_rel (k->extent + k->off), k->buf,
+                                   MU_FLASH_SECTOR);
+                k->off += MU_FLASH_SECTOR;
+                k->fill = 0u;
+              }
+          }
+        return 0;
+      },
+      &s, &got);
+  s_fs_mtx.unlock ();
+  if (r == 0 && s.fill != 0u)
     {
-      free_buf ();
+      s.crc = crc32_more (s.crc, s.buf, s.fill);
+      flash_write_bytes (store_rel (s.extent + s.off), s.buf, s.fill);
+    }
+  const uint32_t crc = ~s.crc;
+  flash_obj_hdr& h   = *ht.p;
+  h.magic            = kObjMagic;
+  h.header_bytes     = sizeof (h);
+  std::snprintf (h.name, sizeof h.name, "%s", name);
+  h.kind       = FK_DATA;
+  h.file_size  = sz;
+  h.file_crc   = crc;
+  h.build_id   = g_build_id;
+  h.data_off   = data_off;
+  h.data_bytes = sz;
+  h.crc        = obj_crc (h);
+  if (r == 0 && got == sz)
+    flash_write_bytes (store_rel (extent), &h, sizeof (h));
+  const bool wrote = flash_txn_end ();
+  if (r != 0 || got != sz || !wrote)
+    {
+      shprintf ("  flash put: failed reading '%s' or writing flash\n", file);
       return -1;
     }
-  flash_write_bytes (store_rel (extent), &h, sizeof (h));
-  flash_write_bytes (store_rel (extent + data_off), buf, sz);
-  const bool wrote = flash_txn_end ();
-  free_buf ();
-  if (!wrote)
-    return -1;
 
   flash_dir_ent e{};
   e.magic        = kEntMagic;
@@ -8638,10 +9063,10 @@ store_sum (const char* skip, unsigned* n)
 static void
 store_reboot (void)
 {
-  {
-    blk_guard g{ s_cdata };
-    s_cdata.n = 0u;
-  }
+  s_area_mtx.lock ();
+  s_cdata.n      = 0u;
+  s_sram_cdata.n = 0u;
+  s_area_mtx.unlock ();
   std::memset (s_blk_owned, 0, sizeof s_blk_owned);
   s_cache_disabled = false;
   flash_store_init ();
@@ -9074,6 +9499,8 @@ cmd_lib (int argc, char* argv[])
 static bool
 flash_data_find (const char* name, uint32_t* addr, uint32_t* size)
 {
+  if (FLASH_DATA_FILES == 0u)
+    return false;
   pool_tmp<flash_obj_hdr> ht;
   if (ht.p == nullptr)
     return false;
@@ -9827,7 +10254,8 @@ os_main (int argc, char* argv[])
     }
   /* The flash app store (steps 3 to 5): Core 1 is up, so flash writes can
    * park it. Reads the directory and reserves the cached apps' globals
-   * blocks in the PSRAM app area. */
+   * blocks (PSRAM cache-data area, or the SRAM cache-globals region on
+   * WeAct without PSRAM). */
   s_flash_ready = true;
   flash_identify ();
   {
@@ -9931,6 +10359,12 @@ os_main (int argc, char* argv[])
            static_cast<unsigned> (L2_TABLES), static_cast<unsigned> (VRAM_WINDOW_MB),
            static_cast<unsigned> (FRAMES_KB >> 2), static_cast<unsigned> (FRAMES_KB),
            static_cast<unsigned> (SRAM_POOL_KB));
+  if (FLASH_APP_CACHE != 0u || FLASH_DATA_FILES != 0u)
+    aprintf ("Flash store: %s%s%s; %u KB SRAM cache globals\n",
+             FLASH_APP_CACHE ? "app cache on" : "app cache off",
+             (FLASH_APP_CACHE && FLASH_DATA_FILES) ? ", " : "",
+             FLASH_DATA_FILES ? "data files on" : "",
+             static_cast<unsigned> (FLASH_CACHE_GLOBALS_KB));
   aprintf ("Storage: SD %s @ %u.%02u MHz (%s)\n",
 #if defined(SD_PIO_SDIO) && SD_PIO_SDIO
            "PIO-SDIO 4-bit",

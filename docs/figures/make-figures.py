@@ -174,8 +174,8 @@ def mem_flash():
     s = Svg(820, 560)
     s.text(410, 24, "Flash (4 MB at 0x10000000): Pico 2 profile (default 48-file seed set)", 14, weight="bold")
     flash = [
-        ("0x10000000", 70, "os", ["kernel image (XIP): OS, export table,", "seed arrays — ends 0x100AB940 ARM", "/ 0x100BCF98 RISC-V"]),
-        ("0x100AB940", 45, "free", ["free gap (~2.2 MB)", "below 0x102F0000"]),
+        ("0x10000000", 70, "os", ["kernel image (XIP): OS, export table,", "seed arrays — ends 0x100A6350 ARM", "/ 0x100B7BC8 RISC-V"]),
+        ("0x100A6350", 45, "free", ["free gap (~2.2 MB)", "below 0x102F0000"]),
         ("0x102F0000", 55, "app", ["rv_sup_xip 64 KB slot (ARM root)", "33,864 B C++ runtime; unused on RV root"]),
         ("0x10300000", 170, "store", ["1 MB reserved app store", "directory copies + extents", "cache and data-file path disabled", "on Pico 2"]),
     ]
@@ -313,7 +313,7 @@ def slot_layout():
     s.text(410, 290, "A guest app (Core 1) uses the same block layout through lib_hdr_t; "
            "its supervisor serves syscalls/RPC via Core 0.", 10.5, fill="#555")
     s.text(410, 320, "Defaults shown are the Pico 2 profile; weact-rp2350 uses 12 KB stack, "
-           "6 KB heap, 3 KB thread stack, 176/140 KB pools.", 10.5, fill="#555", italic=True)
+           "6 KB heap, 3 KB thread stack, 160/120 KB pools and flash cache.", 10.5, fill="#555", italic=True)
     s.save("slot-layout")
 
 

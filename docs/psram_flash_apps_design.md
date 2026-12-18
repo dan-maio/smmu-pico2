@@ -3,23 +3,26 @@ title: "Bigger and more apps: code in PSRAM and flash, variable-size slots (upst
 date: "16 December 2026"
 ---
 
-> **Board profiles note:** This tree builds two no-PSRAM profiles from the same source and the selected JSON: **`pico2`** (default; standard Raspberry Pi Pico 2, RP2350A, 520 KB SRAM, 4 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config.json`) and **`weact-rp2350`** (WeAct RP2350B, 520 KB SRAM, 16 MB QSPI Flash, UART0 GPIO12/13, LED GPIO25, `os_config-weact-rp2350.json`). Both use microSD on **SPI0 GPIO16-19 (12 MHz)**; PSRAM-dependent features (PSRAM app area, PSRAM fast swap tier, PSRAM heap, PSRAM library windows and the flash code cache) are **disabled** by `PICO2_NO_PSRAM=1`. Unless stated otherwise, numbers below are the `pico2` profile: 32 MB VRAM window (32 SRAM L2 tables, 64 KB), 16 SRAM frames (64 KB), `max_procs = 3`, defaults 8 KB main stack / 4 KB heap / 2 KB thread stack, and SRAM pools 160 KB ARM / 128 KB RISC-V. The `weact-rp2350` profile has 24 SRAM frames (96 KB), `max_procs = 5`, defaults 12/6/3 KB, `uos_threads_per_proc = 2`, SRAM pools 176 KB ARM / 140 KB RISC-V, 16 MB Flash, and a 12 MB app store at `0x10400000` (the 32 MB window is unchanged). See [`README-PICO2.md`](../README-PICO2.md) for the full profile summary. Build with `cmake --preset weact-arm` / `weact-riscv` or `./shell.sh --board weact-rp2350 --root arm|riscv`.
+> **Board profiles note:** This tree builds two no-PSRAM profiles from the same source and the selected JSON: **`pico2`** (default; standard Raspberry Pi Pico 2, RP2350A, 520 KB SRAM, 4 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config.json`) and **`weact-rp2350`** (WeAct RP2350B, 520 KB SRAM, 16 MB QSPI Flash, UART0 GPIO12/13, LED GPIO25, `os_config-weact-rp2350.json`). Both use microSD on **SPI0 GPIO16-19 (12 MHz)**; PSRAM-dependent features (PSRAM app area, PSRAM fast swap tier, PSRAM heap, PSRAM library windows) are **disabled** by `PICO2_NO_PSRAM=1`. The `weact-rp2350` profile enables the **flash app cache** (code/linked libraries in flash, globals in a 24 KB SRAM cache region) and **flash data files** (`flash put`, `sys_flash_map`/`mmap`) in its 12 MB app store at `0x10400000`; `pico2` keeps those disabled and reserves 1 MB at `0x10300000`. Unless stated otherwise, numbers below are the `pico2` profile: 32 MB VRAM window (32 SRAM L2 tables, 64 KB), 16 SRAM frames (64 KB), `max_procs = 3`, defaults 8 KB main stack / 4 KB heap / 2 KB thread stack, and SRAM pools 160 KB ARM / 128 KB RISC-V. The `weact-rp2350` profile has 24 SRAM frames (96 KB), `max_procs = 5`, defaults 12/6/3 KB, `uos_threads_per_proc = 2`, SRAM pools 160 KB ARM / 120 KB RISC-V, 24 KB SRAM cache globals, 16 MB Flash, and a 12 MB app store at `0x10400000` (the 32 MB window is unchanged). See [`README-PICO2.md`](../README-PICO2.md) for the full profile summary. Build with `cmake --preset weact-arm` / `weact-riscv` or `./shell.sh --board weact-rp2350 --root arm|riscv`.
 
-> **Pico 2 status — upstream design reference.** This document describes the
-> upstream RP2350B board's 8 MB PSRAM + Flash app-store design. On the
-> standard Raspberry Pi Pico 2 (RP2350A, 520 KB SRAM, 4 MB QSPI Flash, no
-> PSRAM) `PICO2_NO_PSRAM=1` disables the PSRAM app area, PSRAM library
-> windows, PSRAM heap area, PSRAM fast swap tier and the Flash code cache.
-> The active Pico 2 layout is:
+> **Pico 2 / WeAct status — active no-PSRAM layouts.** This document
+> describes the upstream RP2350B board's 8 MB PSRAM + Flash app-store
+> design. The PSRAM app area, PSRAM library windows, PSRAM heap area and
+> PSRAM fast swap tier are disabled on both no-PSRAM profiles
+> (`PICO2_NO_PSRAM=1`). `weact-rp2350` enables the **flash app cache** and
+> **flash data files** without PSRAM: cached apps' code and all needed
+> libraries are in a flash extent, their globals are in a reserved block
+> of the 24 KB SRAM cache-globals region, and `flash put` streams into the
+> 12 MB app store; `pico2` keeps both disabled.
 >
-> | Resource | Pico 2 value |
-> |---|---|
-> | L2 page tables | 32 tables in SRAM (64 KB) covering a 32 MB window |
-> | SRAM frames | 16 × 4 KB = 64 KB |
-> | Process memory | one SRAM pool block per app (160 KB ARM / 128 KB RISC-V): code + libraries + globals + heap + stack |
-> | Flash | 4 MB: kernel at `0x10000000` (default 48 files end at `0x100AB940` ARM / `0x100BCF98` RISC-V), `rv_sup_xip` 64 KB slot at `0x102F0000`, reserved 1 MB app store at `0x10300000` (cache and data-file path disabled) |
-> | Swap | optional raw microSD Partition 2 (1 GB) over SPI0 GPIO16-19 @ 12 MHz; no PSRAM fast tier |
-> | Defaults | 8 KB stack, 4 KB heap, 2 KB second-thread stack; `max_procs = 3`, `guest_max_tasks = 3` |
+> | Resource | `pico2` (default) | `weact-rp2350` |
+> |---|---|---|
+> | L2 page tables | 32 tables in SRAM (64 KB), 32 MB window | same |
+> | SRAM frames | 16 × 4 KB = 64 KB | 24 × 4 KB = 96 KB |
+> | Process memory | one SRAM pool block per app (160 KB ARM / 128 KB RISC-V): code + libraries + globals + heap + stack | pool 160/120 KB + heap/stack for cached apps; globals in 24 KB SRAM cache region; uncached apps use full SRAM path |
+> | Flash | 4 MB: kernel at `0x10000000` (default 48 files end at `0x100A6350` ARM / `0x100B7BC8` RISC-V), `rv_sup_xip` 64 KB slot at `0x102F0000`, reserved 1 MB app store at `0x10300000` (cache and data-file path disabled) | 16 MB: kernel ends `0x100ACBA0` ARM / `0x100BE4D0` RISC-V, active 12 MB app store at `0x10400000` for flash app cache + data files |
+> | Swap | optional raw microSD Partition 2 (1 GB) over SPI0 GPIO16-19 @ 12 MHz; no PSRAM fast tier | same |
+> | Defaults | 8 KB stack, 4 KB heap, 2 KB second-thread stack; `max_procs = 3`, `guest_max_tasks = 3` | 12 KB stack, 6 KB heap, 3 KB thread stack; `max_procs = 5`, `guest_max_tasks = 5`, `uos_threads_per_proc = 2` |
 >
 > The rest of this file is retained for the upstream PSRAM build.
 
@@ -905,14 +908,14 @@ free the slot.
 
 ## Memory map: general configuration and use
 
-### Pico 2 (no PSRAM, 4 MB Flash) — active port layout
+### Pico 2 / WeAct (no PSRAM) — active port layouts
 
-| Region | Pico 2 use |
-|---|---|
-| SRAM (`0x20000000`, 520 KB) | 16 × 4 KB VRAM frames (64 KB), 32 × 2 KB L2 page tables (64 KB), 32 KB swap bitmap, process table (`max_procs = 3`), SRAM process pool (160 KB ARM / 128 KB RISC-V) holding each app's code + libraries + globals + heap + stack, kernel data/stacks, guest supervisor and mailbox |
-| PSRAM | **not present**; all PSRAM features compiled out (`PICO2_NO_PSRAM=1`) |
-| Flash (`0x10000000`, 4 MB) | Kernel image XIP (~0.67 MB ARM / ~0.75 MB RISC-V with default 48 seeds), `rv_sup_xip` at `0x102F0000` (64 KB slot, ARM root), reserved 1 MB app-store region `0x10300000`–`0x103FFFFF` (cache and data-file path disabled; reserved) |
-| VRAM (`0x60000000`, 32 MB) | 31 MB private per ASID + 1 MB global SHM at `0x61F00000`; backed by 16 SRAM frames then optional SD swap Partition 2 |
+| Region | `pico2` (default) | `weact-rp2350` |
+|---|---|---|
+| SRAM (`0x20000000`, 520 KB) | 16 × 4 KB frames (64 KB), 32 × 2 KB L2 (64 KB), 32 KB swap bitmap, process table (`max_procs = 3`), pool 160 KB ARM / 128 KB RISC-V holding each app's code + libraries + globals + heap + stack, kernel data/stacks, supervisor/mailbox | 24 × 4 KB frames (96 KB), same L2 (64 KB), 32 KB swap bitmap, process table (`max_procs = 5`), 24 KB SRAM cache-globals region for flash-cached apps, pool 160 KB ARM / 120 KB RISC-V for heap/stack (and uncached apps), kernel data/stacks, supervisor/mailbox |
+| PSRAM | **not present**; all PSRAM features compiled out (`PICO2_NO_PSRAM=1`) | same |
+| Flash (`0x10000000`) | 4 MB: kernel ends `0x100A6350` ARM / `0x100B7BC8` RISC-V with default 48 seeds, `rv_sup_xip` at `0x102F0000` (64 KB slot, ARM root), reserved 1 MB app store `0x10300000`–`0x103FFFFF` (cache and data-file path disabled) | 16 MB: kernel ends `0x100ACBA0` ARM / `0x100BE4D0` RISC-V, `rv_sup_xip` at `0x102F0000`, active 12 MB app store `0x10400000`–`0x10FFFFFF` (flash app cache + data files; library files also cached as `FK_LIBFILE`) |
+| VRAM (`0x60000000`, 32 MB) | 31 MB private per ASID + 1 MB global SHM at `0x61F00000`; backed by 16 SRAM frames then optional SD swap Partition 2 | same 32 MB window/SHM; backed by 24 SRAM frames then optional SD swap Partition 2 |
 
 ### Upstream PSRAM-board addresses (reference; disabled on Pico 2)
 

@@ -38,12 +38,12 @@
       "doc": "heap of an app that declares no needs (WeAct profile)"
     },
     "sram_pool_kb_arm": {
-      "value": 176,
-      "doc": "ARM root SRAM process pool (WeAct no-PSRAM: code+globals+heap+stack in one block)"
+      "value": 160,
+      "doc": "ARM root SRAM process pool (WeAct no-PSRAM; with flash cache it holds globals/heap/stack for uncached apps, heap/stack for cached apps)"
     },
     "sram_pool_kb_riscv": {
-      "value": 140,
-      "doc": "RISC-V root SRAM process pool (WeAct no-PSRAM)"
+      "value": 120,
+      "doc": "RISC-V root SRAM process pool (WeAct no-PSRAM; leaves room for flash-cache globals and the uOS++ heap)"
     },
     "l2_tables": {
       "value": 32,
@@ -109,7 +109,19 @@
     },
     "app_store_mb": {
       "value": 12,
-      "doc": "app store size (flash commands/data files can use it; code cache is disabled without PSRAM)"
+      "doc": "app store size for the flash app cache and data files"
+    },
+    "flash_app_cache": {
+      "value": 1,
+      "doc": "1: cache linked apps in the flash app store (code runs from flash, globals in SRAM cache area)"
+    },
+    "flash_data_files": {
+      "value": 1,
+      "doc": "1: enable flash put / data files in the app store"
+    },
+    "flash_cache_globals_kb": {
+      "value": 24,
+      "doc": "SRAM globals region for cached apps on WeAct no-PSRAM (24 KB; cache entries reserve their blocks here)"
     }
   }
 }

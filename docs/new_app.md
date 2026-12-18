@@ -4,7 +4,7 @@ subtitle: "Step by step: oper-arm (add/prod templates, C++), tpc-arm (producer/c
 date: "16 December 2026"
 ---
 
-> **Board profiles note:** This tree builds two no-PSRAM profiles from the same source and the selected JSON: **`pico2`** (default; standard Raspberry Pi Pico 2, RP2350A, 520 KB SRAM, 4 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config.json`) and **`weact-rp2350`** (WeAct RP2350B, 520 KB SRAM, 16 MB QSPI Flash, UART0 GPIO12/13, LED GPIO25, `os_config-weact-rp2350.json`). Both use microSD on **SPI0 GPIO16-19 (12 MHz)**; PSRAM-dependent features (PSRAM app area, PSRAM fast swap tier, PSRAM heap, PSRAM library windows and the flash code cache) are **disabled** by `PICO2_NO_PSRAM=1`. Unless stated otherwise, numbers below are the `pico2` profile: 32 MB VRAM window (32 SRAM L2 tables, 64 KB), 16 SRAM frames (64 KB), `max_procs = 3`, defaults 8 KB main stack / 4 KB heap / 2 KB thread stack, and SRAM pools 160 KB ARM / 128 KB RISC-V. The `weact-rp2350` profile has 24 SRAM frames (96 KB), `max_procs = 5`, defaults 12/6/3 KB, `uos_threads_per_proc = 2`, SRAM pools 176 KB ARM / 140 KB RISC-V, 16 MB Flash, and a 12 MB app store at `0x10400000` (the 32 MB window is unchanged). See [`README-PICO2.md`](../README-PICO2.md) for the full profile summary. Build with `cmake --preset weact-arm` / `weact-riscv` or `./shell.sh --board weact-rp2350 --root arm|riscv`.
+> **Board profiles note:** This tree builds two no-PSRAM profiles from the same source and the selected JSON: **`pico2`** (default; standard Raspberry Pi Pico 2, RP2350A, 520 KB SRAM, 4 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config.json`) and **`weact-rp2350`** (WeAct RP2350B, 520 KB SRAM, 16 MB QSPI Flash, UART0 GPIO12/13, LED GPIO25, `os_config-weact-rp2350.json`). Both use microSD on **SPI0 GPIO16-19 (12 MHz)**; PSRAM-dependent features (PSRAM app area, PSRAM fast swap tier, PSRAM heap, PSRAM library windows) are **disabled** by `PICO2_NO_PSRAM=1`. The `weact-rp2350` profile enables the **flash app cache** (code/linked libraries in flash, globals in a 24 KB SRAM cache region) and **flash data files** (`flash put`, `sys_flash_map`/`mmap`) in its 12 MB app store at `0x10400000`; `pico2` keeps those disabled and reserves 1 MB at `0x10300000`. Unless stated otherwise, numbers below are the `pico2` profile: 32 MB VRAM window (32 SRAM L2 tables, 64 KB), 16 SRAM frames (64 KB), `max_procs = 3`, defaults 8 KB main stack / 4 KB heap / 2 KB thread stack, and SRAM pools 160 KB ARM / 128 KB RISC-V. The `weact-rp2350` profile has 24 SRAM frames (96 KB), `max_procs = 5`, defaults 12/6/3 KB, `uos_threads_per_proc = 2`, SRAM pools 160 KB ARM / 120 KB RISC-V, 24 KB SRAM cache globals, 16 MB Flash, and a 12 MB app store at `0x10400000` (the 32 MB window is unchanged). See [`README-PICO2.md`](../README-PICO2.md) for the full profile summary. Build with `cmake --preset weact-arm` / `weact-riscv` or `./shell.sh --board weact-rp2350 --root arm|riscv`.
 
 
 # 1. What we build
@@ -564,17 +564,23 @@ size.
 Both `mat-arm.elf` and `mat-riscv.elf` declare a 16 KB stack
 (`UNIX_APP_NEEDS(.stack = 16384)`); their heap uses the Pico 2 default 4 KB.
 
-## 7.1 The flash code cache (upstream PSRAM only; disabled on Pico 2)
+## 7.1 The flash code cache (WeAct enabled; disabled on Pico 2)
 
-> On standard Pico 2 (`PICO2_NO_PSRAM=1`) the flash code cache is disabled.
-> The upstream cache behavior described here is retained for the PSRAM build.
+> On `weact-rp2350` (`flash_app_cache=1`) the flash code cache is enabled
+> even without PSRAM: app code and all needed libraries are linked into the
+> flash app store, code runs in place from flash, and each entry's globals
+> live in a reserved block of the 24 KB SRAM cache-globals region. On
+> `pico2` (`flash_app_cache=0`, `PICO2_NO_PSRAM=1`) the cache stays
+> disabled and apps load entirely into the SRAM pool block as described
+> above. The upstream PSRAM build used the same cache with globals in PSRAM.
 
 The first `exec` of an app (or of a changed one) also links it, and its
 libraries, for an address in the **flash app store** and writes it there;
-the shell prints `caching NAME in flash (N KB code, M KB globals)`. The
+the shell prints `caching NAME in flash (N KB code, M KB globals...)`. The
 next `exec` of the same file finds the entry and runs the app's code in
-place from flash: no linking; its globals are copied into a PSRAM block
-kept for it. `flash` lists the cached apps; `flash rm NAME` drops one.
+place from flash: no linking; its globals are copied into its reserved
+block (SRAM cache region on WeAct, PSRAM on the upstream build). `flash`
+lists the cached apps; `flash rm NAME` drops one.
 
 - A cached copy is used only while the file, each library it was linked
   with, and the OS (the build id) are unchanged; otherwise the next `exec`
@@ -585,13 +591,15 @@ kept for it. `flash` lists the cached apps; `flash rm NAME` drops one.
   when that is not possible (a guest busy in a long call), the app is just
   loaded the usual way.
 
-## 7.2 Data files in flash (upstream PSRAM path; disabled on Pico 2)
+## 7.2 Data files in flash (WeAct enabled; disabled on Pico 2)
 
-> On standard Pico 2 (`PICO2_NO_PSRAM=1`) this data-file path is not
-> enabled: `flash put` stages the file through the PSRAM app area and the
-> flash app store is disabled. The API entries remain in `unix_api_t` for
-> compatibility, but no data files can be stored in the lean build.
-> The description below is the upstream PSRAM build.
+> On `weact-rp2350` (`flash_data_files=1`) `flash put FILE [NAME]` streams
+> the FAT32 file in 4 KB chunks into the 12 MB app store (no whole-file
+> PSRAM/SRAM staging buffer), and apps read it through the API below. On
+> `pico2` (`flash_data_files=0`) the data-file path is disabled: `flash put`
+> refuses with a clear message and the API returns `NULL`; the entries
+> remain in `unix_api_t` for compatibility. The upstream PSRAM build used a
+> PSRAM staging buffer.
 
 `flash put FILE [NAME]` copies a FAT32 file into the app store (4 KB
 aligned). An app reads it with:

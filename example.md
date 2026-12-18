@@ -4,7 +4,7 @@ subtitle: "Pico 2 port: 32 MB VRAM window, 32 SRAM L2 tables, 16 SRAM frames, va
 date: "17 December 2026"
 ---
 
-> **Board profiles note:** This tree builds two no-PSRAM profiles from the same source and the selected JSON: **`pico2`** (default; standard Raspberry Pi Pico 2, RP2350A, 520 KB SRAM, 4 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config.json`) and **`weact-rp2350`** (WeAct RP2350B, 520 KB SRAM, 16 MB QSPI Flash, UART0 GPIO12/13, LED GPIO25, `os_config-weact-rp2350.json`). Both use microSD on **SPI0 GPIO16-19 (12 MHz)**; PSRAM-dependent features (PSRAM app area, PSRAM fast swap tier, PSRAM heap, PSRAM library windows and the flash code cache) are **disabled** by `PICO2_NO_PSRAM=1`. Unless stated otherwise, numbers below are the `pico2` profile: 32 MB VRAM window (32 SRAM L2 tables, 64 KB), 16 SRAM frames (64 KB), `max_procs = 3`, defaults 8 KB main stack / 4 KB heap / 2 KB thread stack, and SRAM pools 160 KB ARM / 128 KB RISC-V. The `weact-rp2350` profile has 24 SRAM frames (96 KB), `max_procs = 5`, defaults 12/6/3 KB, `uos_threads_per_proc = 2`, SRAM pools 176 KB ARM / 140 KB RISC-V, 16 MB Flash, and a 12 MB app store at `0x10400000` (the 32 MB window is unchanged). See [`README-PICO2.md`](README-PICO2.md) for the full profile summary. Build with `cmake --preset weact-arm` / `weact-riscv` or `./shell.sh --board weact-rp2350 --root arm|riscv`.
+> **Board profiles note:** This tree builds two no-PSRAM profiles from the same source and the selected JSON: **`pico2`** (default; standard Raspberry Pi Pico 2, RP2350A, 520 KB SRAM, 4 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config.json`) and **`weact-rp2350`** (WeAct RP2350B, 520 KB SRAM, 16 MB QSPI Flash, UART0 GPIO12/13, LED GPIO25, `os_config-weact-rp2350.json`). Both use microSD on **SPI0 GPIO16-19 (12 MHz)**; PSRAM-dependent features (PSRAM app area, PSRAM fast swap tier, PSRAM heap, PSRAM library windows) are **disabled** by `PICO2_NO_PSRAM=1`. The `weact-rp2350` profile enables the **flash app cache** (code/linked libraries in flash, globals in a 24 KB SRAM cache region) and **flash data files** (`flash put`, `sys_flash_map`/`mmap`) in its 12 MB app store at `0x10400000`; `pico2` keeps those disabled and reserves 1 MB at `0x10300000`. Unless stated otherwise, numbers below are the `pico2` profile: 32 MB VRAM window (32 SRAM L2 tables, 64 KB), 16 SRAM frames (64 KB), `max_procs = 3`, defaults 8 KB main stack / 4 KB heap / 2 KB thread stack, and SRAM pools 160 KB ARM / 128 KB RISC-V. The `weact-rp2350` profile has 24 SRAM frames (96 KB), `max_procs = 5`, defaults 12/6/3 KB, `uos_threads_per_proc = 2`, SRAM pools 160 KB ARM / 120 KB RISC-V, 24 KB SRAM cache globals, 16 MB Flash, and a 12 MB app store at `0x10400000` (the 32 MB window is unchanged). See [`README-PICO2.md`](README-PICO2.md) for the full profile summary. Build with `cmake --preset weact-arm` / `weact-riscv` or `./shell.sh --board weact-rp2350 --root arm|riscv`.
 
 
 # 1. The one-paragraph answer
@@ -164,7 +164,7 @@ mapped so a later eviction of the same page reuses it, and is freed on
 
 | Medium | Contribution |
 |---|---|
-| **Flash (4 MB QSPI, XIP)** | Non-volatile firmware and code storage. Kernel image at `0x10000000` (current default seeds end at `0x100AB940` ARM, `0x100BCF98` RISC-V), `rv_sup_xip` C++ runtime slot at `0x102F0000` (ARM root), plus a reserved **1 MB app store** at `0x10300000` whose code cache is disabled on Pico 2. |
+| **Flash (4 MB QSPI, XIP)** | Non-volatile firmware and code storage. Kernel image at `0x10000000` (current default seeds end at `0x100A6350` ARM, `0x100B7BC8` RISC-V), `rv_sup_xip` C++ runtime slot at `0x102F0000` (ARM root), plus a reserved **1 MB app store** at `0x10300000` whose code cache is disabled on Pico 2. |
 | **SRAM (520 KB)** | Active execution/memory: process table (3 × ~3 KB), variable **process pool** (160 KB ARM / 128 KB RISC-V) holding app code + libraries + globals/heap/stacks, **16 VRAM frames** (64 KB), **32 L2 page tables** (64 KB), soft-TLBs/L1s/32 KB swap bitmap, kernel data, shell/guest-proxy stacks, guest supervisor and 1 KB mailbox at `0x2007F000`. |
 | **PSRAM** | **None on standard Pico 2.** PSRAM app area, library windows, heap area and fast swap tier are disabled (`PICO2_NO_PSRAM=1`). |
 | **microSD (SPI0 GPIO16-19, 12 MHz)** | **Partition 1 (FAT32):** `.elf` apps, `.lib` libraries, user files, `rx`/`tx` uploads. **Partition 2 (raw swap, optional):** dirty VRAM pages, one 4 KB page = 8 sectors. |
@@ -477,7 +477,7 @@ this port.
 
 | Flash range | Use |
 |---|---|
-| `0x10000000`–`0x100AB940` (ARM) / `0x100BCF98` (RISC-V) | Kernel image (XIP): OS code/rodata, generated µOS++ export table, seed arrays of the default 48 files. Link asserts the image stays below the app store. |
+| `0x10000000`–`0x100A6350` (ARM) / `0x100B7BC8` (RISC-V) | Kernel image (XIP): OS code/rodata, generated µOS++ export table, seed arrays of the default 48 files. Link asserts the image stays below the app store. |
 | `0x102F0000`–`0x10300000` | `rv_sup_xip` 64 KB slot (ARM root): RISC-V guest C++ runtime (libsupc++/DWARF unwinder), ~33.8 KB used. |
 | `0x10300000`–`0x10304000` | App-store directory copy 0 (16 KB) — region exists, but flash code cache is disabled on Pico 2. |
 | `0x10304000`–`0x10308000` | App-store directory copy 1 (alternate copy). |

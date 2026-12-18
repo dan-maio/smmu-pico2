@@ -106,6 +106,18 @@
     "app_store_mb": {
       "value": 1,
       "doc": "app store size (not used for code cache without PSRAM; flash commands/data files can use it)"
+    },
+    "flash_app_cache": {
+      "value": 0,
+      "doc": "1: cache linked apps in the flash app store; 0: disabled (pico2 lean profile)"
+    },
+    "flash_data_files": {
+      "value": 0,
+      "doc": "1: enable flash put / data files in the app store; 0: disabled (pico2 lean profile)"
+    },
+    "flash_cache_globals_kb": {
+      "value": 0,
+      "doc": "SRAM globals region for cached apps when no PSRAM is present (0: cache disabled)"
     }
   }
 }

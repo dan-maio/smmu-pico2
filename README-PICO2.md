@@ -11,7 +11,9 @@ and two JSON parameter files:
 - **`weact-rp2350`** — **WeAct RP2350B Core Board (16 MB Flash, no PSRAM)**:
   `os_config-weact-rp2350.json`, **16 MB QSPI Flash**
   (`0x10000000`–`0x10FFFFFF`), UART0 GPIO12/13, 24 SRAM frames,
-  5 processes, defaults 12/6/3 KB, pools 176/140 KB.
+  5 processes, defaults 12/6/3 KB, pools 160/120 KB, **flash app cache**
+  (code/linked libraries run from flash, globals in 24 KB SRAM cache
+  region) and **flash data files** enabled in the 12 MB app store.
 
 Both profiles have **520 KB SRAM**, **no PSRAM**, **microSD over SPI0**
 (external 6-pin adapter, as in
@@ -37,18 +39,26 @@ are disabled in both by `PICO2_NO_PSRAM=1`.
 | Process slots | **3** (`max_procs = guest_max_tasks = 3`) | **5** (`5 / 5`) |
 | App defaults (stack / heap / thread stack) | **8 / 4 / 2 KB** | **12 / 6 / 3 KB** |
 | µOS++ API threads per process | 1 | 2 |
-| SRAM process pool | **160 KB ARM / 128 KB RISC-V** | **176 KB ARM / 140 KB RISC-V** |
+| SRAM process pool | **160 KB ARM / 128 KB RISC-V** | **160 KB ARM / 120 KB RISC-V** |
+| Flash app cache / data files | disabled (lean SRAM load) | **enabled** (`flash_app_cache=1`, `flash_data_files=1`) |
+| SRAM cache globals | 0 KB | **24 KB** (`flash_cache_globals_kb=24`) |
 | L2 tables / VRAM window | 32 / **32 MB** | 32 / **32 MB** (SHM stays at `0x61F00000`) |
 | Default seed set | 48 files (`APPS=all`) | 48 files (`APPS=all`) |
 | PSRAM | none | none |
-| Image end (48 seeds) | ARM `0x100AB940`, RISC-V `0x100BCF98` | ARM `0x100AB894`, RISC-V `0x100BCF70` |
-| Link headroom | ARM 71,448 B spare; RISC-V heap 110,512 B (assert ≥46 KB) | ARM 15,320 B spare; RISC-V heap 57,104 B (assert ≥46 KB) |
+| Image end (48 seeds) | ARM `0x100A6350`, RISC-V `0x100B7BC8` | ARM `0x100ACBA0`, RISC-V `0x100BE4D0` |
+| Link headroom | ARM 72,048 B spare; RISC-V heap 110,512 B (assert ≥46 KB) | ARM 6,432 B spare; RISC-V heap 53,008 B (assert ≥46 KB) |
 
 Shared libraries (`.lib`) continue to work without PSRAM on both profiles:
-`exec` links the app and its libraries into the same SRAM pool block. The
+on `pico2`, `exec` links the app and its libraries into the same SRAM pool
+block. On `weact-rp2350`, the flash cache links the app and its needed
+libraries together into one flash extent (library files are also cached in
+flash as `FK_LIBFILE` entries), the code runs in place from flash, and the
+globals live in a block reserved in the 24 KB SRAM cache-globals region;
+uncached apps (e.g. `UNIX_CODE_IN_SRAM`) still use the SRAM loader. The
 WeAct profile keeps the 32 MB window and 32 L2 tables so SHM and existing
 apps are unchanged, while giving more resident frames, concurrent process
-slots, default stacks/heaps/threads and SRAM pool space.
+slots, larger default stacks/heaps/threads, and flash-backed code and data
+storage.
 
 ## Wiring (standard Pico 2, `pico2` profile)
 
@@ -103,7 +113,9 @@ The onboard 16 MB QSPI Flash is addressed with OpenOCD `FLASHSIZE
   - 64 KB SRAM L2 pool (32 tables)
 - **WeAct profile SRAM budget** (`os_config-weact-rp2350.json`):
   - **24 TLB frames** × 4 KB = **96 KB** (`frames_kb: 96`)
-  - SRAM process pool: **176 KB ARM / 140 KB RISC-V**
+  - SRAM process pool: **160 KB ARM / 120 KB RISC-V**
+  - **24 KB SRAM cache-globals region** (`flash_cache_globals_kb: 24`)
+    for cached apps' `.data`/`.bss` and library headers/globals
   - max processes: **5** (`max_procs`, `guest_max_tasks`)
   - defaults: **12 KB** main stack, **6 KB** heap, **3 KB** second-thread stack
   - µOS++ API threads per process: **2** (`uos_threads_per_proc: 2`)
@@ -122,13 +134,18 @@ The onboard 16 MB QSPI Flash is addressed with OpenOCD `FLASHSIZE
 - ARM root `rv_sup_xip` (RISC-V guest C++ runtime) moved from `0x103F0000`
   to `0x102F0000` (64 KB slot below either app store); updated in
   `rv_bridge.h`, `guest_bridge.h`, `rv_sup.ld` and `unix.ld`.
-- `pico2`: 1 MB app store reserved at `0x10300000`–`0x103FFFFF`.
-- `weact-rp2350`: 12 MB app store reserved at `0x10400000`–`0x10FFFFFF`
+- `pico2`: 1 MB app store reserved at `0x10300000`–`0x103FFFFF`; flash app
+  cache and data files remain disabled (`flash_app_cache=0`,
+  `flash_data_files=0`).
+- `weact-rp2350`: **12 MB app store active at `0x10400000`–`0x10FFFFFF`**
   (matches the upstream 16 MB layout); `free` and the flash writer see
-  16 MB.
-- With no PSRAM the flash code cache is disabled on both profiles;
-  `flash put`/`data files` are not enabled in this lean build (the store
-  region is reserved, not used).
+  16 MB. First `exec` of an app links its code and needed libraries for a
+  flash address and writes the extent; later `exec`s run in place from
+  flash (globals copied into its reserved SRAM cache block). Shared library
+  files are also copied into the app store (as `FK_LIBFILE`) and pinned
+  during linking. `flash put FILE [NAME]` streams a FAT32 file in 4 KB
+  chunks into the store (no whole-file SRAM buffer); `sys_flash_map`,
+  `sys_flash_mmap`, `sys_flash_mmap_rw` work from flash data files.
 - Default seeded files: all built-in apps (`hello`, `quiet`, `vmem`, `smp`,
   `prod`, `cons`, `case` for both ISAs), both 1000x1000 `mat` solvers, the
   shared-library test apps (`myl`, `pc`, `sh`, `cb`, `sa`, `sb` for both ISAs)
@@ -190,13 +207,13 @@ cmake --build --preset weact-riscv -j4
 Images:
 
 - Pico 2 ARM: `build/arm/rp2350-unix-lite.elf` — image used through
-  `0x100AB940` (~0.67 MB, with `rv_sup_xip` separately at `0x102F0000`)
+  `0x100A6350` (~0.67 MB, with `rv_sup_xip` separately at `0x102F0000`)
 - Pico 2 RISC-V: `build/riscv/rp2350-unix-mixt-rv.elf` — image used through
-  `0x100BCF98` (~0.75 MB)
+  `0x100B7BC8` (~0.75 MB)
 - WeAct ARM: `build/weact-arm/rp2350-unix-lite.elf` — image used through
-  `0x100AB894`
+  `0x100ACBA0`
 - WeAct RISC-V: `build/weact-riscv/rp2350-unix-mixt-rv.elf` — image used
-  through `0x100BCF70`
+  through `0x100BE4D0`
 
 ## Flash with OpenOCD
 
@@ -227,18 +244,25 @@ Pico 2 and WeAct always flashes the matching image.
   `./shell.sh --push myapp-arm.elf` (or use `--app` to embed) and run
   `exec myapp-arm.elf`.
 - **Limits**:
-  - the whole app file + linked code + libraries' code/globals + heap + stack
-    must fit one SRAM pool block (`pico2`: 160 KB ARM / 128 KB RISC-V,
-    defaults 8+4+2 KB; `weact-rp2350`: 176 KB ARM / 140 KB RISC-V,
-    defaults 12+6+3 KB);
+  - on `pico2` the whole app file + linked code + libraries' code/globals +
+    heap + stack must fit one SRAM pool block (160 KB ARM / 128 KB RISC-V,
+    defaults 8+4+2 KB);
+  - on `weact-rp2350` cached apps need only their globals block in the 24 KB
+    SRAM cache region plus heap + stack from the 160 KB ARM / 120 KB RISC-V
+    pool (defaults 12+6+3 KB); an app that is not cached (e.g.
+    `UNIX_CODE_IN_SRAM`) or lacks cache-area/globals space falls back to the
+    full SRAM block path;
   - `UNIX_APP_NEEDS` can shrink/grow stack/heap; `UNIX_CODE_IN_SRAM` is the
     only mode (always whole-app-in-SRAM here); `mat-arm.elf` and
     `mat-riscv.elf` ask for a 16 KB stack;
-  - libraries (`.lib`) are supported, but are also loaded from the SD card
-    into the SRAM pool block; there is no PSRAM/flash cache, and all `.lib`
-    files of the ISA on the card must have room while `exec` scans them.
-    The seeded shared-library fixtures fit; avoid adding very large extra
-    libraries when using the smaller RISC-V pool;
+  - libraries (`.lib`) are supported on both profiles; on `pico2` they are
+    loaded from the SD card into the SRAM pool block, while on
+    `weact-rp2350` library files are cached in the flash app store and
+    linked into the app's flash extent. On `pico2` there is no flash cache,
+    so all `.lib` files of the ISA on the card must have room in the pool
+    while `exec` scans them; the seeded shared-library fixtures fit, and
+    avoid adding very large extra libraries when using the smaller RISC-V
+    pool;
   - 16 SRAM VRAM frames on `pico2` (24 on `weact-rp2350`); without a raw SD
     swap partition only that many dirty pages can be resident (use smaller
     VRAM working sets or add a swap partition);
@@ -318,13 +342,17 @@ Raspberry Pi Debug Probe (CMSIS-DAP) and the external SPI0 microSD adapter:
   built locally; a full hardware run of that seed set is still to be done.
 
 The **`weact-rp2350`** profile is built and link-budget checked for both
-roots (ARM image ends `0x100AB894` with 15,320 B linker spare; RISC-V image
-ends `0x100BCF70` with 57,104 B µOS++ heap, above the 46 KB assert), but has
+roots (ARM image ends `0x100ACBA0` with 6,432 B linker spare; RISC-V image
+ends `0x100BE4D0` with 53,008 B µOS++ heap, above the 46 KB assert), but has
 not been flashed or hardware-tested in this workspace. Its expected boot
-report is `flash ... 16 MB`, `24/24` free frames, `free` showing 176 KB ARM /
-140 KB RISC-V pools, and UART0 on GPIO12/13. Use
-`./shell.sh --board weact-rp2350 --root arm --test` (or `--root riscv`) to
-validate on the board.
+report is `flash ... 16 MB`, `24/24` free frames, `free` showing 160 KB ARM /
+120 KB RISC-V pools and 24 KB SRAM Cache Data, and UART0 on GPIO12/13. The
+WeAct profile also enables the flash app cache and data files:
+`exec hello-arm.elf` prints `caching hello-arm.elf in flash (...)` on the
+first run and runs from flash on later runs; `flash ls` shows the entries;
+`flash put README.TXT README.TXT` / `flash rm README.TXT` exercise data
+files. Use `./shell.sh --board weact-rp2350 --root arm --test` (or
+`--root riscv`) to validate on the board.
 
 ## Files changed in this port
 
@@ -332,9 +360,10 @@ validate on the board.
   `vram_window_mb`, reduced pool/frames/procs/app defaults, 4 MB flash,
   app store `0x10300000` / 1 MB.
 - `os_config-weact-rp2350.json` — WeAct RP2350B profile: 16 MB flash,
-  app store `0x10400000` / 12 MB, 24 frames (96 KB), 5 processes, defaults
-  12/6/3 KB, `uos_threads_per_proc` 2, pools 176 KB ARM / 140 KB RISC-V,
-  same 32 MB window / L2 tables and no PSRAM.
+  app store `0x10400000` / 12 MB, **flash app cache and data files enabled**
+  with a 24 KB SRAM cache-globals region, 24 frames (96 KB), 5 processes,
+  defaults 12/6/3 KB, `uos_threads_per_proc` 2, pools 160 KB ARM / 120 KB
+  RISC-V, same 32 MB window / L2 tables and no PSRAM.
 - `cmake/os-config.cmake`, `CMakeLists.txt`, `cmake/guest-apps.cmake` — new
   config keys, `BOARD_PROFILE` JSON selector (`pico2` / `weact-rp2350`),
   profile metadata/board pins, `PICO2_NO_PSRAM=1`, defaults, app list,
@@ -357,7 +386,9 @@ validate on the board.
 - `tests/rp2350-unix-lite/main.cpp` — 32 MB window checks, SRAM L2 reporting,
   1 MB `vram_bss`/vtest, lean `PICO2_NO_PSRAM` boot path, profile-aware
   title/README/flash strings, shared libraries in the no-PSRAM SRAM pool
-  block.
+  block, and no-PSRAM flash cache support (`cache_build_sram` links apps and
+  all needed libraries into flash extents with globals in the SRAM cache
+  area; `flash_put` streams data files in 4 KB chunks).
 - `cmake/guest-apps.cmake`, `cmake/gen-lib-loc.py` — build the shared-library
   fixtures (`.lib`) and test apps for both ISAs, C/C++ flags, libgcc-app-RV,
   and seed all of them by default.
