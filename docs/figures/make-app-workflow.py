@@ -175,7 +175,7 @@ s.box(bx, 455, bw, 150, 'B1 · Read app into the SRAM pool',
       ['Read APP.ELF into the largest free block of the SRAM process pool (160 KB ARM / 128 KB RISC-V). Move the file to the top of the block; code and library files are placed below it.'],
       C['org_f'], C['org_s'])
 s.box(bx, 635, bw, 175, 'B2 · Read .lib files from the card',
-      ['Scan the card’s *-arm.lib / *-riscv.lib files. Needed library files are read into the same pool block below the app file and module sets; build the closure and classify per-app vs shared libraries. No flash app-cache copy exists.'],
+      ['Scan the card’s *-arm.lib / *-riscv.lib files. With flash_libfile_cache=1, library files are cached in the 1 MB app store as FK_LIBFILE and read from XIP; no library file occupies the SRAM block. Build the closure and classify per-app vs shared libraries.'],
       C['red_f'], C['red_s'])
 s.box(bx, 840, bw, 150, 'B3 · Check the single-block fit',
       ['Linked code + libraries’ code/globals + lib_hdr_t + app globals + heap + main stack must fit below files_lo in this same SRAM block. If not, exec refuses and reports the space needed.'],
@@ -194,7 +194,7 @@ for y1, y2 in [(605,635),(810,840),(990,1020),(1195,1225),(1375,1405)]:
 
 s.memory(bx, 1600, bw, 320, 'Where things live — WITHOUT PSRAM / Pico 2', [
     ('SRAM POOL BLOCK', 'one block per process: app code + linked library code + lib_hdr_t/globals + app globals + heap + main stack · freed on exit', C['grn_f'], C['grn_s']),
-    ('FLASH (4 MB)', 'kernel image + seed apps/libs · 1 MB app store reserved at 0x10300000 but flash app cache and data files are disabled', C['red_f'], C['red_s']),
+    ('FLASH (4 MB)', 'kernel image + seed apps/libs · 1 MB app store at 0x10300000 caches FK_LIBFILE .lib files · app code cache and data files disabled', C['red_f'], C['red_s']),
     ('PSRAM', 'not present — all PSRAM features compiled out (PICO2_NO_PSRAM=1) · VRAM swapped to raw microSD Partition 2', C['gry_f'], C['gry_s']),
 ])
 

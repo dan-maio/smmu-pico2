@@ -252,9 +252,9 @@ B = [
     ]),
     ('B2 · Read .lib files from the card', C['red_f'], C['red_s'], [
         ('b', 'lib_scan scans FAT32 root for matching ISA suffix (*-arm.lib / *-riscv.lib), checks ELF ET_REL/machine, rejects malformed files with a message, and caps the candidate list at 24 files.'),
-        ('b', 'There is no flash library store on pico2 (cache disabled), so each needed library file is read directly from the SD card into the same pool block below the two module sets.'),
+        ('b', 'On pico2 flash_libfile_cache=1: raw .lib files are copied once into the 1 MB app store as FK_LIBFILE extents and pinned during linking; lib_scan reads them from flash XIP, so no library file consumes the 128 KB SRAM block.'),
         ('b', 'The closure finds at most 15 libraries; each file’s globals/imports are classified as per-app or shared exactly as in the common step. Unresolved imports are reported at link time.'),
-        ('b', 'Data files and flash code cache are disabled on pico2 (flash_app_cache=0, flash_data_files=0); flash app store at 0x10300000 is reserved but unused.'),
+        ('b', 'Data files and flash app code cache are disabled on pico2 (flash_app_cache=0, flash_data_files=0); the 1 MB app store at 0x10300000 is used for FK_LIBFILE library-file copies (flash_libfile_cache=1).'),
     ]),
     ('B3 · Check the single-block fit', C['yel_f'], C['yel_s'], [
         ('b', 'Compute app code/data with elf_split_bytes; add per-app library code/data and shared library code/data quotas with lib_split_bound; account for lib_hdr_t and 64-byte alignment slack per library.'),
@@ -284,7 +284,7 @@ B = [
         ('h', 'SRAM pool (160 KB ARM / 128 KB RISC-V; 3 slots):'),
         ('b', 'One contiguous block per process: app code + linked shared/per-app library code + lib_hdr_t and library globals + app globals + heap + main stack. Second-thread stacks are separate pool blocks taken at thread_create. Block freed on exit.'),
         ('h', 'FLASH (4 MB, 0x10000000–0x103FFFFF):'),
-        ('b', 'Kernel image + rv_sup_xip at 0x102F0000 (ARM root) + seeded apps/libs. 1 MB app store at 0x10300000–0x103FFFFF is reserved for compatibility but app cache and data files are disabled (flash_app_cache=0, flash_data_files=0).'),
+        ('b', 'Kernel image + rv_sup_xip at 0x102F0000 (ARM root) + seeded apps/libs. 1 MB app store at 0x10300000–0x103FFFFF caches FK_LIBFILE .lib files (flash_libfile_cache=1); app code cache and data files are disabled (flash_app_cache=0, flash_data_files=0).'),
         ('h', 'Other resources:'),
         ('b', 'No PSRAM (PICO2_NO_PSRAM=1): L2 tables (32 × 2 KB) and 16 × 4 KB TLB frames are in SRAM; swap is raw microSD Partition 2 (optional); VRAM window 32 MB (31 MB private + 1 MB SHM at 0x61F00000).'),
     ]),

@@ -4600,7 +4600,9 @@ unit_evict_one (void)
 static bool
 libfile_store_ok (void)
 {
-  return s_flash_ready && cache_enabled () && !s_cache_disabled;
+  return s_flash_ready
+         && (cache_enabled () || FLASH_LIBFILE_CACHE != 0u)
+         && !s_cache_disabled;
 }
 
 static bool

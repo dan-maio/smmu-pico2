@@ -19,6 +19,7 @@ This project builds two profiles from the same source code:
 | LED | GPIO25 (`led_pin=25`) | GPIO25 (`led_pin=25`) |
 | microSD | SPI0 GPIO16–19, 12 MHz | SPI0 GPIO16–19, 12 MHz |
 | Flash app cache / data files | disabled | enabled (`flash put`, `sys_flash_map`/`mmap`) |
+| Library-file cache | enabled (`FK_LIBFILE`, 1 MB app store) | enabled (`FK_LIBFILE`, 12 MB app store) |
 | SRAM frames | 16 × 4 KB = 64 KB | 24 × 4 KB = 96 KB |
 | Processes | 3 | 5 |
 | SRAM pools | 160 KB ARM / 128 KB RISC-V | 160 KB ARM / 120 KB RISC-V |

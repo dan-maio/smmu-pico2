@@ -102,9 +102,10 @@
 <text x="1085.0" y="565.6" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="18.5" font-weight="normal" fill="#374151" text-anchor="start">below it.</text>
 <rect x="1065.0" y="635.0" width="850.0" height="175.0" rx="12" fill="#f6dede" stroke="#a84a4a" stroke-width="2.5"/>
 <text x="1085.0" y="668.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="23" font-weight="bold" fill="#1f2937" text-anchor="start">B2 · Read .lib files from the card</text>
-<text x="1085.0" y="696.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="18.5" font-weight="normal" fill="#374151" text-anchor="start">Scan the card’s *-arm.lib / *-riscv.lib files. Needed library files are read into the</text>
-<text x="1085.0" y="720.8" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="18.5" font-weight="normal" fill="#374151" text-anchor="start">same pool block below the app file and module sets; build the closure and classify</text>
-<text x="1085.0" y="745.6" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="18.5" font-weight="normal" fill="#374151" text-anchor="start">per-app vs shared libraries. No flash app-cache copy exists.</text>
+<text x="1085.0" y="696.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="18.5" font-weight="normal" fill="#374151" text-anchor="start">Scan the card’s *-arm.lib / *-riscv.lib files. With flash_libfile_cache=1, library</text>
+<text x="1085.0" y="720.8" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="18.5" font-weight="normal" fill="#374151" text-anchor="start">files are cached in the 1 MB app store as FK_LIBFILE and read from XIP; no library</text>
+<text x="1085.0" y="745.6" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="18.5" font-weight="normal" fill="#374151" text-anchor="start">file occupies the SRAM block. Build the closure and classify per-app vs shared</text>
+<text x="1085.0" y="770.4" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="18.5" font-weight="normal" fill="#374151" text-anchor="start">libraries.</text>
 <rect x="1065.0" y="840.0" width="850.0" height="150.0" rx="12" fill="#fff6c8" stroke="#b39400" stroke-width="2.5"/>
 <text x="1085.0" y="873.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="23" font-weight="bold" fill="#1f2937" text-anchor="start">B3 · Check the single-block fit</text>
 <text x="1085.0" y="901.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="18.5" font-weight="normal" fill="#374151" text-anchor="start">Linked code + libraries’ code/globals + lib_hdr_t + app globals + heap + main stack</text>
@@ -138,8 +139,8 @@
 <text x="1093.0" y="1722.5" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16.8" font-weight="normal" fill="#374151" text-anchor="start">heap + main stack · freed on exit</text>
 <rect x="1081.0" y="1738.3" width="818.0" height="73.3" rx="9" fill="#f6dede" stroke="#a84a4a" stroke-width="1.6"/>
 <text x="1093.0" y="1763.3" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="17.5" font-weight="bold" fill="#1f2937" text-anchor="start">FLASH (4 MB)</text>
-<text x="1093.0" y="1784.3" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16.8" font-weight="normal" fill="#374151" text-anchor="start">kernel image + seed apps/libs · 1 MB app store reserved at 0x10300000 but flash app cache</text>
-<text x="1093.0" y="1805.8" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16.8" font-weight="normal" fill="#374151" text-anchor="start">and data files are disabled</text>
+<text x="1093.0" y="1784.3" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16.8" font-weight="normal" fill="#374151" text-anchor="start">kernel image + seed apps/libs · 1 MB app store at 0x10300000 caches FK_LIBFILE .lib files ·</text>
+<text x="1093.0" y="1805.8" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16.8" font-weight="normal" fill="#374151" text-anchor="start">app code cache and data files disabled</text>
 <rect x="1081.0" y="1821.7" width="818.0" height="73.3" rx="9" fill="#f4f4f4" stroke="#9a9a9a" stroke-width="1.6"/>
 <text x="1093.0" y="1846.7" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="17.5" font-weight="bold" fill="#1f2937" text-anchor="start">PSRAM</text>
 <text x="1093.0" y="1867.7" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16.8" font-weight="normal" fill="#374151" text-anchor="start">not present — all PSRAM features compiled out (PICO2_NO_PSRAM=1) · VRAM swapped to raw</text>

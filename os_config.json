@@ -129,6 +129,10 @@
       "value": 0,
       "doc": "1: enable flash put / data files in the app store; 0: disabled (pico2 lean profile)"
     },
+    "flash_libfile_cache": {
+      "value": 1,
+      "doc": "1: cache raw .lib files in the 1 MB app store as FK_LIBFILE (keeps library files out of the 128 KB SRAM pool)"
+    },
     "flash_cache_globals_kb": {
       "value": 0,
       "doc": "SRAM globals region for cached apps when no PSRAM is present (0: cache disabled)"

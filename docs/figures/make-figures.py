@@ -174,23 +174,23 @@ def mem_flash():
     s = Svg(820, 560)
     s.text(410, 24, "Flash (4 MB at 0x10000000): Pico 2 profile (default 50-file seed set)", 14, weight="bold")
     flash = [
-        ("0x10000000", 70, "os", ["kernel image (XIP): OS, export table,", "seed arrays — ends 0x100BB428 ARM", "/ 0x100CCC98 RISC-V"]),
-        ("0x100BB428", 45, "free", ["free gap (~2.2 MB)", "below 0x102F0000"]),
+        ("0x10000000", 70, "os", ["kernel image (XIP): OS, export table,", "seed arrays — ends 0x100BC418 ARM", "/ 0x100CDA48 RISC-V"]),
+        ("0x100BC418", 45, "free", ["free gap (~2.2 MB)", "below 0x102F0000"]),
         ("0x102F0000", 55, "app", ["rv_sup_xip 64 KB slot (ARM root)", "33,864 B C++ runtime; unused on RV root"]),
-        ("0x10300000", 170, "store", ["1 MB reserved app store", "directory copies + extents", "cache and data-file path disabled", "on Pico 2"]),
+        ("0x10300000", 170, "store", ["1 MB app store: FK_LIBFILE .lib cache", "directory copies + extents", "app code cache and data-file path", "disabled on Pico 2"]),
     ]
     column(s, 120, 70, 250, "flash", flash, "0x10400000")
     zx, zy, zw = 560, 130, 230
     store = [
         ("0x10300000", 34, "store", ["directory copy 0 (16 KB)"]),
         ("0x10304000", 34, "store", ["directory copy 1 (16 KB)"]),
-        ("0x10308000", 70, "store", ["extents reserved", "(upstream code cache and", "flash-put data files)"]),
+        ("0x10308000", 70, "store", ["extents: FK_LIBFILE .lib cache", "(app code cache / flash-put", "data files disabled on Pico 2)"]),
         ("0x103FF000", 42, "free", ["last 4 KB: flash writer", "scratch/test sector"]),
     ]
     column(s, zx, zy, zw, "the reserved app store, in detail", store, "0x10400000")
     s.path(f"M370,220 L{zx},{zy}", dash=True)
-    s.text(675, 450, "Directory metadata is still initialized;", 10.5, fill="#555")
-    s.text(675, 465, "the flash code cache and data-file path are off.", 10.5, fill="#555")
+    s.text(675, 450, "Library files (.lib) are cached here as FK_LIBFILE;", 10.5, fill="#555")
+    s.text(675, 465, "app code cache and data-file path are off.", 10.5, fill="#555")
     s.text(675, 485, "WeAct profile: 16 MB flash, 12 MB app store", 10.5, fill="#555")
     s.text(675, 500, "at 0x10400000-0x10FFFFFF (kernel image < 0x10100000).", 10.5, fill="#555")
     s.text(675, 520, "Link asserts the kernel image stays below the store.", 10.5, fill="#555")

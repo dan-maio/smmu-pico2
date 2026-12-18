@@ -40,12 +40,12 @@ are disabled in both by `PICO2_NO_PSRAM=1`.
 | App defaults (stack / heap / thread stack) | **8 / 4 / 2 KB** | **12 / 6 / 3 KB** |
 | µOS++ API threads per process | 1 | 2 |
 | SRAM process pool | **160 KB ARM / 128 KB RISC-V** | **160 KB ARM / 120 KB RISC-V** |
-| Flash app cache / data files | disabled (lean SRAM load) | **enabled** (`flash_app_cache=1`, `flash_data_files=1`) |
+| Flash app cache / data files | app cache and data files disabled; library-file cache **enabled** (`flash_libfile_cache=1`) | **all enabled** (`flash_app_cache=1`, `flash_data_files=1`, `flash_libfile_cache=1`) |
 | SRAM cache globals | 0 KB | **24 KB** (`flash_cache_globals_kb=24`) |
 | L2 tables / VRAM window | 32 / **32 MB** | 32 / **32 MB** (SHM stays at `0x61F00000`) |
 | Default seed set | 50 files (`APPS=all`) | 50 files (`APPS=all`) |
 | PSRAM | none | none |
-| Image end (50 seeds) | ARM `0x100BB428`, RISC-V `0x100CCC98` | ARM `0x100C1C90`, RISC-V `0x100D35B0` |
+| Image end (50 seeds) | ARM `0x100BC418`, RISC-V `0x100CDA48` | ARM `0x100C1C90`, RISC-V `0x100D35B0` |
 | Link headroom | ARM 72,048 B spare; RISC-V heap 110,512 B (assert ≥46 KB) | ARM 6,432 B spare; RISC-V heap 53,008 B (assert ≥46 KB) |
 
 Shared libraries (`.lib`) continue to work without PSRAM on both profiles:
@@ -134,9 +134,10 @@ partition layout.
 - ARM root `rv_sup_xip` (RISC-V guest C++ runtime) moved from `0x103F0000`
   to `0x102F0000` (64 KB slot below either app store); updated in
   `rv_bridge.h`, `guest_bridge.h`, `rv_sup.ld` and `unix.ld`.
-- `pico2`: 1 MB app store reserved at `0x10300000`–`0x103FFFFF`; flash app
-  cache and data files remain disabled (`flash_app_cache=0`,
-  `flash_data_files=0`).
+- `pico2`: 1 MB app store at `0x10300000`–`0x103FFFFF` caches raw `.lib`
+  files as `FK_LIBFILE` (`flash_libfile_cache=1`), keeping them out of the
+  128 KB RISC-V SRAM pool; app code cache and data files remain disabled
+  (`flash_app_cache=0`, `flash_data_files=0`).
 - `weact-rp2350`: **12 MB app store active at `0x10400000`–`0x10FFFFFF`**
   (matches the upstream 16 MB layout); `free` and the flash writer see
   16 MB. First `exec` of an app links its code and needed libraries for a
@@ -207,9 +208,9 @@ cmake --build --preset weact-riscv -j4
 Images:
 
 - Pico 2 ARM: `build/arm/rp2350-unix-lite.elf` — image used through
-  `0x100BB428` (~0.67 MB, with `rv_sup_xip` separately at `0x102F0000`)
+  `0x100BC418` (~0.67 MB, with `rv_sup_xip` separately at `0x102F0000`)
 - Pico 2 RISC-V: `build/riscv/rp2350-unix-mixt-rv.elf` — image used through
-  `0x100CCC98` (~0.75 MB)
+  `0x100CDA48` (~0.75 MB)
 - WeAct ARM: `build/weact-arm/rp2350-unix-lite.elf` — image used through
   `0x100C1C90`
 - WeAct RISC-V: `build/weact-riscv/rp2350-unix-mixt-rv.elf` — image used

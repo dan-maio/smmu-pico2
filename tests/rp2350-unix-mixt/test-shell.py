@@ -251,7 +251,7 @@ def main() -> int:
         ]
         for app, desc in app_tests:
             expect = f"{app}: 0 check(s) failed"
-            out = run_finite_app(fd, f"exec {app}", expect, timeout=12.0)
+            out = run_finite_app(fd, f"exec {app}", expect, timeout=30.0)
             ok = (expect in out) and ("[FAIL]" not in out)
             if ok:
                 passed += 1

@@ -133,6 +133,10 @@
       "value": 1,
       "doc": "1: enable flash put / data files in the app store"
     },
+    "flash_libfile_cache": {
+      "value": 1,
+      "doc": "1: cache raw .lib files in the app store as FK_LIBFILE (keeps library files out of the SRAM pool)"
+    },
     "flash_cache_globals_kb": {
       "value": 24,
       "doc": "SRAM globals region for cached apps on WeAct no-PSRAM (24 KB; cache entries reserve their blocks here)"
