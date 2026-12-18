@@ -306,7 +306,8 @@ set (BUILTIN_APPS
   hello-riscv:hello_rv:RV:lite prod-riscv:prod_rv:RV:lite cons-riscv:cons_rv:RV:lite
   case-riscv:case_rv:RV:lite vmem-riscv:vmem_rv:RV:lite smp-riscv:smpapp_rv:RV:lite
   quiet-riscv:quiet_rv:RV:lite
-  mat-arm:mat_arm:ARM:mat mat-riscv:mat_rv:RV:mat)
+  mat-arm:mat_arm:ARM:mat mat-riscv:mat_rv:RV:mat
+  smp-mat-arm:smp_mat_arm:ARM:mat smp-mat-riscv:smp_mat_rv:RV:mat)
 
 # Shared-library test fixtures (tests/rp2350-unix-mixt/libs, docs/libraries.md):
 # the .lib files are built for both ISAs and seeded on the card; the apps
@@ -433,7 +434,8 @@ foreach (_e ${BUILTIN_APPS})
   endif ()
   if (_kind STREQUAL "mat")
     set (_src "${MIXT}/solver/${_n}.c")
-    set (_dep "${MIXT}/solver/mat_common.h" "${LITE}/unix_abi.h")
+    set (_dep "${MIXT}/solver/mat_common.h" "${MIXT}/solver/smp_mat_core.h"
+             "${LITE}/unix_abi.h")
   elseif (_isa STREQUAL "ARM")
     set (_src "${LITE}/apps/${_n}.c")
     set (_dep "${LITE}/unix_abi.h" "${LITE}/apps/ipc_ring.h")

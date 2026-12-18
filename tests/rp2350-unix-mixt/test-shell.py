@@ -176,9 +176,10 @@ def main() -> int:
         window_mb = int(mw.group(1)) if mw else 32
         shm_addr = f"0x{0x60000000 + (window_mb - 1) * 1024 * 1024:08x}"
 
-        # The two-thread demo must run natively (a guest on Core 1 gets no
-        # threads): smp-arm.elf on the ARM root, smp-riscv.elf on the RISC-V root.
+        # The two-thread demos must run natively (a guest on Core 1 gets no
+        # threads): *-arm.elf on the ARM root, *-riscv.elf on the RISC-V root.
         smp = "smp-riscv.elf" if "rp2350-riscv" in boot else "smp-arm.elf"
+        smp_mat = "smp-mat-riscv.elf" if "rp2350-riscv" in boot else "smp-mat-arm.elf"
 
         tests = [
             ("help", "Commands:", "help lists commands"),
@@ -248,6 +249,7 @@ def main() -> int:
             ("myl-fmif-myl1-myl2-riscv.elf", "fmif + myl1 + myl2 constructors (RISC-V)"),
             ("pc-prov-cons-arm.elf", "cons -> prov library chain (ARM)"),
             ("pc-prov-cons-riscv.elf", "cons -> prov library chain (RISC-V)"),
+            (smp_mat, "two-thread parallel block solver (native root)"),
         ]
         for app, desc in app_tests:
             expect = f"{app}: 0 check(s) failed"
