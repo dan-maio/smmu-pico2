@@ -1,0 +1,13 @@
+build/
+xpacks/
+__pycache__/
+tests/rp2350-unix-lite/libunix/build-arm/
+tests/rp2350-unix-lite/libunix/build-rv/
+# app build outputs (the Makefiles in tests/rp2350-unix-mixt/*)
+tests/rp2350-unix-mixt/*/*.elf
+tests/rp2350-unix-mixt/big/big_gen.c
+tests/rp2350-unix-mixt/*/*.lib
+tests/rp2350-unix-mixt/*/*.ELF
+tests/rp2350-unix-mixt/*/*.BIN
+tests/rp2350-unix-mixt/*/*.full
+tests/rp2350-unix-mixt/libs/loc-*.txt

@@ -1,0 +1,24 @@
+// The seeded test apps' libraries: who imports from whom, shared or per app.
+digraph shlibgraph {
+  graph [rankdir=LR, fontname="DejaVu Sans", nodesep=0.25, ranksep=0.55, bgcolor=white,
+         label="Seeded test apps (arrow: imports from). Green: shared library class; Yellow: linked with its app. Pico 2 links all into the SRAM block.", labelloc=t, fontsize=12];
+  node  [style="rounded,filled", fontname="DejaVu Sans", fontsize=10.5, margin="0.12,0.05"];
+  edge  [color="#666666", arrowsize=0.7];
+
+  node [shape=box, fillcolor="#dbe9f6", color="#4a78a8"];
+  sa [label="sa-arm.elf (C++)"]; sb [label="sb-arm.elf (C++)"]; cb [label="cb-arm.elf (C)"];
+  shapp [label="sh-cppsh-arm.elf (C)"]; myl [label="myl-fmif-myl1-myl2-arm.elf (C)"]; pc [label="pc-prov-cons-arm.elf (C)"];
+  node [shape=box, fillcolor="#dff0d8", color="#4f8a3c"];
+  shp [label="shp (C++)"]; shq [label="shq (C++)"]; shc [label="shc (C)"]; cppsh [label="cppsh (C++)"];
+  fmif [label="fmif (C)"]; myl1 [label="myl1 (C)"]; myl2 [label="myl2 (C)"]; prov [label="prov (C)"]; cons [label="cons (C)"];
+  node [shape=box, fillcolor="#fff6c8", color="#b39400"];
+  cbk [label="cbk (C)"];
+
+  sa -> shp; sa -> shq; shq -> shp;
+  sb -> shp; sb -> shc;
+  cb -> cbk; cb -> shc; cbk -> shc;
+  cbk -> cb [label=" app_cb, app_tag", fontname="DejaVu Sans", fontsize=9, style=dashed, color="#b39400", constraint=false];
+  shapp -> cppsh;
+  myl -> fmif; myl -> myl1; myl -> myl2; myl1 -> myl2; myl1 -> fmif;
+  pc -> cons; cons -> prov;
+}

@@ -1,0 +1,63 @@
+{
+  "version": 6,
+  "cmakeMinimumRequired": { "major": 3, "minor": 25, "patch": 0 },
+  "configurePresets": [
+    {
+      "name": "base",
+      "hidden": true,
+      "generator": "Ninja",
+      "environment": {
+        "PATH": "${sourceDir}/xpacks/.bin:$penv{PATH}"
+      },
+      "cacheVariables": {
+        "INTERACTIVE_SHELL": "ON"
+      }
+    },
+    {
+      "name": "arm",
+      "displayName": "Pico 2 ARM root (2x Cortex-M33, 4 MB Flash)",
+      "inherits": "base",
+      "binaryDir": "${sourceDir}/build/arm",
+      "toolchainFile": "${sourceDir}/cmake/toolchains/arm-none-eabi-gcc.cmake",
+      "cacheVariables": {
+        "BOARD_PROFILE": "pico2"
+      }
+    },
+    {
+      "name": "riscv",
+      "displayName": "Pico 2 RISC-V root (2x Hazard3, 4 MB Flash)",
+      "inherits": "base",
+      "binaryDir": "${sourceDir}/build/riscv",
+      "toolchainFile": "${sourceDir}/cmake/toolchains/riscv-none-elf-gcc.cmake",
+      "cacheVariables": {
+        "BOARD_PROFILE": "pico2"
+      }
+    },
+    {
+      "name": "weact-arm",
+      "displayName": "WeAct RP2350B ARM root (2x Cortex-M33, 16 MB Flash)",
+      "inherits": "base",
+      "binaryDir": "${sourceDir}/build/weact-arm",
+      "toolchainFile": "${sourceDir}/cmake/toolchains/arm-none-eabi-gcc.cmake",
+      "cacheVariables": {
+        "BOARD_PROFILE": "weact-rp2350"
+      }
+    },
+    {
+      "name": "weact-riscv",
+      "displayName": "WeAct RP2350B RISC-V root (2x Hazard3, 16 MB Flash)",
+      "inherits": "base",
+      "binaryDir": "${sourceDir}/build/weact-riscv",
+      "toolchainFile": "${sourceDir}/cmake/toolchains/riscv-none-elf-gcc.cmake",
+      "cacheVariables": {
+        "BOARD_PROFILE": "weact-rp2350"
+      }
+    }
+  ],
+  "buildPresets": [
+    { "name": "arm", "configurePreset": "arm" },
+    { "name": "riscv", "configurePreset": "riscv" },
+    { "name": "weact-arm", "configurePreset": "weact-arm" },
+    { "name": "weact-riscv", "configurePreset": "weact-riscv" }
+  ]
+}

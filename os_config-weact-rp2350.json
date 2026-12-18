@@ -1,0 +1,115 @@
+{
+  "_doc": [
+    "Build-time OS constants for the WeAct RP2350B (16 MB flash, no PSRAM)",
+    "profile. Same schema and source code as os_config.json (Pico 2);",
+    "CMake selects this file with -DBOARD_PROFILE=weact-rp2350",
+    "(presets weact-arm / weact-riscv, shell.sh --board weact-rp2350).",
+    "CMake reads the selected JSON at configure time",
+    "(cmake/os-config.cmake), checks it, and writes <build>/gen/os_config.h:",
+    "one '#define NAME value' per entry, NAME = the key in upper case.",
+    "Editing this file re-runs the configure step at the next build.",
+    "Each entry: value (a number, or a \"0x...\" string), doc. Entries marked",
+    "'step N' are read and defined already but used from that step on",
+    "(docs/psram_flash_apps_design.md)."
+  ],
+  "sram": {
+    "frames_kb": {
+      "value": 96,
+      "doc": "SRAM page frames of the TLB (24 x 4 KB frames; WeAct no-PSRAM profile)"
+    },
+    "max_procs": {
+      "value": 5,
+      "doc": "processes at once (WeAct no-PSRAM profile: 5 slots)"
+    },
+    "default_stack_kb": {
+      "value": 12,
+      "doc": "main-thread stack of an app that declares no needs"
+    },
+    "thread_stack_kb": {
+      "value": 3,
+      "doc": "second-thread stack default (WeAct profile)"
+    },
+    "uos_threads_per_proc": {
+      "value": 2,
+      "doc": "threads an app may create through the uOS++ API (WeAct profile)"
+    },
+    "default_heap_kb": {
+      "value": 6,
+      "doc": "heap of an app that declares no needs (WeAct profile)"
+    },
+    "sram_pool_kb_arm": {
+      "value": 176,
+      "doc": "ARM root SRAM process pool (WeAct no-PSRAM: code+globals+heap+stack in one block)"
+    },
+    "sram_pool_kb_riscv": {
+      "value": 140,
+      "doc": "RISC-V root SRAM process pool (WeAct no-PSRAM)"
+    },
+    "l2_tables": {
+      "value": 32,
+      "doc": "L2 page tables in SRAM for the no-PSRAM WeAct profile: 32 x 2 KB = 64 KB, covering a 32 MB virtual window"
+    },
+    "vram_window_mb": {
+      "value": 32,
+      "doc": "virtual window size in MB (L2 tables x 1 MB; WeAct profile)"
+    }
+  },
+  "guest": {
+    "guest_max_tasks": {
+      "value": 5,
+      "doc": "mailbox task slots for guests on Core 1 (WeAct profile: 5, matching max_procs)"
+    }
+  },
+  "psram": {
+    "app_area_base": {
+      "value": "0x11080000",
+      "doc": "PSRAM app area (cached alias): unused without PSRAM; kept for config checks"
+    },
+    "app_area_kb": {
+      "value": 512,
+      "doc": "size of the PSRAM app area (unused without PSRAM)"
+    },
+    "app_area_align": {
+      "value": 32,
+      "doc": "app-area block alignment (a power of two)"
+    },
+    "app_area_blocks": {
+      "value": 96,
+      "doc": "app-area blocks in use at once (unused without PSRAM)"
+    },
+    "lib_window_base": {
+      "value": "0x11100000",
+      "doc": "library data windows (cached alias; unused without PSRAM)"
+    },
+    "lib_window_kb": {
+      "value": 64,
+      "doc": "a slot's library data window (unused without PSRAM)"
+    },
+    "lib_area_kb": {
+      "value": 512,
+      "doc": "PSRAM kept for the windows (unused without PSRAM)"
+    },
+    "psram_heap_kb": {
+      "value": 1024,
+      "doc": "ARM root PSRAM heap area (unused without PSRAM)"
+    }
+  },
+  "flash": {
+    "flash_base": {
+      "value": "0x10000000",
+      "doc": "flash (XIP, cached alias)"
+    },
+    "flash_mb": {
+      "value": 16,
+      "doc": "WeAct RP2350B: 16 MB QSPI flash"
+    },
+    "app_store_base": {
+      "value": "0x10400000",
+      "doc": "12 MB app store above kernel + rv_sup_xip, at top of 16 MB flash"
+    },
+    "app_store_mb": {
+      "value": 12,
+      "doc": "app store size (flash commands/data files can use it; code cache is disabled without PSRAM)"
+    }
+  }
+}

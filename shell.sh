@@ -1,0 +1,349 @@
+#!/bin/sh
+# shell.sh - Dual-Root Heterogeneous RP2350-UnixMixt Launcher!
+#
+# Choose which ISA boots as Root Kernel (Core 0 + 2-core SMP default):
+#   --root arm     (default) Option 1B: 2x ARM Cortex-M33 SMP <-> Core0 ARM + Core1 Hazard3 RV32
+#   --root riscv             Option 1C: 2x Hazard3 RISC-V SMP <-> Core0 Hazard3 + Core1 ARM M33
+#
+# Choose the board/resource profile (same source, selected JSON):
+#   --board pico2              (default) 4 MB Flash, UART0 GPIO0/1, os_config.json
+#   --board weact-rp2350       16 MB Flash, UART0 GPIO12/13, higher SRAM limits,
+#                              os_config-weact-rp2350.json
+#
+# Usage:
+#   ./shell.sh --root arm              # build, flash (or reset) ARM Root (Pico 2 default: SRAM L2 pool, no PSRAM + SPI0 GPIO16-19, 12 MHz)
+#   ./shell.sh --root riscv            # build, flash (or reset) RISC-V Root (Pico 2 default: SRAM L2 pool, no PSRAM + SPI0 GPIO16-19, 12 MHz)
+#   ./shell.sh --board weact-rp2350 --root arm    # WeAct RP2350B ARM Root (16 MB Flash)
+#   ./shell.sh --board weact-rp2350 --root riscv  # WeAct RP2350B RISC-V Root (16 MB Flash)
+#   (--sdio is rejected: external microSD is SPI0 GPIO16-19 only on both boards)
+#   ./shell.sh --root riscv --mux      # RISC-V Root + dynamic split-screen TUI
+#   ./shell.sh --root arm --mux        # ARM Root + dynamic split-screen TUI
+#   ./shell.sh --root riscv --pty      # RISC-V Root + dynamic Linux PTYs
+#   ./shell.sh --root arm --test       # ARM Root, then the two board tests (mux.py --test, test-shell.py)
+#   ./shell.sh --test                  # the two board tests on the running board (no build, no flash)
+#   ./shell.sh --attach                # attach to already-running board (either root)
+#   ./shell.sh --mux                   # attach dynamic TUI to already-running board
+#   ./shell.sh --push <file> [REMOTE]  # upload binary/file over UART0 & stay in shell
+#   ./shell.sh --pull <REMOTE> [local] # download FAT32 file to host over UART0
+#
+# Apps on the SD card. By default shell.sh seeds all built-in apps, both mat
+# solvers and the shared-library test apps + .lib files; fewer can be chosen:
+#   --all                              # all built-in apps + mat + shared-library tests/libs
+#                                      # (hello/vmem/smp/prod/cons/quiet/case, mat, and
+#                                      # myl/pc/sh/cb/sa/sb with their .lib fixtures)
+#   --apps "hello-arm mat-arm mat-riscv"  # only these built-in/test apps
+#   --app ~/x/myapp-arm.elf            # add your own prebuilt app or library (repeatable)
+#   e.g. ./shell.sh --root arm --apps "hello-arm hello-riscv" --app ../myapp-arm.elf
+# --root ... --test implies --all (the board tests run the built-in apps).
+#
+# Flashing: shell.sh flashes only when the built image differs from the one
+# it flashed last (root + SHA-256 of the ELF, kept in build/.flashed). If
+# nothing changed, it skips the flash but still resets the board over SWD,
+# so it boots again and the boot self-test runs; then the terminal / tests.
+#   --flash                            # flash anyway (e.g. after run.sh or
+#                                      # another tool flashed the board)
+
+set -e
+CALLER_DIR="$(pwd)"   # --app paths are relative to where shell.sh is called
+cd "$(dirname "$0")"
+
+# The compilers and OpenOCD are the xPacks of package.json, linked into
+# xpacks/.bin by `xpm install` (run here if that folder is missing).
+XP_BIN="$(pwd)/xpacks/.bin"
+if [ ! -x "$XP_BIN/arm-none-eabi-gcc" ] || [ ! -x "$XP_BIN/riscv-none-elf-gcc" ] || [ ! -x "$XP_BIN/openocd" ]; then
+  echo "==> xpacks/.bin incomplete: running 'xpm install'..."
+  xpm install
+fi
+PATH="$XP_BIN:$PATH"
+export PATH
+
+if [ -z "${DEV:-}" ]; then
+  DEV=$(ls /dev/serial/by-id/*XV-Link* /dev/serial/by-id/*CMSIS-DAP* 2>/dev/null | head -n 1 || true)
+  [ -n "$DEV" ] || DEV=$(ls /dev/ttyACM* 2>/dev/null | head -n 1 || true)
+  [ -n "$DEV" ] || DEV=/dev/ttyACM0
+fi
+SYS_KHZ=${SYS_KHZ:-250000}
+SD_SPI_MHZ=${SD_SPI_MHZ:-12}
+SD_PIO_SDIO=${SD_PIO_SDIO:-0}
+ROOT_ISA="arm"
+BOARD_PROFILE="pico2"
+MODE="flash"
+EXTRA_ACTION=""
+ROOT_GIVEN=0
+PUSH_ARGS=""
+APPS="all"           # all built-in apps + mat solvers + shared-library tests
+ALL_APPS=0           # --all
+FORCE_FLASH=0        # --flash
+EXTRA_APPS=""        # --app FILE..., absolute paths separated by ';'
+
+OPENOCD=${OPENOCD:-$XP_BIN/openocd}     # xPack openocd (package.json)
+TOOLS_DIR="tests/rp2350-unix-mixt"   # mux.py, xfer.py, term.py, test-shell.py
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --root)
+      shift
+      ROOT_ISA="${1:-arm}"
+      ROOT_GIVEN=1
+      shift ;;
+    --root=*)
+      ROOT_ISA="${1#--root=}"
+      ROOT_GIVEN=1
+      shift ;;
+    --board)
+      shift
+      BOARD_PROFILE="${1:-pico2}"
+      export MMU_BOARD_PROFILE="$BOARD_PROFILE"
+      shift ;;
+    --board=*)
+      BOARD_PROFILE="${1#--board=}"
+      export MMU_BOARD_PROFILE="$BOARD_PROFILE"
+      shift ;;
+    --profile)
+      shift
+      BOARD_PROFILE="${1:-pico2}"
+      export MMU_BOARD_PROFILE="$BOARD_PROFILE"
+      shift ;;
+    --profile=*)
+      BOARD_PROFILE="${1#--profile=}"
+      export MMU_BOARD_PROFILE="$BOARD_PROFILE"
+      shift ;;
+    -a|--attach)
+      MODE="attach"
+      shift ;;
+    --mux)
+      EXTRA_ACTION="mux"
+      shift ;;
+    --pty)
+      EXTRA_ACTION="pty"
+      shift ;;
+    --test)
+      EXTRA_ACTION="test"
+      shift ;;
+    --push)
+      shift
+      "$TOOLS_DIR/xfer.py" push "$DEV" "$@"
+      MODE="attach"
+      break ;;
+    --pull)
+      shift
+      exec "$TOOLS_DIR/xfer.py" pull "$DEV" "$@" ;;
+    --cmd)
+      shift
+      exec "$TOOLS_DIR/xfer.py" cmd "$DEV" "$@" ;;
+    --flash)
+      FORCE_FLASH=1
+      shift ;;
+    --all)
+      ALL_APPS=1
+      shift ;;
+    --apps)
+      shift
+      APPS="${1:?--apps needs a list, e.g. --apps \"hello-arm mat-arm\"}"
+      shift ;;
+    --apps=*)
+      APPS="${1#--apps=}"
+      shift ;;
+    --app)
+      shift
+      APP_FILE="${1:?--app needs a file}"
+      case "$APP_FILE" in /*) ;; *) APP_FILE="$CALLER_DIR/$APP_FILE" ;; esac
+      [ -f "$APP_FILE" ] || { echo "ERROR: --app: file '$APP_FILE' not found"; exit 1; }
+      EXTRA_APPS="${EXTRA_APPS:+$EXTRA_APPS;}$APP_FILE"
+      shift ;;
+    --sd-mhz)
+      shift
+      SD_SPI_MHZ="${1:-12}"
+      shift ;;
+    --sd-mhz=*)
+      SD_SPI_MHZ="${1#--sd-mhz=}"
+      shift ;;
+    --sdio)
+      echo "ERROR: --sdio is not available: the external SD adapter uses SPI0 GPIO16-19 (1-bit SPI) on Pico 2 and WeAct RP2350B" >&2
+      exit 1
+      ;;
+    --spi)
+      SD_PIO_SDIO=0
+      shift ;;
+    --dev)
+      shift
+      DEV="${1:-$DEV}"
+      shift ;;
+    --dev=*)
+      DEV="${1#--dev=}"
+      shift ;;
+    -h|--help)
+      echo "Usage: $0 [--board pico2|weact-rp2350] [--root arm|riscv] [--sdio|--spi] [--sd-mhz N] [--all | --apps "LIST"] [--app FILE]... [--flash] [--dev /dev/ttyACMx] [--attach | --mux | --pty | --test | --push <f> [R] | --pull <R> [l] | --cmd <c>]"
+      exit 0 ;;
+    *)
+      echo "Unknown option: $1 (try --help)"
+      exit 1 ;;
+  esac
+done
+
+# --mux / --pty / --test without --root: attach to the running board (no rebuild).
+if [ -n "$EXTRA_ACTION" ] && [ "$ROOT_GIVEN" = 0 ]; then
+  MODE="attach"
+fi
+
+case "$ROOT_ISA" in
+  arm|ARM)       ROOT_ISA="arm" ;;
+  riscv|rv|RV32) ROOT_ISA="riscv" ;;
+  *) echo "ERROR: --root must be 'arm' or 'riscv' (got '$ROOT_ISA')"; exit 1 ;;
+esac
+
+case "$BOARD_PROFILE" in
+  pico2|PICO2*|pico2-rp2350)
+    BOARD_PROFILE="pico2"
+    BOARD_NAME="Pico 2"
+    BOARD_PRESET_PREFIX=""
+    BOARD_BUILD_PREFIX=""
+    FLASH_SIZE="0x400000"
+    ;;
+  weact-rp2350|weact|WEACT*|rp2350b)
+    BOARD_PROFILE="weact-rp2350"
+    BOARD_NAME="WeAct RP2350B"
+    BOARD_PRESET_PREFIX="weact-"
+    BOARD_BUILD_PREFIX="weact-"
+    FLASH_SIZE="0x1000000"
+    ;;
+  *)
+    echo "ERROR: --board must be 'pico2' or 'weact-rp2350' (got '$BOARD_PROFILE')" >&2
+    exit 1 ;;
+esac
+export MMU_BOARD_PROFILE="$BOARD_PROFILE"
+
+if [ "$MODE" = "flash" ]; then
+  if ! command -v "$OPENOCD" >/dev/null 2>&1; then
+    echo "ERROR: OpenOCD not found ('$OPENOCD'): run 'xpm install'."
+    exit 1
+  fi
+  if [ "$SD_PIO_SDIO" = "1" ]; then
+    SD_MODE_NAME="PIO-SDIO 4-bit"
+  else
+    SD_MODE_NAME="SPI0 (GPIO16-19)"
+  fi
+  BUILD_PRESET="${BOARD_PRESET_PREFIX}${ROOT_ISA}"
+  PREFIX="${BOARD_BUILD_PREFIX}"
+  if [ "$ROOT_ISA" = "arm" ]; then
+    echo "==> Building ${BOARD_NAME} ARM Root Kernel (Option 1B, ${SYS_KHZ} kHz, SD ${SD_MODE_NAME} ${SD_SPI_MHZ} MHz, ${FLASH_SIZE} flash)..."
+    ELF="$(pwd)/build/${PREFIX}arm/rp2350-unix-lite.elf"
+  else
+    echo "==> Building ${BOARD_NAME} Hazard3 RISC-V Root Kernel (Option 1C, ${SYS_KHZ} kHz, SD ${SD_MODE_NAME} ${SD_SPI_MHZ} MHz, ${FLASH_SIZE} flash)..."
+    ELF="$(pwd)/build/${PREFIX}riscv/rp2350-unix-mixt-rv.elf"
+  fi
+  [ -f build/xpacks/@micro-os-plus/micro-os-plus-iii/CMakeLists.txt ] || scripts/clone-deps.sh
+  # --test needs the built-in apps on the card: it implies --all.
+  [ "$EXTRA_ACTION" = "test" ] && ALL_APPS=1
+  if [ "$ALL_APPS" = 1 ]; then
+    echo "NOTE: ${BOARD_NAME} lean build seeds all built-in apps, mat solvers and shared-library tests (no PSRAM)." >&2
+    APPS="all"
+  fi
+  echo "==> Apps on the SD card: built-in '${APPS}'${EXTRA_APPS:+, extra: $(echo "$EXTRA_APPS" | tr ';' '\n' | xargs -n1 basename | tr '\n' ' ')}"
+  cmake --preset "$BUILD_PRESET" -DBOARD_PROFILE="$BOARD_PROFILE" \
+        -DSYS_KHZ="$SYS_KHZ" -DSD_SPI_MHZ="$SD_SPI_MHZ" \
+        -DSD_PIO_SDIO="$SD_PIO_SDIO" -DINTERACTIVE_SHELL=ON \
+        -DAPPS="$APPS" -DEXTRA_APPS="$EXTRA_APPS" >/dev/null
+  cmake --build --preset "$BUILD_PRESET"
+
+  # Flash only when the image differs from the one flashed last.
+  FLASH_STAMP="build/.flashed"
+  IMG_ID="${BOARD_PROFILE} ${ROOT_ISA} $(sha256sum "$ELF" | cut -d' ' -f1)"
+  if [ "$FORCE_FLASH" = 0 ] && [ -f "$FLASH_STAMP" ] && [ "$(cat "$FLASH_STAMP")" = "$IMG_ID" ]; then
+    echo "==> Image unchanged since the last flash (board=${BOARD_PROFILE}, root=${ROOT_ISA}): not flashing (--flash forces it); resetting over SWD..."
+    # The same two steps as the flash below, without "program": the rescue
+    # reset, then halt Core 0 and "reset run" (the boot ROM starts the image,
+    # ARM or RISC-V). As there, a RISC-V image takes the Cortex-M33 debug
+    # ports away after the reset and OpenOCD exits 1: success is the halt.
+    "$OPENOCD" \
+      -f interface/cmsis-dap.cfg \
+      -c "adapter speed 2000" -c "set FLASHSIZE ${FLASH_SIZE}" \
+      -c "set RESCUE 1" -c "gdb port disabled" -c "telnet port disabled" -c "tcl port disabled" \
+      -f target/rp2350.cfg -c "init; shutdown" >/dev/null 2>&1 || true
+    OCD_LOG="${TMPDIR:-/tmp}/rp2350-reset.$$.log"
+    "$OPENOCD" \
+      -f interface/cmsis-dap.cfg \
+      -c "adapter speed 2000" -c "set FLASHSIZE ${FLASH_SIZE}" \
+      -c "set USE_CORE { cm0 cm1 }" -c "set USE_SMP 0" \
+      -c "gdb port disabled" -c "telnet port disabled" -c "tcl port disabled" \
+      -f target/rp2350.cfg \
+      -c "init" \
+      -c "targets rp2350.cm0; halt; mww 0x40120158 0; mww 0x40018004 0x01000000; mww 0x40018004 0; rp2350.cm1 arp_examine" \
+      -c "reset run" \
+      -c "shutdown" >"$OCD_LOG" 2>&1 || true
+    if grep -q "halted" "$OCD_LOG"; then
+      echo "==> Board reset (${BOARD_NAME}, ${ROOT_ISA} root): the boot self-test runs again."
+    else
+      echo "WARNING: the SWD reset failed; the board was not restarted (OpenOCD log follows)"
+      cat "$OCD_LOG"
+    fi
+    rm -f "$OCD_LOG"
+  else
+    rm -f "$FLASH_STAMP"   # kept only after a verified flash
+    echo "==> Flashing ${ELF} (board=${BOARD_NAME}, root=${ROOT_ISA}, FLASHSIZE ${FLASH_SIZE})..."
+    # Step 1: Rescue reset brings RP2350 cleanly into ARM bootrom regardless of
+    #         whether the board was previously running ARM or Hazard3 RISC-V!
+    "$OPENOCD" \
+      -f interface/cmsis-dap.cfg \
+      -c "adapter speed 2000" -c "set FLASHSIZE ${FLASH_SIZE}" \
+      -c "set RESCUE 1" -c "gdb port disabled" -c "telnet port disabled" -c "tcl port disabled" \
+      -f target/rp2350.cfg -c "init; shutdown" >/dev/null 2>&1 || true
+
+    # Step 2: Program ELF via ARM DAP (RP2350 bootrom reads IMAGE_DEF on reset
+    #         and boots either ARM Cortex-M33 or Hazard3 RISC-V automatically!).
+    # Success is "Verified OK", not OpenOCD's exit code: after "reset run" a
+    # RISC-V image takes the Cortex-M33 debug ports away, OpenOCD then reports
+    # "[rp2350.cm1] DP initialisation failed" and exits 1 although the board
+    # was flashed and is running.
+    OCD_LOG="${TMPDIR:-/tmp}/rp2350-flash.$$.log"
+    "$OPENOCD" \
+      -f interface/cmsis-dap.cfg \
+      -c "adapter speed 2000" -c "set FLASHSIZE ${FLASH_SIZE}" \
+      -c "set USE_CORE { cm0 cm1 }" -c "set USE_SMP 0" \
+      -c "gdb port disabled" -c "telnet port disabled" -c "tcl port disabled" \
+      -f target/rp2350.cfg \
+      -c "init" \
+      -c "targets rp2350.cm0; halt; mww 0x40120158 0; mww 0x40018004 0x01000000; mww 0x40018004 0; rp2350.cm1 arp_examine" \
+      -c "reset init" \
+      -c "program $ELF verify" \
+      -c "reset run" \
+      -c "shutdown" >"$OCD_LOG" 2>&1 || true
+    if ! grep -q "Verified OK" "$OCD_LOG"; then
+      echo "ERROR: flashing failed (OpenOCD log follows)"
+      cat "$OCD_LOG"
+      rm -f "$OCD_LOG"
+      exit 1
+    fi
+    rm -f "$OCD_LOG"
+    echo "$IMG_ID" > "$FLASH_STAMP"
+    echo "==> Board running (${BOARD_NAME}, ${ROOT_ISA} root)!"
+  fi
+fi
+
+[ -e "$DEV" ] || { echo "ERROR: serial device $DEV not found"; exit 1; }
+
+if [ "$EXTRA_ACTION" = "mux" ]; then
+  exec "$TOOLS_DIR/mux.py" "$DEV"
+fi
+if [ "$EXTRA_ACTION" = "pty" ]; then
+  exec "$TOOLS_DIR/mux.py" --pty "$DEV"
+fi
+if [ "$EXTRA_ACTION" = "test" ]; then
+  # mux.py --test first: it waits for the idle prompt (after a flash the boot
+  # self-test runs first) and switches mux mode off again when it ends; then
+  # test-shell.py, which expects the plain shell at its prompt.
+  TEST_RC=0
+  echo "==> Test 1/2: mux.py --test (windows per app, SHM, keyboard, kill)"
+  "$TOOLS_DIR/mux.py" --test "$DEV" || TEST_RC=1
+  echo "==> Test 2/2: test-shell.py (shell commands, FAT32, apps, line editing)"
+  "$TOOLS_DIR/test-shell.py" "$DEV" || TEST_RC=1
+  if [ "$TEST_RC" = 0 ]; then
+    echo "==> --test: both tests PASS"
+  else
+    echo "==> --test: FAIL (see the [FAIL] lines above)"
+  fi
+  exit "$TEST_RC"
+fi
+
+echo "==> Connected to ${DEV} (115200 8N1, board=${BOARD_PROFILE}, root=${ROOT_ISA}). Type 'exit' or Ctrl-] to quit."
+exec "$TOOLS_DIR/term.py" "$DEV"

@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="820" height="560" viewBox="0 0 820 560">
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#666"/></marker></defs>
+<rect width="820" height="560" fill="white"/>
+<text x="410.0" y="24.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="14" text-anchor="middle" font-weight="bold" fill="#222">Flash (4 MB at 0x10000000): Pico 2 profile (default 48-file seed set)</text>
+<text x="245.0" y="58.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="13" text-anchor="middle" font-weight="bold" fill="#222">flash</text>
+<rect x="120.0" y="70.0" width="250.0" height="70.0" rx="0" fill="#dbe9f6" stroke="#4a78a8" stroke-width="1.2"/>
+<text x="114.0" y="74.0" font-family="DejaVu Sans Mono, Menlo, monospace" font-size="10.5" text-anchor="end" font-weight="normal" fill="#444">0x10000000</text>
+<line x1="116.0" y1="70.0" x2="120.0" y2="70.0" stroke="#888" stroke-width="1"/>
+<text x="245.0" y="94.7" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="middle" font-weight="bold" fill="#222">kernel image (XIP): OS, export table,</text>
+<text x="245.0" y="109.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#222">seed arrays — ends 0x100AB940 ARM</text>
+<text x="245.0" y="123.4" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#222">/ 0x100BCF98 RISC-V</text>
+<rect x="120.0" y="140.0" width="250.0" height="45.0" rx="0" fill="#f4f4f4" stroke="#9a9a9a" stroke-width="1.2" stroke-dasharray="5 3"/>
+<text x="114.0" y="144.0" font-family="DejaVu Sans Mono, Menlo, monospace" font-size="10.5" text-anchor="end" font-weight="normal" fill="#444">0x100AB940</text>
+<line x1="116.0" y1="140.0" x2="120.0" y2="140.0" stroke="#888" stroke-width="1"/>
+<text x="245.0" y="159.3" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="middle" font-weight="bold" fill="#222">free gap (~2.2 MB)</text>
+<text x="245.0" y="173.7" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#222">below 0x102F0000</text>
+<rect x="120.0" y="185.0" width="250.0" height="55.0" rx="0" fill="#dff0d8" stroke="#4f8a3c" stroke-width="1.2"/>
+<text x="114.0" y="189.0" font-family="DejaVu Sans Mono, Menlo, monospace" font-size="10.5" text-anchor="end" font-weight="normal" fill="#444">0x102F0000</text>
+<line x1="116.0" y1="185.0" x2="120.0" y2="185.0" stroke="#888" stroke-width="1"/>
+<text x="245.0" y="209.3" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="middle" font-weight="bold" fill="#222">rv_sup_xip 64 KB slot (ARM root)</text>
+<text x="245.0" y="223.7" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#222">33,864 B C++ runtime; unused on RV root</text>
+<rect x="120.0" y="240.0" width="250.0" height="170.0" rx="0" fill="#f6dede" stroke="#a84a4a" stroke-width="1.2"/>
+<text x="114.0" y="244.0" font-family="DejaVu Sans Mono, Menlo, monospace" font-size="10.5" text-anchor="end" font-weight="normal" fill="#444">0x10300000</text>
+<line x1="116.0" y1="240.0" x2="120.0" y2="240.0" stroke="#888" stroke-width="1"/>
+<text x="245.0" y="307.5" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="middle" font-weight="bold" fill="#222">1 MB reserved app store</text>
+<text x="245.0" y="321.8" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#222">directory copies + extents</text>
+<text x="245.0" y="336.2" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#222">cache and data-file path disabled</text>
+<text x="245.0" y="350.6" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#222">on Pico 2</text>
+<text x="114.0" y="414.0" font-family="DejaVu Sans Mono, Menlo, monospace" font-size="10.5" text-anchor="end" font-weight="normal" fill="#444">0x10400000</text>
+<line x1="116.0" y1="410.0" x2="120.0" y2="410.0" stroke="#888" stroke-width="1"/>
+<text x="675.0" y="118.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="13" text-anchor="middle" font-weight="bold" fill="#222">the reserved app store, in detail</text>
+<rect x="560.0" y="130.0" width="230.0" height="34.0" rx="0" fill="#f6dede" stroke="#a84a4a" stroke-width="1.2"/>
+<text x="554.0" y="134.0" font-family="DejaVu Sans Mono, Menlo, monospace" font-size="10.5" text-anchor="end" font-weight="normal" fill="#444">0x10300000</text>
+<line x1="556.0" y1="130.0" x2="560.0" y2="130.0" stroke="#888" stroke-width="1"/>
+<text x="675.0" y="151.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="middle" font-weight="bold" fill="#222">directory copy 0 (16 KB)</text>
+<rect x="560.0" y="164.0" width="230.0" height="34.0" rx="0" fill="#f6dede" stroke="#a84a4a" stroke-width="1.2"/>
+<text x="554.0" y="168.0" font-family="DejaVu Sans Mono, Menlo, monospace" font-size="10.5" text-anchor="end" font-weight="normal" fill="#444">0x10304000</text>
+<line x1="556.0" y1="164.0" x2="560.0" y2="164.0" stroke="#888" stroke-width="1"/>
+<text x="675.0" y="185.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="middle" font-weight="bold" fill="#222">directory copy 1 (16 KB)</text>
+<rect x="560.0" y="198.0" width="230.0" height="70.0" rx="0" fill="#f6dede" stroke="#a84a4a" stroke-width="1.2"/>
+<text x="554.0" y="202.0" font-family="DejaVu Sans Mono, Menlo, monospace" font-size="10.5" text-anchor="end" font-weight="normal" fill="#444">0x10308000</text>
+<line x1="556.0" y1="198.0" x2="560.0" y2="198.0" stroke="#888" stroke-width="1"/>
+<text x="675.0" y="222.7" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="middle" font-weight="bold" fill="#222">extents reserved</text>
+<text x="675.0" y="237.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#222">(upstream code cache and</text>
+<text x="675.0" y="251.4" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#222">flash-put data files)</text>
+<rect x="560.0" y="268.0" width="230.0" height="42.0" rx="0" fill="#f4f4f4" stroke="#9a9a9a" stroke-width="1.2" stroke-dasharray="5 3"/>
+<text x="554.0" y="272.0" font-family="DejaVu Sans Mono, Menlo, monospace" font-size="10.5" text-anchor="end" font-weight="normal" fill="#444">0x103FF000</text>
+<line x1="556.0" y1="268.0" x2="560.0" y2="268.0" stroke="#888" stroke-width="1"/>
+<text x="675.0" y="285.8" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="middle" font-weight="bold" fill="#222">last 4 KB: flash writer</text>
+<text x="675.0" y="300.2" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#222">scratch/test sector</text>
+<text x="554.0" y="314.0" font-family="DejaVu Sans Mono, Menlo, monospace" font-size="10.5" text-anchor="end" font-weight="normal" fill="#444">0x10400000</text>
+<line x1="556.0" y1="310.0" x2="560.0" y2="310.0" stroke="#888" stroke-width="1"/>
+<path d="M370,220 L560,130" stroke="#666" stroke-width="1" fill="none" stroke-dasharray="4 3"/>
+<text x="675.0" y="450.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="10.5" text-anchor="middle" font-weight="normal" fill="#555">Directory metadata is still initialized;</text>
+<text x="675.0" y="465.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="10.5" text-anchor="middle" font-weight="normal" fill="#555">the flash code cache and data-file path are off.</text>
+<text x="675.0" y="485.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="10.5" text-anchor="middle" font-weight="normal" fill="#555">WeAct profile: 16 MB flash, 12 MB app store</text>
+<text x="675.0" y="500.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="10.5" text-anchor="middle" font-weight="normal" fill="#555">at 0x10400000-0x10FFFFFF (kernel image &lt; 0x10100000).</text>
+<text x="675.0" y="520.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="10.5" text-anchor="middle" font-weight="normal" fill="#555">Link asserts the kernel image stays below the store.</text>
+<rect x="180.0" y="530.0" width="14.0" height="12.0" rx="2" fill="#dbe9f6" stroke="#4a78a8" stroke-width="1.2"/>
+<text x="199.0" y="540.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="11" text-anchor="start" font-weight="normal" fill="#222">OS</text>
+<rect x="219.2" y="530.0" width="14.0" height="12.0" rx="2" fill="#dff0d8" stroke="#4f8a3c" stroke-width="1.2"/>
+<text x="238.2" y="540.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="11" text-anchor="start" font-weight="normal" fill="#222">apps</text>
+<rect x="271.6" y="530.0" width="14.0" height="12.0" rx="2" fill="#f6dede" stroke="#a84a4a" stroke-width="1.2"/>
+<text x="290.6" y="540.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="11" text-anchor="start" font-weight="normal" fill="#222">store</text>
+<rect x="330.6" y="530.0" width="14.0" height="12.0" rx="2" fill="#f4f4f4" stroke="#9a9a9a" stroke-width="1.2" stroke-dasharray="5 3"/>
+<text x="349.6" y="540.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="11" text-anchor="start" font-weight="normal" fill="#222">free</text>
+</svg>

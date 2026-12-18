@@ -1,0 +1,284 @@
+#!/usr/bin/env python3
+"""
+test-shell.py - Live UART0 automated test suite for the RP2350-UnixLite
+                interactive shell (`rp2350-arm:/# ` / `rp2350-riscv:/# `).
+
+Uses Python stdlib (os, termios, select) with zero external dependencies.
+Drives the real RP2350-PiZero over /dev/ttyACM0 (115200 8N1) and verifies
+every interactive command, FAT32 persistence, dynamic PIC execution,
+dual-core concurrent spawn, 16 MiB new[]/delete[], backspace editing,
+and unknown-command handling.
+
+Usage:
+  ./test-shell.py [/dev/ttyACM0] [--mat]
+"""
+
+import os
+import re
+import select
+import sys
+import termios
+import time
+
+
+# The shell prompt is "rp2350-arm:/# " on the ARM root and "rp2350-riscv:/# "
+# on the RISC-V root: match on the end they share.
+PROMPT = ":/# "
+# ls pauses after every 20 lines until RETURN (main.cpp, LS_MORE).
+LS_MORE = "-- more: RETURN --"
+
+
+def open_serial(dev: str, baud: int = termios.B115200) -> int:
+    fd = os.open(dev, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
+    attrs = termios.tcgetattr(fd)
+    # Raw 115200 8N1, no echo, no flow control
+    attrs[0] = 0
+    attrs[1] = 0
+    attrs[2] = termios.CS8 | termios.CREAD | termios.CLOCAL
+    attrs[3] = 0
+    attrs[4] = baud
+    attrs[5] = baud
+    attrs[6][termios.VMIN] = 0
+    attrs[6][termios.VTIME] = 0
+    termios.tcsetattr(fd, termios.TCSANOW, attrs)
+    termios.tcflush(fd, termios.TCIOFLUSH)
+    return fd
+
+
+def read_until(fd: int, needle: str, timeout: float = 8.0, end_only: bool = False) -> str:
+    buf = []
+    more = 0  # ls pauses answered with RETURN
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        rem = max(0.05, deadline - time.monotonic())
+        r, _, _ = select.select([fd], [], [], min(0.2, rem))
+        if r:
+            try:
+                chunk = os.read(fd, 4096)
+            except BlockingIOError:
+                continue
+            if chunk:
+                text = chunk.decode("utf-8", errors="replace").replace("\r", "")
+                buf.append(text)
+                joined = "".join(buf)
+                if joined.count(LS_MORE) > more:
+                    more = joined.count(LS_MORE)
+                    os.write(fd, b"\r")
+                if end_only:
+                    if joined.endswith(needle) and "\n" in joined:
+                        return joined
+                elif needle in joined:
+                    return joined
+    return "".join(buf)
+
+
+def send_cmd(fd: int, cmd: str, timeout: float = 8.0, ctrl_c_after: float = 0.0) -> str:
+    for ch in cmd:
+        os.write(fd, ch.encode("ascii"))
+        time.sleep(0.002)
+    os.write(fd, b"\r")
+    if ctrl_c_after > 0.0:
+        time.sleep(ctrl_c_after)
+        os.write(fd, b"\x03")
+    return read_until(fd, PROMPT, timeout=timeout, end_only=True)
+
+
+def run_finite_app(fd: int, cmd: str, expect: str, timeout: float = 12.0) -> str:
+    """Run an app, wait for its expected output (it may print after the
+    prompt), let the UART settle, then resynchronise on the prompt."""
+    out = send_cmd(fd, cmd, timeout=4.0)
+    deadline = time.monotonic() + timeout
+    while expect not in out and time.monotonic() < deadline:
+        r, _, _ = select.select([fd], [], [], 0.1)
+        if r:
+            try:
+                chunk = os.read(fd, 4096)
+            except BlockingIOError:
+                continue
+            if chunk:
+                out += chunk.decode("utf-8", errors="replace").replace("\r", "")
+    quiet = time.monotonic() + 0.25
+    while time.monotonic() < quiet:
+        r, _, _ = select.select([fd], [], [], 0.05)
+        if r:
+            try:
+                chunk = os.read(fd, 4096)
+            except BlockingIOError:
+                break
+            if chunk:
+                out += chunk.decode("utf-8", errors="replace").replace("\r", "")
+                quiet = time.monotonic() + 0.25
+    os.write(fd, b"\r")
+    read_until(fd, PROMPT, timeout=3.0, end_only=True)
+    return out
+
+
+def main() -> int:
+    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    run_mat = "--mat" in sys.argv[1:]
+    dev = args[0] if args else "/dev/ttyACM0"
+    print(f"=== RP2350-UnixLite Live UART0 Shell Test ({dev} @ 115200 8N1) ===")
+
+    fd = open_serial(dev)
+    try:
+        # Drain any in-flight boot text until UART is quiet for 0.3 s, then wake prompt
+        quiet_end = time.monotonic() + 4.0
+        while time.monotonic() < quiet_end:
+            r, _, _ = select.select([fd], [], [], 0.3)
+            if not r:
+                break
+            try:
+                os.read(fd, 4096)
+            except BlockingIOError:
+                break
+        os.write(fd, b"\r")
+        boot = read_until(fd, PROMPT, timeout=4.0, end_only=True)
+        if not boot.endswith(PROMPT):
+            os.write(fd, b"\r")
+            boot += read_until(fd, PROMPT, timeout=4.0, end_only=True)
+        if not boot.endswith(PROMPT):
+            print("FAIL: did not receive the shell prompt on UART0!")
+            print("Captured:", repr(boot[-300:]))
+            return 1
+        print("[OK] Connected to the live shell prompt!\n")
+
+        # Read the active profile's geometry (pico2 vs weact-rp2350) from the
+        # board instead of hardcoding one board's frame count / window size.
+        free0 = send_cmd(fd, "free")
+        mf = re.search(r"\((\d+)/(\d+) frames\)", free0)
+        frames = int(mf.group(2)) if mf else 16
+        mw = re.search(r"VRAM Win\s*:\s*(\d+) MB", free0)
+        window_mb = int(mw.group(1)) if mw else 32
+        shm_addr = f"0x{0x60000000 + (window_mb - 1) * 1024 * 1024:08x}"
+
+        # The two-thread demo must run natively (a guest on Core 1 gets no
+        # threads): smp-arm.elf on the ARM root, smp-riscv.elf on the RISC-V root.
+        smp = "smp-riscv.elf" if "rp2350-riscv" in boot else "smp-arm.elf"
+
+        tests = [
+            ("help", "Commands:", "help lists commands"),
+            ("uname", "RP2350-UnixLite", "uname identifies 2-core SMP OS"),
+            ("echo Hello_Interactive_Shell!", "Hello_Interactive_Shell!", "echo prints args"),
+            ("ls", "hello-arm.elf", "ls shows FAT32 PIC binaries"),
+            ("write SH.TXT Interactive_FAT32_Test_OK!", "wrote 26 bytes", "write creates /SH.TXT on FAT32"),
+            ("cat SH.TXT", "Interactive_FAT32_Test_OK!", "cat reads back /SH.TXT"),
+            ("exec hello-arm.elf", "started [", "exec starts /hello-arm.elf in background & returns prompt"),
+            # HELLO returns 0x100 + its ASID (0x121 for ASID 33); an error is
+            # negative (exit 0xffff...), so "(exit 0x1" with 3 digits is success.
+            ("wait", "hello-arm.elf  (exit 0x1", "wait reaps finished /hello-arm.elf cleanly"),
+            ("cat HELLO.LOG", "OK", "cat verifies /HELLO.LOG written by PIC app"),
+            (f"exec {smp}", "started [", f"exec starts /{smp} in background & returns prompt"),
+            (f"kill {smp}", "cpus=0+1", f"kill {smp} stops dual-core app cleanly"),
+            ("spawn prod-arm.elf cons-arm.elf", "spawned 2 app(s)", "spawn starts PROD + CONS in background"),
+            ("shm", shm_addr, f"shm shows live 'ipc0' @ {shm_addr}"),
+            ("kill prod-arm.elf cons-arm.elf", "exit 0x6", "kill stops both prod-arm.elf and cons-arm.elf"),
+            ("shm rm ipc0", "unlinked 'ipc0'", "shm rm ipc0 reclaims shared frames"),
+            (f"spawn hello-arm.elf vmem-arm.elf {smp}", "spawned 3 app(s)", "spawn starts 3 concurrent apps in background"),
+            ("kill all", "killed [", "kill all stops all running apps cleanly"),
+            ("vtest", "vtest: 1 MiB new float[256K]/delete[] + 1 MiB .vram_bss: OK", "vtest passes 1 MiB new[]/delete[] + 1 MiB .vram_bss"),
+            ("ps", "kernel/shell", "ps reports kernel/shell"),
+            ("free", f"{frames}/{frames} frames", f"free reports {frames}/{frames} SRAM frames free & Soft-TLB stats"),
+            ("rm SH.TXT", "removed /SH.TXT", "rm deletes /SH.TXT cleanly"),
+            ("cat SH.TXT", "cannot open", "cat confirms /SH.TXT is gone"),
+            ("notacmd", "unknown command", "unknown command handled cleanly"),
+        ]
+
+        passed = 0
+        failed = 0
+        for cmd, expect, desc in tests:
+            if cmd.startswith("kill") or cmd == "shm":
+                time.sleep(0.35)
+            out = send_cmd(fd, cmd)
+            # Strip trailing prompt for clean display
+            body = out[: out.rfind("\n") + 1] if out.endswith(PROMPT) else out
+            ok = (PROMPT in out) and (expect in out)
+            tag = "PASS" if ok else "FAIL"
+            if ok:
+                passed += 1
+            else:
+                failed += 1
+            print(f"[{tag}] {cmd:28s} -> {desc}")
+            for ln in body.strip().splitlines()[1:]:
+                print(f"       {ln}")
+
+        # Shared-library and multi-library test apps (tests/rp2350-unix-mixt/libs).
+        # Each prints its check lines and ends with "<app>: 0 check(s) failed".
+        app_tests = [
+            ("sa-arm.elf", "shared C++ libraries shp/shq (ARM)"),
+            ("sa-riscv.elf", "shared C++ libraries shp/shq (RISC-V)"),
+            ("sb-arm.elf", "shared C++ shp + C shc (ARM)"),
+            ("sb-riscv.elf", "shared C++ shp + C shc (RISC-V)"),
+            ("sh-cppsh-arm.elf", "C++ library cppsh, new/delete/vtable (ARM)"),
+            ("sh-cppsh-riscv.elf", "C++ library cppsh, new/delete/vtable (RISC-V)"),
+            ("cb-arm.elf", "library cbk imports app + shared shc (ARM)"),
+            ("cb-riscv.elf", "library cbk imports app + shared shc (RISC-V)"),
+            ("myl-fmif-myl1-myl2-arm.elf", "fmif + myl1 + myl2 constructors (ARM)"),
+            ("myl-fmif-myl1-myl2-riscv.elf", "fmif + myl1 + myl2 constructors (RISC-V)"),
+            ("pc-prov-cons-arm.elf", "cons -> prov library chain (ARM)"),
+            ("pc-prov-cons-riscv.elf", "cons -> prov library chain (RISC-V)"),
+        ]
+        for app, desc in app_tests:
+            expect = f"{app}: 0 check(s) failed"
+            out = run_finite_app(fd, f"exec {app}", expect, timeout=12.0)
+            ok = (expect in out) and ("[FAIL]" not in out)
+            if ok:
+                passed += 1
+            else:
+                failed += 1
+            print(f"[{'PASS' if ok else 'FAIL'}] exec {app:28s} -> {desc}")
+
+        if run_mat:
+            for app, expect, desc in [
+                ("mat-arm.elf", "[MAT-ARM] done:", "1000x1000 block-LU float solver (ARM, SD swap)"),
+                ("mat-riscv.elf", "[MAT-RV] done:", "1000x1000 SOR float solver (RISC-V, SD swap)"),
+            ]:
+                out = run_finite_app(fd, f"exec {app}", expect, timeout=300.0)
+                ok = (expect in out) and ("PASS" in out)
+                if ok:
+                    passed += 1
+                else:
+                    failed += 1
+                    send_cmd(fd, "kill all", timeout=4.0)
+                print(f"[{'PASS' if ok else 'FAIL'}] exec {app:28s} -> {desc}")
+
+        # Test backspace editing: send "echX<BS>o Backspace_Works!"
+        bs_cmd = "echX\x7fo Backspace_Works!"
+        out = send_cmd(fd, bs_cmd)
+        ok = (PROMPT in out) and ("Backspace_Works!" in out)
+        if ok:
+            passed += 1
+            print("[PASS] backspace editing            -> 'echX<BS>o Backspace_Works!' executed cleanly")
+        else:
+            failed += 1
+            print("[FAIL] backspace editing            -> unexpected output:", repr(out))
+
+        # Test Left/Right arrow mid-line insert: "echo A_C" + Left + "B" -> "echo A_BC"
+        arrow_cmd = "echo A_C\x1b[DB"
+        out = send_cmd(fd, arrow_cmd)
+        ok = (PROMPT in out) and ("A_BC" in out)
+        if ok:
+            passed += 1
+            print("[PASS] Left-arrow mid-line insert   -> 'echo A_C<Left>B' printed 'A_BC'")
+        else:
+            failed += 1
+            print("[FAIL] Left-arrow mid-line insert   -> unexpected output:", repr(out))
+
+        # Test Up-arrow history recall: recalls previous "echo A_BC" command!
+        out = send_cmd(fd, "\x1b[A")
+        ok = (PROMPT in out) and ("A_BC" in out)
+        if ok:
+            passed += 1
+            print("[PASS] Up-arrow history recall      -> '<Up><CR>' re-ran 'echo A_BC'")
+        else:
+            failed += 1
+            print("[FAIL] Up-arrow history recall      -> unexpected output:", repr(out))
+
+        print(f"\n=== Shell Test Summary: {passed} pass / {failed} fail ===")
+        print("RESULT:", "PASS" if failed == 0 else "FAIL")
+        return 0 if failed == 0 else 1
+    finally:
+        os.close(fd)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
