@@ -521,6 +521,25 @@ kick_other_cpu (void)
   if (os::rtos::scheduler::cpu_online (other))
     port_smp_ipi (other);
 }
+
+/* The CPU where a new app/worker thread should first run: an idle online
+ * peer if there is one, else the caller's CPU. The caller sets this as a
+ * one-shot creation affinity; the thread's entry restores AFF=0+1 at once.
+ * Without it the creator's thread constructor yield usually picks the new
+ * thread on the creator's CPU, so two spawned single-thread apps can both
+ * make their first sched_getcpu() call on CPU 0 while CPU 1 is idle. */
+static unsigned
+idle_start_cpu (void)
+{
+  const unsigned cur = port_cpu_id () & 1u;
+  for (unsigned c = 0u; c < OS_NCPU; ++c)
+    if (c != cur && os::rtos::scheduler::cpu_online (c)
+        && os::rtos::scheduler::os_idle_thread_core[c] != nullptr
+        && os::rtos::scheduler::current_thread_[c]
+               == os::rtos::scheduler::os_idle_thread_core[c])
+      return c;
+  return cur;
+}
 static unsigned         g_guest_active_count   = 0u;
 static uint32_t         g_guest_switches = 0u;
 
@@ -6329,6 +6348,7 @@ static void*
 worker_trampoline (void* arg)
 {
   proc_slot_t* p = static_cast<proc_slot_t*> (arg);
+  this_thread::thread ().cpu_affinity (0x3u); /* AFF=0+1 from now on */
   while (!p->worker_ready)
     this_thread::yield ();
 
@@ -6365,6 +6385,9 @@ sys_thread_create (upic_thread_fn fn, uint32_t arg)
   thread::attributes attr = thread::initializer;
   attr.th_stack_address    = p->tstack;
   attr.th_stack_size_bytes = p->tstack_sz;
+  const unsigned start     = idle_start_cpu ();
+  if (start != (port_cpu_id () & 1u))
+    attr.th_cpu_affinity = 1u << start;
   {
     os_alloc_scope oas; /* the OS's object, in the app's thread */
     p->th[1] = new thread ("upic-w", worker_trampoline, p, attr);
@@ -6402,6 +6425,7 @@ proc_trampoline (void* arg)
 {
   proc_slot_t* p = static_cast<proc_slot_t*> (arg);
 
+  this_thread::thread ().cpu_affinity (0x3u); /* AFF=0+1 from now on */
   /* Wait until kernel has bound private ASID space (unpinned: any core!). */
   while (!p->ready)
     this_thread::yield ();
@@ -7561,6 +7585,9 @@ proc_launch (unsigned slot, const char* filename, int nargs, char* const* args,
   thread::attributes attr = thread::initializer;
   attr.th_stack_address    = p->stack_lo;
   attr.th_stack_size_bytes = p->stack_sz;
+  const unsigned start     = idle_start_cpu ();
+  if (start != (port_cpu_id () & 1u))
+    attr.th_cpu_affinity = 1u << start;
   {
     os_alloc_scope oas; /* exec may come from an app's thread */
     p->th[0] = new thread (p->name, proc_trampoline, p, attr);
