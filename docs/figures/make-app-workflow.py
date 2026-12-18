@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 import pathlib, textwrap, html
 
-W, H = 3000, 1960
+W, H = 3000, 2460
 OUT = pathlib.Path(__file__).resolve().parent
 
 C = {
@@ -252,5 +252,59 @@ s.memory(cx, 1710, cw, 230, 'Where things live — WITHOUT PSRAM / WeAct flash c
     ('SRAM CACHE + POOL', '24 KB cache globals: cached app + library globals, lib_hdr_t · SRAM pool: heap + main stack (+ thread stacks); uncached apps use full block', C['grn_f'], C['grn_s']),
 ])
 
+# Runtime band: VRAM + Soft-TLB / SMMU (common to all profiles, during execution)
+s.line(45, 1958, W-45, 1958, color='#cbd5e1', sw=2)
+s.text(60, 2005, 'RUNTIME (every app, every profile): VRAM accesses, Soft-TLB / SMMU, page tables and backing storage', 29, 'bold')
+s.text(60, 2032, 'After launch, every load/store/FPU/AMO to 0x60000000-0x61FFFFFF traps; libtlb_smmu translates, emulates the access and advances PC. Code can never execute from VRAM.', 17.5, 'normal', C['muted'])
+rb_y, rb_h, rb_w, rb_gap = 2055, 350, 560, 22
+rb_x0 = 56
+runtime_boxes = [
+    ('1 · VRAM window', C['blue_f'], C['blue_s'], [
+        '0x60000000–0x61FFFFFF: 32 MB window on no-PSRAM profiles (256 MB when PSRAM L2 pool is used).',
+        '31 MB private per ASID at 0x60000000–0x61EFFFFF + 1 MB global SHM at 0x61F00000–0x61FFFFFF (ASID 0, all apps see it).',
+        'Used by mmap(), sys_vmalloc, malloc/new >= 8 KB, .vram_bss; guard page after each allocation; code cannot execute from VRAM.',
+    ]),
+    ('2 · Hardware trap', C['org_f'], C['org_s'], [
+        'ARM Cortex-M33: two overlapping ARMv8-M MPU regions cover the VRAM window; any access raises a MemManage fault (load/store/FPU/ldrex/strex decoded by tlb_fault_m33.S).',
+        'RISC-V Hazard3: two locked M-mode NAPOT PMP entries mark the window No-Access; access raises load/store access fault (mcause 5/7).',
+        'Both cores trap independently; the fault handler finds the current thread’s tlb_space_t (ASID).',
+    ]),
+    ('3 · Trap handler + Soft-TLB (SMMU)', C['yel_f'], C['yel_s'], [
+        'Decode the faulting Thumb-2 or RV32 instruction; compute VA, access size/type and operation (load/store/AMO/FPU).',
+        'Per-core 32-entry, 2-way set-associative Software TLB tagged (ASID, VPN); hit ≈2.1 µs: emulate, advance PC, return.',
+        'Miss: walk L1 directory -> L2 table (lazy allocation); translation mutations hold RP2350 SIO spinlock 31 and clear both cores’ Soft-TLBs directly — no IPI.',
+    ]),
+    ('4 · Page tables: L1 -> L2', C['grn_f'], C['grn_s'], [
+        'Each tlb_space_t has a 1 KB L1 directory (256 entries, one per 1 MB); address split: L1 index + L2 index (8 bits) + 12-bit page offset.',
+        'No PSRAM: 32 × 2 KB L2 tables (64 KB) live in SRAM (g_l2_sram), covering a 32 MB window; tables allocated lazily on first touch.',
+        'With PSRAM: 256 × 2 KB L2 tables (512 KB) live in PSRAM, covering 256 MB. L2 entries map 4 KB frames with present/dirty/accessed bits; Clock-LRU picks victims.',
+    ]),
+    ('5 · Frames + swap + emulate/return', C['pur_f'], C['pur_s'], [
+        'No PSRAM: 16 × 4 KB frames (64 KB) on pico2 or 24 × 4 KB (96 KB) on weact; dirty victim -> raw microSD Partition 2 over SPI0 @12 MHz; clean/direct flash-data page dropped.',
+        'With PSRAM: 64 KB SRAM frames + PSRAM fast swap tier (5.5/6.5 MB) + SD fallback; PSRAM-backed page copy via QMI DMA.',
+        'Fill frame from swap / flash direct source / zero page; update PTE, insert Soft-TLB entry, emulate exact access, advance PC and return to the app (native or Core 1 guest).',
+    ]),
+]
+for i, (title, fill, stroke, lines) in enumerate(runtime_boxes):
+    x = rb_x0 + i * (rb_w + rb_gap)
+    s.rect(x, rb_y, rb_w, rb_h, fill, stroke, rx=12)
+    s.text(x + 20, rb_y + 36, title, 20, 'bold')
+    chars = int((rb_w - 40) / (16.3 * 0.515))
+    lines_wrapped = []
+    for para in lines:
+        lines_wrapped.extend(textwrap.wrap(para, width=chars, break_long_words=False, break_on_hyphens=False))
+        lines_wrapped.append('')
+    yy = rb_y + 66
+    for ln in lines_wrapped[:-1]:
+        if ln == '':
+            yy += 8
+            continue
+        s.text(x + 20, yy, ln, 16.3, 'normal', C['body'])
+        yy += 21.5
+for i in range(len(runtime_boxes) - 1):
+    x1 = rb_x0 + i * (rb_w + rb_gap) + rb_w
+    s.line(x1 + 2, rb_y + rb_h/2, x1 + rb_gap - 2, rb_y + rb_h/2, sw=4.5, arrow=True)
+
 s.save(OUT / 'app-load-link-run-workflow.svg')
 print('wrote', OUT / 'app-load-link-run-workflow.svg')
+

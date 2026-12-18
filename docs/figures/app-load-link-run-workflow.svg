@@ -1,10 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="3000" height="1960" viewBox="0 0 3000 1960">
+<svg xmlns="http://www.w3.org/2000/svg" width="3000" height="2460" viewBox="0 0 3000 2460">
 <defs>
   <marker id="arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
     <path d="M 0 0 L 10 5 L 0 10 z" fill="#64748b"/>
   </marker>
 </defs>
-<rect width="3000" height="1960" fill="#f8fafc"/>
+<rect width="3000" height="2460" fill="#f8fafc"/>
 <text x="60.0" y="58.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="37" font-weight="bold" fill="#1f2937" text-anchor="start">RP2350-UnixMixt — loading, linking shared libraries, and running an app</text>
 <text x="60.0" y="99.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="21" font-weight="normal" fill="#555555" text-anchor="start">One exec of APP.ELF: library discovery and SCL linking are shared; where code, globals and stacks live depends on PSRAM and the flash cache.</text>
 <rect x="50.0" y="135.0" width="690.0" height="175.0" rx="12" fill="#dbe9f6" stroke="#4a78a8" stroke-width="2.5"/>
@@ -212,4 +212,60 @@
 <text x="2038.0" y="1870.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="17.5" font-weight="bold" fill="#1f2937" text-anchor="start">SRAM CACHE + POOL</text>
 <text x="2038.0" y="1891.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16.8" font-weight="normal" fill="#374151" text-anchor="start">24 KB cache globals: cached app + library globals, lib_hdr_t · SRAM pool: heap + main stack (+</text>
 <text x="2038.0" y="1912.5" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16.8" font-weight="normal" fill="#374151" text-anchor="start">thread stacks); uncached apps use full block</text>
+<line x1="45.0" y1="1958.0" x2="2955.0" y2="1958.0" stroke="#cbd5e1" stroke-width="2" stroke-linecap="round"/>
+<text x="60.0" y="2005.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="29" font-weight="bold" fill="#1f2937" text-anchor="start">RUNTIME (every app, every profile): VRAM accesses, Soft-TLB / SMMU, page tables and backing storage</text>
+<text x="60.0" y="2032.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="17.5" font-weight="normal" fill="#555555" text-anchor="start">After launch, every load/store/FPU/AMO to 0x60000000-0x61FFFFFF traps; libtlb_smmu translates, emulates the access and advances PC. Code can never execute from VRAM.</text>
+<rect x="56.0" y="2055.0" width="560.0" height="350.0" rx="12" fill="#dbe9f6" stroke="#4a78a8" stroke-width="2.5"/>
+<text x="76.0" y="2091.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="20" font-weight="bold" fill="#1f2937" text-anchor="start">1 · VRAM window</text>
+<text x="76.0" y="2121.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16.3" font-weight="normal" fill="#374151" text-anchor="start">0x60000000–0x61FFFFFF: 32 MB window on no-PSRAM profiles (256</text>
+<text x="76.0" y="2142.5" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16.3" font-weight="normal" fill="#374151" text-anchor="start">MB when PSRAM L2 pool is used).</text>
+<text x="76.0" y="2172.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16.3" font-weight="normal" fill="#374151" text-anchor="start">31 MB private per ASID at 0x60000000–0x61EFFFFF + 1 MB global</text>
+<text x="76.0" y="2193.5" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16.3" font-weight="normal" fill="#374151" text-anchor="start">SHM at 0x61F00000–0x61FFFFFF (ASID 0, all apps see it).</text>
+<text x="76.0" y="2223.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16.3" font-weight="normal" fill="#374151" text-anchor="start">Used by mmap(), sys_vmalloc, malloc/new &gt;= 8 KB, .vram_bss;</text>
+<text x="76.0" y="2244.5" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16.3" font-weight="normal" fill="#374151" text-anchor="start">guard page after each allocation; code cannot execute from</text>
+<text x="76.0" y="2266.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16.3" font-weight="normal" fill="#374151" text-anchor="start">VRAM.</text>
+<rect x="638.0" y="2055.0" width="560.0" height="350.0" rx="12" fill="#fbe5cc" stroke="#c07a24" stroke-width="2.5"/>
+<text x="658.0" y="2091.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="20" font-weight="bold" fill="#1f2937" text-anchor="start">2 · Hardware trap</text>
+<text x="658.0" y="2121.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16.3" font-weight="normal" fill="#374151" text-anchor="start">ARM Cortex-M33: two overlapping ARMv8-M MPU regions cover the</text>
+<text x="658.0" y="2142.5" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16.3" font-weight="normal" fill="#374151" text-anchor="start">VRAM window; any access raises a MemManage fault</text>
+<text x="658.0" y="2164.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16.3" font-weight="normal" fill="#374151" text-anchor="start">(load/store/FPU/ldrex/strex decoded by tlb_fault_m33.S).</text>
+<text x="658.0" y="2193.5" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16.3" font-weight="normal" fill="#374151" text-anchor="start">RISC-V Hazard3: two locked M-mode NAPOT PMP entries mark the</text>
+<text x="658.0" y="2215.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16.3" font-weight="normal" fill="#374151" text-anchor="start">window No-Access; access raises load/store access fault</text>
+<text x="658.0" y="2236.5" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16.3" font-weight="normal" fill="#374151" text-anchor="start">(mcause 5/7).</text>
+<text x="658.0" y="2266.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16.3" font-weight="normal" fill="#374151" text-anchor="start">Both cores trap independently; the fault handler finds the</text>
+<text x="658.0" y="2287.5" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16.3" font-weight="normal" fill="#374151" text-anchor="start">current thread’s tlb_space_t (ASID).</text>
+<rect x="1220.0" y="2055.0" width="560.0" height="350.0" rx="12" fill="#fff6c8" stroke="#b39400" stroke-width="2.5"/>
+<text x="1240.0" y="2091.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="20" font-weight="bold" fill="#1f2937" text-anchor="start">3 · Trap handler + Soft-TLB (SMMU)</text>
+<text x="1240.0" y="2121.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16.3" font-weight="normal" fill="#374151" text-anchor="start">Decode the faulting Thumb-2 or RV32 instruction; compute VA,</text>
+<text x="1240.0" y="2142.5" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16.3" font-weight="normal" fill="#374151" text-anchor="start">access size/type and operation (load/store/AMO/FPU).</text>
+<text x="1240.0" y="2172.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16.3" font-weight="normal" fill="#374151" text-anchor="start">Per-core 32-entry, 2-way set-associative Software TLB tagged</text>
+<text x="1240.0" y="2193.5" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16.3" font-weight="normal" fill="#374151" text-anchor="start">(ASID, VPN); hit ≈2.1 µs: emulate, advance PC, return.</text>
+<text x="1240.0" y="2223.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16.3" font-weight="normal" fill="#374151" text-anchor="start">Miss: walk L1 directory -&gt; L2 table (lazy allocation);</text>
+<text x="1240.0" y="2244.5" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16.3" font-weight="normal" fill="#374151" text-anchor="start">translation mutations hold RP2350 SIO spinlock 31 and clear</text>
+<text x="1240.0" y="2266.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16.3" font-weight="normal" fill="#374151" text-anchor="start">both cores’ Soft-TLBs directly — no IPI.</text>
+<rect x="1802.0" y="2055.0" width="560.0" height="350.0" rx="12" fill="#dff0d8" stroke="#4f8a3c" stroke-width="2.5"/>
+<text x="1822.0" y="2091.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="20" font-weight="bold" fill="#1f2937" text-anchor="start">4 · Page tables: L1 -&gt; L2</text>
+<text x="1822.0" y="2121.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16.3" font-weight="normal" fill="#374151" text-anchor="start">Each tlb_space_t has a 1 KB L1 directory (256 entries, one</text>
+<text x="1822.0" y="2142.5" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16.3" font-weight="normal" fill="#374151" text-anchor="start">per 1 MB); address split: L1 index + L2 index (8 bits) +</text>
+<text x="1822.0" y="2164.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16.3" font-weight="normal" fill="#374151" text-anchor="start">12-bit page offset.</text>
+<text x="1822.0" y="2193.5" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16.3" font-weight="normal" fill="#374151" text-anchor="start">No PSRAM: 32 × 2 KB L2 tables (64 KB) live in SRAM</text>
+<text x="1822.0" y="2215.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16.3" font-weight="normal" fill="#374151" text-anchor="start">(g_l2_sram), covering a 32 MB window; tables allocated lazily</text>
+<text x="1822.0" y="2236.5" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16.3" font-weight="normal" fill="#374151" text-anchor="start">on first touch.</text>
+<text x="1822.0" y="2266.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16.3" font-weight="normal" fill="#374151" text-anchor="start">With PSRAM: 256 × 2 KB L2 tables (512 KB) live in PSRAM,</text>
+<text x="1822.0" y="2287.5" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16.3" font-weight="normal" fill="#374151" text-anchor="start">covering 256 MB. L2 entries map 4 KB frames with</text>
+<text x="1822.0" y="2309.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16.3" font-weight="normal" fill="#374151" text-anchor="start">present/dirty/accessed bits; Clock-LRU picks victims.</text>
+<rect x="2384.0" y="2055.0" width="560.0" height="350.0" rx="12" fill="#e8dff5" stroke="#7a5aa8" stroke-width="2.5"/>
+<text x="2404.0" y="2091.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="20" font-weight="bold" fill="#1f2937" text-anchor="start">5 · Frames + swap + emulate/return</text>
+<text x="2404.0" y="2121.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16.3" font-weight="normal" fill="#374151" text-anchor="start">No PSRAM: 16 × 4 KB frames (64 KB) on pico2 or 24 × 4 KB (96</text>
+<text x="2404.0" y="2142.5" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16.3" font-weight="normal" fill="#374151" text-anchor="start">KB) on weact; dirty victim -&gt; raw microSD Partition 2 over</text>
+<text x="2404.0" y="2164.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16.3" font-weight="normal" fill="#374151" text-anchor="start">SPI0 @12 MHz; clean/direct flash-data page dropped.</text>
+<text x="2404.0" y="2193.5" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16.3" font-weight="normal" fill="#374151" text-anchor="start">With PSRAM: 64 KB SRAM frames + PSRAM fast swap tier (5.5/6.5</text>
+<text x="2404.0" y="2215.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16.3" font-weight="normal" fill="#374151" text-anchor="start">MB) + SD fallback; PSRAM-backed page copy via QMI DMA.</text>
+<text x="2404.0" y="2244.5" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16.3" font-weight="normal" fill="#374151" text-anchor="start">Fill frame from swap / flash direct source / zero page;</text>
+<text x="2404.0" y="2266.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16.3" font-weight="normal" fill="#374151" text-anchor="start">update PTE, insert Soft-TLB entry, emulate exact access,</text>
+<text x="2404.0" y="2287.5" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16.3" font-weight="normal" fill="#374151" text-anchor="start">advance PC and return to the app (native or Core 1 guest).</text>
+<line x1="618.0" y1="2230.0" x2="636.0" y2="2230.0" stroke="#64748b" stroke-width="4.5" stroke-linecap="round" marker-end="url(#arrow)"/>
+<line x1="1200.0" y1="2230.0" x2="1218.0" y2="2230.0" stroke="#64748b" stroke-width="4.5" stroke-linecap="round" marker-end="url(#arrow)"/>
+<line x1="1782.0" y1="2230.0" x2="1800.0" y2="2230.0" stroke="#64748b" stroke-width="4.5" stroke-linecap="round" marker-end="url(#arrow)"/>
+<line x1="2364.0" y1="2230.0" x2="2382.0" y2="2230.0" stroke="#64748b" stroke-width="4.5" stroke-linecap="round" marker-end="url(#arrow)"/>
 </svg>

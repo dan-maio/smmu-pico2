@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-import pathlib, textwrap, html
+import pathlib, textwrap, html, re
 
 HERE = pathlib.Path(__file__).resolve().parent if '__file__' in globals() else pathlib.Path('/home/dan/Downloads/PICO2/mmu-pico2/docs/figures')
 GLOBAL_SVG = HERE / 'app-load-link-run-workflow.svg'
@@ -104,7 +104,7 @@ def section_header(s, x, y, w, title, sub, fill, stroke):
 # Load the existing global SVG and embed it at top
 global_txt = GLOBAL_SVG.read_text()
 inner = global_txt[global_txt.find('>', global_txt.find('<svg'))+1 : global_txt.rfind('</svg>')]
-GLOBAL_H = 1960
+GLOBAL_H = int(re.search(r'<svg[^>]*height="(\d+)"', global_txt).group(1))
 
 s = Svg()
 s.raw(f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="__H__" viewBox="0 0 {W} __H__">')
@@ -358,6 +358,44 @@ Ccards = [
     ]),
 ]
 
+
+# Runtime details (VRAM / Soft-TLB / SMMU) after the three memory-path columns
+runtime_cards = [
+    ('1 · VRAM window (expanded)', C['blue_f'], C['blue_s'], [
+        ('b', 'Window base 0x60000000. On pico2 and weact (no PSRAM) VRAM_WINDOW_MB=32: 0x60000000–0x61FFFFFF = 31 MB private per ASID + top 1 MB global SHM at 0x61F00000–0x61FFFFFF. On upstream PSRAM builds the 256 MB window uses PSRAM L2 pool (256 MB).'),
+        ('b', 'Per process: tlb_space_t has a 1 KB L1 directory, VMAs and ASID; each ASID gives a private 0x60000000–0x61EFFFFF range; SHM region is ASID 0 and mapped identically in every process at window_base + window_size − 1 MB.'),
+        ('b', 'User APIs: mmap/munmap/mprotect/msync/madvise/vmalloc/vfree/tlb_shm_open/close/unlink; sys_vmalloc adds guard pages; malloc/new ≥ 8 KB (malloc_vram_threshold=8192) goes through tlb_hybrid_memory_resource -> tlb_vmalloc_global; smaller allocations use SRAM heap.'),
+        ('b', 'Linker .vram_data/.vram_bss live in VRAM (kernel scratch g_kbuf_vram 1 MB in this port; vtest maps 1 MiB new[]/delete[] + 1 MiB .vram_bss). Code can never execute from VRAM; only Flash (XIP) or SRAM.'),
+        ('b', 'A data file in flash can be mapped into VRAM with TLB_MAP_DIRECT (read-only pages copied from flash on first touch; writable view is copy-on-write and goes to swap when evicted).'),
+    ]),
+    ('2 · Hardware trap (expanded)', C['org_f'], C['org_s'], [
+        ('b', 'ARM Cortex-M33 root — tlb_mpu.c sets two overlapping ARMv8-M MPU regions covering the VRAM window, with PRIVDEFENA so the rest of memory works normally. Any load/store/FPU vldr/vstr or ldrex/strex to VRAM raises MemManage before bus access.'),
+        ('b', 'RISC-V Hazard3 root — tlb_pmp_rv.c sets two locked M-mode NAPOT PMP entries No-Access over the window; a load/store raises an access fault with mcause = 5 or 7. M-mode PMP entry 1 is RWX for memory so code/stack/globals work.'),
+        ('b', 'tlb_fault_m33.S / trap.cpp enters the C fault path (tlb_emulate.c / tlb_emulate_rv.c). The current µOS++ thread is looked up in g_binds[] to obtain its tlb_space_t (ASID). Both cores trap independently; guest apps (Core 1) forward VRAM faults through mailbox RPC VMEM_READ/WRITE/AMO/LR/SC to the Core 0 proxy.'),
+        ('b', 'A fault that is not a valid VRAM translation or hits a guard page reports TLB_MAP_FAILED/segv with faulting PC, VA and instruction; unhandled exceptions chain to the platform dump.'),
+    ]),
+    ('3 · Trap handler + Soft-TLB (SMMU) (expanded)', C['yel_f'], C['yel_s'], [
+        ('b', 'Instruction decoder (tlb_emulate.c for Thumb-2, tlb_emulate_rv.c for RV32I/C) reads opcode, access size/type, registers, compute faulting VA = base + offset, updates PC on success.'),
+        ('b', 'Per-core Software TLB: 32 entries, 2-way set-associative (16 sets × 2 ways), tag = (ASID, VPN); each core has its own array in SRAM. Lookup on every trap; hit ≈2.1 µs: resolve frame pointer and emulate without touching page tables.'),
+        ('b', 'Thread binding table g_binds[] in rp2350_uos_smp.cpp / rp2350_uos_smp_rv.cpp maps each thread to its tlb_space_t; size = TLB_MAX_THREAD_BINDS = max_procs × (2 + uos_threads_per_proc) (9 on pico2, 20 on weact).'),
+        ('b', 'Miss path runs the page-table walk (L1 -> L2) and, on any PTE/TLB mutation, holds RP2350 hardware SIO spinlock 31 and clears stale entries in both cores’ Soft-TLBs directly — zero-IPI cross-core shootdown (both TLBs share SRAM).'),
+        ('b', 'free prints Soft-TLB stats: hits, misses, shootdowns, swaps out/in; sys_cycles/getcpu counters are available to apps.'),
+    ]),
+    ('4 · Page tables: L1 -> L2 (expanded)', C['grn_f'], C['grn_s'], [
+        ('b', 'Two-level demand paging: L1 directory (1 KB = 256 × 4-byte pointers, one per 1 MB); VA split = L1 index (5 bits for 32 MB / 8 bits for 256 MB) + L2 index (8 bits) + 12-bit offset inside 4 KB page.'),
+        ('b', 'Each L2 table is 2 KB (256 × 8-byte PTEs): frame index + present/dirty/accessed/protection bits. Allocated lazily on first touch in a 1 MB region, freed when a space is destroyed; bitmap in tlb_core.c tracks pool usage.'),
+        ('b', 'No-PSRAM setup: tlb_uos_smp_init sets tc.l2_pool = g_l2_sram (static SRAM array), tc.nl2_tables = TLB_SRAM_L2_TABLES = 32, window_size = 32 MB. Pool = 32 × 2 KB = 64 KB SRAM (same on pico2 and weact).'),
+        ('b', 'With PSRAM: pool at 0x11000000, 256 × 2 KB = 512 KB PSRAM, window 256 MB. Dense/sparse mappings both cheap; L1 entries for unused 1 MB chunks stay null and cost no L2 table.'),
+        ('b', 'SHM lives in the top 1 MB of the window (global ASID 0 space), separate from private mappings; page tables are copied/updated under the TLB lock.'),
+    ]),
+    ('5 · Frames + swap + emulate/return (expanded)', C['pur_f'], C['pur_s'], [
+        ('b', 'Physical frame pool: s_frames[FRAMES_KB] in SRAM; nframes = FRAMES_KB >> 2. pico2: 16 × 4 KB = 64 KB; weact: 24 × 4 KB = 96 KB; upstream PSRAM config: 128 KB / 32 frames. Frames are the only hot resident physical VRAM pages.'),
+        ('b', 'Clock-LRU eviction (tlb_core.c): sweep reference bits; pick unaccessed victim. Dirty page -> write to backing store; clean page or direct flash-data page -> drop without writeback.'),
+        ('b', 'Backing hierarchy (UNIX_SWAP_KIND = TLB_SWAP_TIERED): with PSRAM, a fast PSRAM swap tier (5.5 MB ARM / 6.5 MB RISC-V at uncached 0x15000000 alias via QMI DMA) then raw microSD Partition 2; without PSRAM (pico2/weact) only raw SD Partition 2 over SPI0 GPIO16–19 @ 12 MHz.'),
+        ('b', 'Boot cleans swap metadata; SD swap is optional — if Partition 2 is absent, no swap backend exists and only the SRAM frames hold dirty pages (app writes beyond capacity fail or are dropped depending on flags).'),
+        ('b', 'Page-in path: allocate slot/frame, load from swap or fill from direct source (flash data file / zero page), install PTE, insert Soft-TLB entry, emulate the faulting access, advance PC and return to app. `free` reports TLB Frames, SD Swap and Soft-TLB stats.'),
+    ]),
+]
 # track separate y per detail column
 yA = y_cols
 for title, f, st, items in A:
@@ -368,7 +406,26 @@ for title, f, st, items in B:
 yC = y_cols
 for title, f, st, items in Ccards:
     yC = draw_card(s, 2010, yC, 920, title, f, st, items) + 24
-H = max(yA, yB, yC) + 30
+y_rt = max(yA, yB, yC) + 10
+s.line(45, y_rt, W-45, y_rt, color='#94a3b8', sw=3)
+y_rt += 50
+s.text(60, y_rt, 'RUNTIME DETAILS — VRAM, hardware trap, Soft-TLB/SMMU, page tables and frame/swap path (same colours as the runtime band)', 31, 'bold')
+y_rt += 36
+s.text(60, y_rt, 'This band applies during execution on every profile; the placement difference above (PSRAM vs SRAM vs flash) does not change the virtual-memory interface.', 18.5, 'normal', C['muted'])
+y_rt += 34
+rt_l, rt_r, rt_w = 45, 1517, 1432
+rows_rt = [(runtime_cards[0], runtime_cards[1]), (runtime_cards[2], runtime_cards[3]), (runtime_cards[4], None)]
+for left, right in rows_rt:
+    hl, _ = layout_card(rt_w, left[0], left[3])
+    hr = layout_card(rt_w, right[0], right[3])[0] if right else 0
+    rh = max(hl, hr)
+    draw_card(s, rt_l, y_rt, rt_w, left[0], left[1], left[2], left[3])
+    if right:
+        draw_card(s, rt_r, y_rt, rt_w, right[0], right[1], right[2], right[3])
+    y_rt += rh + 26
+
+
+H = max(max(yA, yB, yC), y_rt) + 30
 svg = '\n'.join(s.g).replace('__H__', str(int(H)))
 OUT.write_text(svg + '\n</svg>\n')
 print('wrote', OUT, 'height', int(H))
