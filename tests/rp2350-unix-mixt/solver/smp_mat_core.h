@@ -1,50 +1,62 @@
 /*
  * smp_mat_core.h - /smp-mat-arm.elf and /smp-mat-riscv.elf:
- *                  two-thread parallel block linear solver (UnixLite app).
+ *                  two-thread 1000x1000 block linear solver (B = 100).
  *
  * Port of the upstream Pico 2 `smp-mat-test` parallel block elimination to
- * the dynamic .ELF app model (libunix + sys_thread_create):
- *   - N = 100, B = 25: four blocks; a strictly diagonally dominant system
- *     generated deterministically (mat_common.h), so no large duplicate
- *     matrix is needed;
- *   - two threads (main + one worker) alternate the row blocks below the
- *     pivot block and synchronize with generation barriers;
- *   - barriers use a private VRAM word through sys_atomic_add(), which is
- *     serialized by the OS's SIO spinlock 31 on both cores (plain LDREX /
- *     STREX is only per-core on RP2350);
- *   - block results are compared with a classical in-place LU solve.
+ * the dynamic .ELF app model (libunix + sys_thread_create), with the full
+ * 1000x1000 system (10 x 10 blocks of 100 x 100) and the matrix in the
+ * process's VRAM window (paged to SD swap on Pico 2 without PSRAM).
  *
- * The main thread and one worker thread share the process's private SRAM
- * globals and TLB address space.
+ * Storage: the matrix is kept in 40x40 tiles of 25x25 floats, one tile per
+ * 4 KB virtual page (6.4 MB total); b and x are each in one page.  A single
+ * 100x100 LU block lives in SRAM, shared by both threads:
+ *   - the main thread factors the diagonal block A_kk^T, then both threads
+ *     compute M_i = A_ik * A_kk^-1 row by row, overwriting the dead A_ik
+ *     tiles, and update A_ij -= M_i * A_kj (assigned row blocks alternate
+ *     between the two threads);
+ *   - the matrix is diagonally dominant, so pivoting stays inside the
+ *     100x100 diagonal block;
+ *   - barriers use a private VRAM page through sys_atomic_add(), which is
+ *     cross-core safe via the OS SIO spinlock 31.
  */
 
 #include "unix.h"
 #include "mat_common.h"
 #include <stdbool.h>
 
-UNIX_APP_NEEDS (.stack = 6144, .heap = 1024, .thread_stack = 4096);
+UNIX_APP_NEEDS (.stack = 12288, .heap = 512, .thread_stack = 12288);
 
-#define SMP_N 100
-#define SMP_B 25
+#define SMP_N 1000
+#define SMP_B 100
+#define SMP_T 25
+#define SMP_NB (SMP_N / SMP_B) /* 10 blocks */
+#define SMP_NT (SMP_N / SMP_T) /* 40 tiles per row */
+#define SMP_TILE_PAGES (SMP_NT * SMP_NT) /* 1600 pages */
+#define PAGE_BYTES 4096u
 
-static float A[SMP_N][SMP_N];
-static float b[SMP_N];
-static float x_block[SMP_N];
-static float x_classic[SMP_N];
+typedef float tile_t[SMP_T][SMP_T];
 
-/* Shared LU factor of A_kk^T (written by thread 0 before the first barrier). */
-static float LU_k[SMP_B][SMP_B];
-static int   pivot_k[SMP_B];
+/* Shared 100x100 diagonal block, factored as A_kk^T during elimination. */
+static float LU[SMP_B][SMP_B];
+static int   pivot[SMP_B];
 
-/* Per-thread M = A_ik * A_kk^-1 workspace. */
-static float M[2][SMP_B][SMP_B];
-
-/* Barrier words: in the app's private VRAM window, accessed only with
- * sys_atomic_add() (cross-core safe; volatile SRAM reads/writes are not
- * guaranteed atomic between the two M33 cores). */
+/* Barrier / control words in the last VRAM page: [0] count, [1] gen,
+ * [2] stop requested. Accessed only with sys_atomic_add(). */
 static volatile uint32_t* g_bar;
 static volatile int       g_cpu_main;
 static volatile int       g_cpu_worker;
+
+static uint8_t* g_base;
+static uint8_t* b_page (void) { return g_base + (size_t)SMP_TILE_PAGES * PAGE_BYTES; }
+static uint8_t* x_page (void) { return b_page () + PAGE_BYTES; }
+static uint8_t* bar_page (void) { return x_page () + PAGE_BYTES; }
+static size_t   map_bytes (void) { return (size_t)(SMP_TILE_PAGES + 3u) * PAGE_BYTES; }
+
+static uint8_t*
+tile_va (int tr, int tc)
+{
+  return g_base + ((size_t)(tr * SMP_NT + tc) * PAGE_BYTES);
+}
 
 static void
 barrier_wait (void)
@@ -72,61 +84,59 @@ barrier_wait (void)
 }
 
 static bool
-lu_decompose (const float src[SMP_B][SMP_B], float lu[SMP_B][SMP_B],
-              int pivot[SMP_B])
+stop_requested (void)
+{
+  return sys_atomic_add (&g_bar[2], 0u) != 0u;
+}
+
+static void
+lu_decompose_inplace (float a[SMP_B][SMP_B], int piv[SMP_B])
 {
   for (int i = 0; i < SMP_B; ++i)
-    {
-      for (int j = 0; j < SMP_B; ++j)
-        lu[i][j] = src[i][j];
-      pivot[i] = i;
-    }
+    piv[i] = i;
   for (int i = 0; i < SMP_B; ++i)
     {
       float max_val = 0.0f;
       int   max_row = i;
       for (int r = i; r < SMP_B; ++r)
         {
-          float v = mat_fabs (lu[r][i]);
+          float v = mat_fabs (a[r][i]);
           if (v > max_val)
             {
               max_val = v;
               max_row = r;
             }
         }
-      if (max_val < 1e-12f)
-        return false;
       if (max_row != i)
         {
-          int t = pivot[i];
-          pivot[i] = pivot[max_row];
-          pivot[max_row] = t;
+          int tv = piv[i];
+          piv[i] = piv[max_row];
+          piv[max_row] = tv;
           for (int c = 0; c < SMP_B; ++c)
             {
-              float f = lu[i][c];
-              lu[i][c] = lu[max_row][c];
-              lu[max_row][c] = f;
+              float f = a[i][c];
+              a[i][c] = a[max_row][c];
+              a[max_row][c] = f;
             }
         }
       for (int r = i + 1; r < SMP_B; ++r)
         {
-          float factor = lu[r][i] / lu[i][i];
-          lu[r][i] = factor;
+          float factor = a[r][i] / a[i][i];
+          a[r][i] = factor;
           for (int c = i + 1; c < SMP_B; ++c)
-            lu[r][c] = lu[r][c] - factor * lu[i][c];
+            a[r][c] = a[r][c] - factor * a[i][c];
         }
     }
-  return true;
 }
 
 static void
-lu_solve (const float lu[SMP_B][SMP_B], const int pivot[SMP_B],
-          const float y[SMP_B], float x[SMP_B])
+lu_solve_inplace (const float lu[SMP_B][SMP_B], const int piv[SMP_B],
+                  float x[SMP_B])
 {
   float t[SMP_B];
   for (int i = 0; i < SMP_B; ++i)
     {
-      t[i] = y[pivot[i]];
+      t[i] = x[piv[i]];
       for (int j = 0; j < i; ++j)
         t[i] = t[i] - lu[i][j] * t[j];
     }
@@ -139,220 +149,251 @@ lu_solve (const float lu[SMP_B][SMP_B], const int pivot[SMP_B],
     }
 }
 
-/* A_ik is in normal block layout; LU_k is the factorization of A_kk^T.
- * Writes M = A_ik * A_kk^-1 into m (normal block layout). */
-static void
-solve_multiplier_block (int row_block, int k_block, int id)
+__attribute__ ((noinline)) static void
+build_system (void)
 {
-  float (*m)[SMP_B] = M[id];
-  /* Transpose A_ik into m: m[a][b] = A_ik[b][a]. */
-  for (int a = 0; a < SMP_B; ++a)
-    for (int c = 0; c < SMP_B; ++c)
-      m[a][c] = A[row_block * SMP_B + c][k_block * SMP_B + a];
-
-  /* Solve every column of A_ik^T against LU_k, in place. */
-  for (int col = 0; col < SMP_B; ++col)
+  tile_t C;
+  for (int br = 0; br < SMP_NT; ++br)
     {
-      float y[SMP_B];
-      float x[SMP_B];
-      for (int r = 0; r < SMP_B; ++r)
-        y[r] = m[r][col];
-      lu_solve (LU_k, pivot_k, y, x);
-      for (int r = 0; r < SMP_B; ++r)
-        m[r][col] = x[r];
+      float rsum[SMP_T];
+      float bi[SMP_T];
+      for (int r = 0; r < SMP_T; ++r)
+        {
+          rsum[r] = 0.0f;
+          bi[r]   = 0.0f;
+        }
+      for (int bc = 0; bc < SMP_NT; ++bc)
+        {
+          if (bc == br)
+            continue;
+          for (int r = 0; r < SMP_T; ++r)
+            for (int c = 0; c < SMP_T; ++c)
+              {
+                float v = mat_offdiag ((uint32_t)(br * SMP_T + r),
+                                       (uint32_t)(bc * SMP_T + c));
+                C[r][c] = v;
+                rsum[r] = rsum[r] + mat_fabs (v);
+                bi[r]   = bi[r] + v * mat_xtrue ((uint32_t)(bc * SMP_T + c));
+              }
+          sys_vwrite (tile_va (br, bc), C, sizeof (tile_t));
+          sched_yield ();
+        }
+      for (int r = 0; r < SMP_T; ++r)
+        {
+          for (int c = 0; c < SMP_T; ++c)
+            {
+              if (r == c)
+                continue;
+              float v = mat_offdiag ((uint32_t)(br * SMP_T + r),
+                                     (uint32_t)(br * SMP_T + c));
+              C[r][c] = v;
+              rsum[r] = rsum[r] + mat_fabs (v);
+              bi[r]   = bi[r] + v * mat_xtrue ((uint32_t)(br * SMP_T + r));
+            }
+          float d = rsum[r] + 5.0f;
+          C[r][r] = d;
+          bi[r]   = bi[r] + d * mat_xtrue ((uint32_t)(br * SMP_T + r));
+        }
+      sys_vwrite (tile_va (br, br), C, sizeof (tile_t));
+      sys_vwrite (b_page () + (size_t)br * SMP_T * sizeof (float), bi, sizeof (bi));
+      if ((br % 10) == 9)
+        printf ("[SMP-MAT] build rows %d / %d\n", (br + 1) * SMP_T, SMP_N);
+      if (sys_should_stop ())
+        return;
     }
+}
 
-  /* Transpose m back to normal M: new[r][c] = old[c][r]. */
-  for (int r = 0; r < SMP_B; ++r)
-    for (int c = r + 1; c < SMP_B; ++c)
+static void
+load_diag_block_T (int k)
+{
+  tile_t C;
+  for (int tr = 0; tr < 4; ++tr)
+    for (int tc = 0; tc < 4; ++tc)
       {
-        float t = m[r][c];
-        m[r][c] = m[c][r];
-        m[c][r] = t;
+        sys_vread (tile_va (k * 4 + tr, k * 4 + tc), C, sizeof (C));
+        for (int r = 0; r < SMP_T; ++r)
+          for (int c = 0; c < SMP_T; ++c)
+            LU[tc * SMP_T + c][tr * SMP_T + r] = C[r][c]; /* A_kk^T */
       }
 }
 
 static void
-update_row_block (int row_block, int k_block, int id)
+load_diag_block_normal (int k)
 {
-  const int num_blocks = SMP_N / SMP_B;
-  const float (*m)[SMP_B] = M[id];
+  tile_t C;
+  for (int tr = 0; tr < 4; ++tr)
+    for (int tc = 0; tc < 4; ++tc)
+      {
+        sys_vread (tile_va (k * 4 + tr, k * 4 + tc), C, sizeof (C));
+        for (int r = 0; r < SMP_T; ++r)
+          for (int c = 0; c < SMP_T; ++c)
+            LU[tr * SMP_T + r][tc * SMP_T + c] = C[r][c];
+      }
+}
 
-  for (int jb = k_block + 1; jb < num_blocks; ++jb)
-    {
-      for (int r = 0; r < SMP_B; ++r)
-        {
-          float row[SMP_B];
-          for (int c = 0; c < SMP_B; ++c)
-            row[c] = A[row_block * SMP_B + r][jb * SMP_B + c];
-          for (int kk = 0; kk < SMP_B; ++kk)
-            {
-              float        f = m[r][kk];
-              const float* krow = &A[k_block * SMP_B + kk][jb * SMP_B];
-              for (int c = 0; c < SMP_B; ++c)
-                row[c] = row[c] - f * krow[c];
-            }
-          for (int c = 0; c < SMP_B; ++c)
-            A[row_block * SMP_B + r][jb * SMP_B + c] = row[c];
-        }
-    }
+/* Compute M_i = A_ik * A_kk^-1 row by row into the A_ik tiles, update b_i,
+ * then do all A_ij -= M_i * A_kj updates for j = k+1..NB-1. */
+static void
+process_row_block (int k, int i, int id, bool* stop)
+{
+  tile_t C, M, K;
+  float  bk[SMP_B];
+  float  bi[SMP_B];
+  float  row[SMP_B];
+
+  sys_vread (b_page () + (size_t)k * SMP_B * sizeof (float), bk, sizeof (bk));
+  sys_vread (b_page () + (size_t)i * SMP_B * sizeof (float), bi, sizeof (bi));
 
   for (int r = 0; r < SMP_B; ++r)
     {
-      float sum = 0.0f;
-      for (int kk = 0; kk < SMP_B; ++kk)
-        sum = sum + m[r][kk] * b[k_block * SMP_B + kk];
-      b[row_block * SMP_B + r] = b[row_block * SMP_B + r] - sum;
+      const int gr = i * 4 + r / SMP_T;
+      const int lr = r % SMP_T;
+      for (int tc = 0; tc < 4; ++tc)
+        {
+          sys_vread (tile_va (gr, k * 4 + tc) + (size_t)lr * SMP_T * sizeof (float),
+                     &row[tc * SMP_T], SMP_T * sizeof (float));
+        }
+      lu_solve_inplace (LU, pivot, row);
+      float s = 0.0f;
+      for (int c = 0; c < SMP_B; ++c)
+        s = s + row[c] * bk[c];
+      bi[r] = bi[r] - s;
+      for (int tc = 0; tc < 4; ++tc)
+        {
+          sys_vwrite (tile_va (gr, k * 4 + tc) + (size_t)lr * SMP_T * sizeof (float),
+                      &row[tc * SMP_T], SMP_T * sizeof (float));
+        }
+      if ((r & 7) == 7)
+        {
+          if (sys_should_stop ())
+            {
+              (void)sys_atomic_add (&g_bar[2], 1u);
+              *stop = true;
+              break;
+            }
+        }
+    }
+  sys_vwrite (b_page () + (size_t)i * SMP_B * sizeof (float), bi, sizeof (bi));
+
+  for (int j = k + 1; j < SMP_NB && !*stop; ++j)
+    {
+      for (int tr = 0; tr < 4 && !*stop; ++tr)
+        {
+          for (int tc = 0; tc < 4; ++tc)
+            {
+              sys_vread (tile_va (i * 4 + tr, j * 4 + tc), C, sizeof (C));
+              for (int kt = 0; kt < 4; ++kt)
+                {
+                  sys_vread (tile_va (i * 4 + tr, k * 4 + kt), M, sizeof (M));
+                  sys_vread (tile_va (k * 4 + kt, j * 4 + tc), K, sizeof (K));
+                  for (int rr = 0; rr < SMP_T; ++rr)
+                    for (int cc = 0; cc < SMP_T; ++cc)
+                      {
+                        float sum = 0.0f;
+                        for (int kk = 0; kk < SMP_T; ++kk)
+                          sum = sum + M[rr][kk] * K[kk][cc];
+                        C[rr][cc] = C[rr][cc] - sum;
+                      }
+                }
+              sys_vwrite (tile_va (i * 4 + tr, j * 4 + tc), C, sizeof (C));
+              if (sys_should_stop ())
+                {
+                  (void)sys_atomic_add (&g_bar[2], 1u);
+                  *stop = true;
+                  break;
+                }
+            }
+        }
+      sched_yield ();
+    }
+  (void)id;
+}
+
+static void
+back_substitute (void)
+{
+  tile_t C;
+  float  rhs[SMP_B];
+  float  xj[SMP_B];
+
+  for (int ib = SMP_NB - 1; ib >= 0; --ib)
+    {
+      if (sys_should_stop ())
+        {
+          (void)sys_atomic_add (&g_bar[2], 1u);
+          return;
+        }
+      sys_vread (b_page () + (size_t)ib * SMP_B * sizeof (float), rhs, sizeof (rhs));
+      for (int jb = ib + 1; jb < SMP_NB; ++jb)
+        {
+          sys_vread (x_page () + (size_t)jb * SMP_B * sizeof (float), xj, sizeof (xj));
+          for (int tr = 0; tr < 4; ++tr)
+            for (int tc = 0; tc < 4; ++tc)
+              {
+                sys_vread (tile_va (ib * 4 + tr, jb * 4 + tc), C, sizeof (C));
+                for (int r = 0; r < SMP_T; ++r)
+                  {
+                    float s = 0.0f;
+                    for (int c = 0; c < SMP_T; ++c)
+                      s = s + C[r][c] * xj[tc * SMP_T + c];
+                    rhs[tr * SMP_T + r] = rhs[tr * SMP_T + r] - s;
+                  }
+              }
+        }
+      load_diag_block_normal (ib);
+      lu_decompose_inplace (LU, pivot);
+      lu_solve_inplace (LU, pivot, rhs);
+      sys_vwrite (x_page () + (size_t)ib * SMP_B * sizeof (float), rhs, sizeof (rhs));
+      sched_yield ();
     }
 }
 
 static void
 solver_worker (int id)
 {
-  const int num_blocks = SMP_N / SMP_B;
   if (id == 0)
     g_cpu_main = sched_getcpu ();
   else
     g_cpu_worker = sched_getcpu ();
 
-  for (int k = 0; k < num_blocks - 1; ++k)
+  bool stop = false;
+  for (int k = 0; k < SMP_NB - 1; ++k)
     {
       if (id == 0)
         {
-          /* M[0] is idle before the barrier: use it for A_kk^T. */
-          float (*src)[SMP_B] = M[0];
-          for (int i = 0; i < SMP_B; ++i)
-            for (int j = 0; j < SMP_B; ++j)
-              src[i][j] = A[k * SMP_B + j][k * SMP_B + i]; /* A_kk^T */
-          if (!lu_decompose (src, LU_k, pivot_k))
-            printf ("[SMP-MAT] singular pivot block %d\n", k);
+          load_diag_block_T (k);
+          lu_decompose_inplace (LU, pivot);
         }
+      if (sys_should_stop ())
+        (void)sys_atomic_add (&g_bar[2], 1u);
+      barrier_wait ();
+      if (stop_requested ())
+        {
+          stop = true;
+          break;
+        }
+
+      for (int i = k + 1; i < SMP_NB; ++i)
+        if (((i - (k + 1)) & 1) == id)
+          {
+            bool work_stop = false;
+            process_row_block (k, i, id, &work_stop);
+            if (work_stop)
+              break;
+          }
 
       barrier_wait ();
-
-      for (int ib = k + 1; ib < num_blocks; ++ib)
+      if (stop_requested ())
         {
-          if (((ib - (k + 1)) & 1) == id)
-            {
-              solve_multiplier_block (ib, k, id);
-              update_row_block (ib, k, id);
-            }
+          stop = true;
+          break;
         }
-
-      barrier_wait ();
+      if (id == 0)
+        printf ("[SMP-MAT] eliminate block %d / %d\n", k + 1, SMP_NB - 1);
     }
 
-  if (id == 0)
-    {
-      for (int ib = num_blocks - 1; ib >= 0; --ib)
-        {
-          float temp_bi[SMP_B];
-          for (int r = 0; r < SMP_B; ++r)
-            temp_bi[r] = b[ib * SMP_B + r];
-
-          for (int jb = ib + 1; jb < num_blocks; ++jb)
-            for (int r = 0; r < SMP_B; ++r)
-              {
-                float sum = 0.0f;
-                for (int c = 0; c < SMP_B; ++c)
-                  sum = sum + A[ib * SMP_B + r][jb * SMP_B + c]
-                                  * x_block[jb * SMP_B + c];
-                temp_bi[r] = temp_bi[r] - sum;
-              }
-
-          float (*aii)[SMP_B] = M[0];
-          for (int r = 0; r < SMP_B; ++r)
-            for (int c = 0; c < SMP_B; ++c)
-              aii[r][c] = A[ib * SMP_B + r][ib * SMP_B + c];
-          if (!lu_decompose (aii, LU_k, pivot_k))
-            printf ("[SMP-MAT] singular back-substitution block %d\n", ib);
-          lu_solve (LU_k, pivot_k, temp_bi, &x_block[ib * SMP_B]);
-        }
-    }
-
-  barrier_wait (); /* both threads finish before the worker returns */
-}
-
-static void
-build_system (void)
-{
-  for (int r = 0; r < SMP_N; ++r)
-    {
-      float rsum = 0.0f;
-      float bi   = 0.0f;
-      for (int c = 0; c < SMP_N; ++c)
-        {
-          if (r == c)
-            continue;
-          float v = mat_offdiag ((uint32_t)r, (uint32_t)c);
-          A[r][c] = v;
-          rsum    = rsum + mat_fabs (v);
-          bi      = bi + v * mat_xtrue ((uint32_t)c);
-        }
-      float d = rsum + 5.0f;
-      A[r][r] = d;
-      b[r]    = bi + d * mat_xtrue ((uint32_t)r);
-    }
-}
-
-static bool
-solve_classical (void)
-{
-  int pivot[SMP_N];
-  for (int i = 0; i < SMP_N; ++i)
-    pivot[i] = i;
-
-  for (int i = 0; i < SMP_N; ++i)
-    {
-      float max_val = 0.0f;
-      int   max_row = i;
-      for (int r = i; r < SMP_N; ++r)
-        {
-          float v = mat_fabs (A[r][i]);
-          if (v > max_val)
-            {
-              max_val = v;
-              max_row = r;
-            }
-        }
-      if (max_val < 1e-12f)
-        return false;
-      if (max_row != i)
-        {
-          int t = pivot[i];
-          pivot[i] = pivot[max_row];
-          pivot[max_row] = t;
-          for (int c = 0; c < SMP_N; ++c)
-            {
-              float f = A[i][c];
-              A[i][c] = A[max_row][c];
-              A[max_row][c] = f;
-            }
-        }
-      for (int r = i + 1; r < SMP_N; ++r)
-        {
-          float factor = A[r][i] / A[i][i];
-          A[r][i] = factor;
-          for (int c = i + 1; c < SMP_N; ++c)
-            A[r][c] = A[r][c] - factor * A[i][c];
-        }
-    }
-
-  float temp[SMP_N];
-  for (int i = 0; i < SMP_N; ++i)
-    {
-      temp[i] = b[pivot[i]];
-      for (int j = 0; j < i; ++j)
-        temp[i] = temp[i] - A[i][j] * temp[j];
-    }
-  for (int i = SMP_N - 1; i >= 0; --i)
-    {
-      float v = temp[i];
-      for (int j = i + 1; j < SMP_N; ++j)
-        v = v - A[i][j] * x_classic[j];
-      x_classic[i] = v / A[i][i];
-    }
-  return true;
+  if (id == 0 && !stop)
+    back_substitute ();
 }
 
 static int
@@ -366,89 +407,94 @@ worker_main (void* arg)
 int
 main (int argc, char** argv)
 {
-  (void)argc;
   g_cpu_main   = -1;
   g_cpu_worker = -1;
 
-  void* bar = mmap (NULL, 4096u, PROT_READ | PROT_WRITE, MAP_ANONYMOUS, -1, 0);
-  if (bar == MAP_FAILED)
+  g_base = (uint8_t*)mmap (NULL, map_bytes (), PROT_READ | PROT_WRITE,
+                           MAP_ANONYMOUS, -1, 0);
+  if (g_base == MAP_FAILED)
     {
-      printf ("[SMP-MAT] barrier mmap failed\n");
+      printf ("[SMP-MAT] mmap failed\n");
       return 1;
     }
-  g_bar    = (volatile uint32_t*)bar;
+  g_bar    = (volatile uint32_t*)bar_page ();
   g_bar[0] = 0u;
   g_bar[1] = 0u;
+  g_bar[2] = 0u;
   __atomic_thread_fence (__ATOMIC_SEQ_CST);
 
-  printf ("[SMP-MAT] parallel block solver: N=%d B=%d blocks=%d threads=2\n",
-          SMP_N, SMP_B, SMP_N / SMP_B);
+  printf ("[SMP-MAT] 1000x1000 parallel block solver: N=%d B=%d blocks=%d threads=2\n",
+          SMP_N, SMP_B, SMP_NB);
 
   build_system ();
+  if (sys_should_stop ())
+    {
+      munmap (g_base, map_bytes ());
+      return -3;
+    }
 
-  uint32_t t0 = sys_cycles ();
-  int       tid = sys_thread_create (worker_main, NULL);
+  uint32_t t0  = sys_cycles ();
+  int      tid = sys_thread_create (worker_main, NULL);
   if (tid < 0)
     {
       printf ("[SMP-MAT] sys_thread_create failed\n");
+      munmap (g_base, map_bytes ());
       return 1;
     }
   solver_worker (0);
   int wrc = sys_thread_join (tid);
-  uint32_t block_cycles = sys_cycles () - t0;
+  uint32_t elapsed = sys_cycles () - t0;
   if (wrc != 0)
     {
       printf ("[SMP-MAT] worker returned %d\n", wrc);
+      munmap (g_base, map_bytes ());
       return 1;
     }
-
-  /* The block solver modified A and b; rebuild the same system for the
-   * ground-truth classical solve. */
-  build_system ();
-  uint32_t t1 = sys_cycles ();
-  bool     classic_ok = solve_classical ();
-  uint32_t classic_cycles = sys_cycles () - t1;
-
-  if (!classic_ok)
+  if (stop_requested () || sys_should_stop ())
     {
-      printf ("[SMP-MAT] classical solve found a singular pivot\n");
-      return 1;
+      printf ("[SMP-MAT] stopped\n");
+      munmap (g_base, map_bytes ());
+      return -3;
     }
 
-  float max_diff = 0.0f;
-  float sum_diff = 0.0f;
-  float max_true = 0.0f;
-  for (int i = 0; i < SMP_N; ++i)
+  float maxe = 0.0f;
+  float x0   = 0.0f;
+  float xb[SMP_B];
+  bool  ok = true;
+  for (int b = 0; b < SMP_NB; ++b)
     {
-      float d = mat_fabs (x_block[i] - x_classic[i]);
-      if (d > max_diff)
-        max_diff = d;
-      sum_diff = sum_diff + d;
-      float e = mat_fabs (x_block[i] - mat_xtrue ((uint32_t)i));
-      if (e > max_true)
-        max_true = e;
+      sys_vread (x_page () + (size_t)b * SMP_B * sizeof (float), xb, sizeof (xb));
+      if (b == 0)
+        x0 = xb[0];
+      for (int r = 0; r < SMP_B; ++r)
+        {
+          float e = mat_fabs (xb[r] - mat_xtrue ((uint32_t)(b * SMP_B + r)));
+          if (e > maxe)
+            maxe = e;
+          if (!(xb[r] == xb[r])) /* NaN check */
+            ok = false;
+        }
     }
+  ok = ok && (maxe < 1e-3f);
 
-  bool pass = (max_diff < 0.01f) && (max_true < 0.05f);
-  /* cycles -> microseconds at the 250 MHz RP2350 clock (informational). */
-  uint32_t block_us   = block_cycles / 250u;
-  uint32_t classic_us = classic_cycles / 250u;
-  uint32_t speedup_pct
-      = block_cycles ? (classic_cycles / (block_cycles / 100u + 1u)) : 0u;
-  uint32_t max_u1e5   = (uint32_t)(max_diff * 100000.0f + 0.5f);
-  uint32_t sum_u1e5   = (uint32_t)(sum_diff * 100000.0f + 0.5f);
-  uint32_t true_u1e5  = (uint32_t)(max_true * 100000.0f + 0.5f);
+  char     m[128];
+  unsigned p = mat_cat (m, 0u, "[SMP-MAT] cpus main=");
+  p          = mat_u32 (m, p, (uint32_t)g_cpu_main);
+  p          = mat_cat (m, p, " worker=");
+  p          = mat_u32 (m, p, (uint32_t)g_cpu_worker);
+  p          = mat_cat (m, p, "  elapsed cycles=");
+  p          = mat_u32 (m, p, elapsed);
+  printf ("%s\n", m);
 
-  printf ("[SMP-MAT] cpus: main=%d worker=%d\n", g_cpu_main, g_cpu_worker);
-  printf ("[SMP-MAT] block cycles=%lu (%lu us) classical cycles=%lu (%lu us) ratio=%lu%%\n",
-          (unsigned long)block_cycles, (unsigned long)block_us,
-          (unsigned long)classic_cycles, (unsigned long)classic_us,
-          (unsigned long)speedup_pct);
-  printf ("[SMP-MAT] max|block-classic|=0.%05lu sum=0.%05lu max|block-xtrue|=0.%05lu\n",
-          (unsigned long)max_u1e5, (unsigned long)sum_u1e5,
-          (unsigned long)true_u1e5);
-  printf ("[SMP-MAT] done: %s\n", pass ? "PASS" : "FAIL");
-  printf ("%s: %d check(s) failed\n", (argc > 0 && argv && argv[0]) ? argv[0] : "smp-mat",
-          pass ? 0 : 1);
-  return pass ? 0 : 1;
+  p = mat_cat (m, 0u, "[SMP-MAT] done: x[0]=");
+  p = mat_sci (m, p, x0);
+  p = mat_cat (m, p, " max|x-x_true|=");
+  p = mat_sci (m, p, maxe);
+  p = mat_cat (m, p, ok ? "  PASS\n" : "  FAIL\n");
+  printf ("%s", m);
+  printf ("%s: %d check(s) failed\n",
+          (argc > 0 && argv && argv[0]) ? argv[0] : "smp-mat", ok ? 0 : 1);
+
+  munmap (g_base, map_bytes ());
+  return ok ? 0 : 2;
 }

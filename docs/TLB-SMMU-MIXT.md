@@ -115,7 +115,7 @@ reset the probe's internal UART ring buffer automatically on open (Section 6.5.8
 | CMake preset → build folder | `arm` → `build/arm/` | `riscv` → `build/riscv/` |
 | ELF | `rp2350-unix-lite.elf` | `rp2350-unix-mixt-rv.elf` |
 | Lean boot (`PICO2_NO_PSRAM=1`, default `all`: 52 seeded files) | Boots directly to the interactive shell; full PSRAM/flash self-test skipped; host tests via `shell.sh --test` | Same lean boot on the RISC-V root |
-| `mux.py --test` / `test-shell.py` | `mux.py`: dynamic PTYs, SHM, keyboard/kill; `test-shell.py`: shell/FAT32, `vtest`, 12 shared-library test apps; `--mat` adds both 1000x1000 solvers; the native-root `smp-mat` two-thread solver runs in the default app tests | Same on the RISC-V root |
+| `mux.py --test` / `test-shell.py` | `mux.py`: dynamic PTYs, SHM, keyboard/kill; `test-shell.py`: shell/FAT32, `vtest`, 12 shared-library test apps; `--mat` adds both 1000x1000 solvers and the native-root `smp-mat` two-thread solver | Same on the RISC-V root |
 
 Both roots share the guest mailbox at `0x2007F000` (1 KB) and the guest
 stack top at `0x20080000`.
@@ -538,7 +538,7 @@ or `--apps` (Section 6.2.1):
 | `cons-arm.elf` | `cons-riscv.elf` | shared-memory consumer on `ipc0` |
 | `vmem-arm.elf` | `vmem-riscv.elf` | 16 MB VRAM loop that forces SD swap traffic |
 | `mat-arm.elf` | `mat-riscv.elf` | 1000x1000 float linear solvers: block LU on the Arm FPU / SOR in software float (Section 8.9); 16 KB stack, need raw SD swap |
-| `smp-mat-arm.elf` | `smp-mat-riscv.elf` | two-thread parallel block linear solver (N=100, B=25; native root; 6 KB stack + 4 KB worker stack); compares block vs classical LU |
+| `smp-mat-arm.elf` | `smp-mat-riscv.elf` | two-thread parallel block linear solver (N=1000, B=100; native root; 12 KB stack + 12 KB worker stack); checks the solution against x_true |
 | `sa-arm.elf`, `sb-arm.elf`, `cb-arm.elf`, `sh-cppsh-arm.elf`, `myl-fmif-myl1-myl2-arm.elf`, `pc-prov-cons-arm.elf` | same `-riscv.elf` names | shared-library/multi-library test apps (12 files) seeded with their 22 `.lib` fixtures |
 
 Example session on either root (shown with the ARM root's prompt):

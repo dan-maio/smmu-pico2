@@ -392,8 +392,8 @@ Host-driven tests:
   `mux.py --test` (dynamic PTY windows, SHM IPC, keyboard, kill, `free`
   16/16 frames) and `test-shell.py` (shell, FAT32, `vtest`, 12
   shared-library test apps, `shm` at `0x61f00000`, line editing).
-- `test-shell.py` also runs the native-root two-thread `smp-mat-arm.elf`
-  or `smp-mat-riscv.elf`; `--mat` waits for `mat-arm.elf` and `mat-riscv.elf`
+- `test-shell.py ... --mat` waits for `mat-arm.elf` and `mat-riscv.elf`
+  plus the native-root two-thread `smp-mat-arm.elf` or `smp-mat-riscv.elf`
   (up to 300 s each; requires raw swap Partition 2).
 
 The upstream self-test code remains in `main.cpp` for the PSRAM/flash-cache
