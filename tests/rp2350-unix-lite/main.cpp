@@ -1730,6 +1730,11 @@ app_export_resolve (void*, std::string_view name)
 
 constexpr unsigned kMaxLibs     = 16u; /* in one app's group */
 constexpr unsigned kMaxLibFiles = 24u; /* library files of the ISA looked at */
+/* Pool bytes kept free while loading an app when its .lib files live in the
+ * flash app store: libfile_get needs a flash_obj_hdr (~1.8 KB), extent_alloc
+ * an interval table (~2 KB), the card copy a sector buffer (~4 KB) and the
+ * flash transaction a staging sector (4 KB), for ~10 KB peak. */
+constexpr uint32_t kLoadLibfileReserve = 16u * 1024u;
 constexpr uint32_t kLibWindow   = LIB_WINDOW_KB * 1024u;
 static_assert (kMaxLibs == static_cast<unsigned> (reloc::MAX_SET),
                "kMaxLibs: one scl::reloc module set");
@@ -2585,6 +2590,29 @@ blk_take_largest (blk_area_t& a, uint32_t min, uint32_t* len)
     uint32_t  at = 0u;
     n            = blk_largest_l (a, &at) & ~(a.align - 1u);
     r            = (n >= min && n > 0u) ? blk_take_l (a, at, n) : nullptr;
+  }
+  *len = r ? n : 0u;
+  return r;
+}
+
+/* Reserve the largest free gap, but leave `leave` bytes free at its end so
+ * transient flash/cache buffers can still allocate from the pool while an
+ * app is being loaded (the loading block is otherwise the whole gap). If
+ * the gap is too small for both, reserve the whole gap. */
+static uint8_t*
+blk_take_largest_leave (blk_area_t& a, uint32_t min, uint32_t leave, uint32_t* len)
+{
+  uint8_t* r = nullptr;
+  uint32_t n = 0u;
+  {
+    blk_guard     g{ a };
+    uint32_t      at    = 0u;
+    const uint32_t total = blk_largest_l (a, &at);
+    const uint32_t avail = total > leave ? total - leave : 0u;
+    n                    = avail & ~(a.align - 1u);
+    if (n < min)
+      n = total & ~(a.align - 1u);
+    r = (n >= min && n > 0u) ? blk_take_l (a, at, n) : nullptr;
   }
   *len = r ? n : 0u;
   return r;
@@ -4646,11 +4674,17 @@ libfile_get (const char* name, uint32_t size)
 {
   uint32_t sz = 0u, crc = 0u;
   if (!file_key (name, &sz, &crc) || sz != size)
-    return nullptr;
+    {
+      shprintf ("exec: cannot read '%s' from the card to key its app-store copy\n", name);
+      return nullptr;
+    }
   const uint32_t          nh = name_hash_ci (name);
   pool_tmp<flash_obj_hdr> ht;
   if (ht.p == nullptr)
-    return nullptr;
+    {
+      shprintf ("exec: no pool block for the app-store header of '%s'\n", name);
+      return nullptr;
+    }
   flash_obj_hdr& h = *ht.p;
   unsigned       old_idx[4];
   unsigned       nold = 0u;
@@ -4689,7 +4723,10 @@ libfile_get (const char* name, uint32_t size)
   };
   pool_tmp<copy_t> ct;
   if (ct.p == nullptr)
-    return nullptr;
+    {
+      shprintf ("exec: no pool block to copy '%s' to the app store\n", name);
+      return nullptr;
+    }
   copy_t& c = *ct.p;
   c.fill = c.off = 0u;
   c.extent       = extent + data_off;
@@ -7093,7 +7130,15 @@ proc_spawn (unsigned slot, const char* filename, int nargs, char* const* args)
     }
   if (gap == nullptr)
     {
-      area   = blk_take_largest (pool (), 4096u, &area_sz);
+      /* With the flash library-file cache active, libfile_get / extent_alloc /
+       * flash_txn_begin need small pool blocks while the app is loading; leave
+       * the transient reserve free beside the loading block. */
+      const uint32_t leave = (FLASH_LIBFILE_CACHE != 0u && libfile_store_ok ())
+                                 ? kLoadLibfileReserve
+                                 : 0u;
+      area   = leave != 0u
+                   ? blk_take_largest_leave (pool (), 4096u, leave, &area_sz)
+                   : blk_take_largest (pool (), 4096u, &area_sz);
       p->blk = area; /* shrunk once loaded */
       if (area == nullptr)
         {

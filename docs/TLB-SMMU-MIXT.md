@@ -520,7 +520,7 @@ Prompt `rp2350-arm:/# ` (ARM root) or `rp2350-riscv:/# ` (RISC-V root), full lin
 | `free` | TLB frames, the SRAM process pool (`Proc Pool`), 32 MB VRAM window, flash (4 MB, kernel image + reserved app store), SD swap (1 GB partition or none), and TLB statistics |
 | `sdbench` | live 256 KB (`64 × 4 KB`) microSD write/read + word-verify (SPI0 12 MHz; no PSRAM benchmark on Pico 2) |
 | `vtest` | 1 MiB `new[]`/`delete[]` + 1 MiB `.vram_bss` test of the kernel's own virtual memory |
-| `bench <app> [runs]`, `lib [ls]`, `lib rm <name.lib>` | benchmark an app; list library files / remove upstream flash-store entries (on Pico 2 the store is disabled so `lib rm` has nothing to drop) |
+| `bench <app> [runs]`, `lib [ls]`, `lib rm <name.lib>` | benchmark an app; list library files / remove store entries; on Pico 2 `lib rm` drops the cached `FK_LIBFILE` copy as well as any linked app/unit entries |
 | `mux on`, `mux off` | framed multi-terminal mode (used by `mux.py`) |
 | `exit` | leave the shell (the board keeps running; `--attach` again later) |
 
@@ -1069,7 +1069,7 @@ memory, the same ASID and the same swap.
 | `tpc-split/` | `tsnd-arm.elf`, `trcv-arm.elf`, `tsnd-riscv.elf`, `trcv-riscv.elf` | two apps, any ISA pair, two mailboxes in named shared memory |
 | `calc/` | `calc-arm.elf` | ARM build only: a C program with `main` and `printf` (libunix); an FPU sum over 8 MB of virtual memory |
 | `cppdemo/`, `cppeh/` | `cppdemo-arm.elf`, `cppeh-arm.elf` | ARM C++ with a runtime: global objects, `new` / `delete`; exceptions and RTTI (both roots) |
-| `libs/` | 10 seeded `.lib` fixtures per ISA and 6 test apps per ISA (`sa`, `sb`, `sh-cppsh`, `cb`, `myl`, `pc`) | shared libraries and multi-library linking in the SRAM pool block (`docs/libraries.md`) |
+| `libs/` | 11 seeded `.lib` fixtures per ISA and 6 test apps per ISA (`sa`, `sb`, `sh-cppsh`, `cb`, `myl`, `pc`) | shared libraries and multi-library linking in the SRAM pool block (`docs/libraries.md`) |
 
 In short: copy a folder, rename the source and the names in the Makefile,
 run `make` there (it uses the compilers in `xpacks/.bin`, libunix and

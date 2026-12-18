@@ -164,7 +164,7 @@ mapped so a later eviction of the same page reuses it, and is freed on
 
 | Medium | Contribution |
 |---|---|
-| **Flash (4 MB QSPI, XIP)** | Non-volatile firmware and code storage. Kernel image at `0x10000000` (current default seeds end at `0x100BC418` ARM, `0x100CDA48` RISC-V), `rv_sup_xip` C++ runtime slot at `0x102F0000` (ARM root), plus a reserved **1 MB app store** at `0x10300000` whose code cache is disabled on Pico 2. |
+| **Flash (4 MB QSPI, XIP)** | Non-volatile firmware and code storage. Kernel image at `0x10000000` (current default seeds end at `0x100BC5EC` ARM, `0x100CDBC8` RISC-V), `rv_sup_xip` C++ runtime slot at `0x102F0000` (ARM root), plus a reserved **1 MB app store** at `0x10300000` whose code cache is disabled on Pico 2. |
 | **SRAM (520 KB)** | Active execution/memory: process table (3 × ~3 KB), variable **process pool** (160 KB ARM / 128 KB RISC-V) holding app code + libraries + globals/heap/stacks, **16 VRAM frames** (64 KB), **32 L2 page tables** (64 KB), soft-TLBs/L1s/32 KB swap bitmap, kernel data, shell/guest-proxy stacks, guest supervisor and 1 KB mailbox at `0x2007F000`. |
 | **PSRAM** | **None on standard Pico 2.** PSRAM app area, library windows, heap area and fast swap tier are disabled (`PICO2_NO_PSRAM=1`). |
 | **microSD (SPI0 GPIO16-19, 12 MHz)** | **Partition 1 (FAT32):** `.elf` apps, `.lib` libraries, user files, `rx`/`tx` uploads. **Partition 2 (raw swap, optional):** dirty VRAM pages, one 4 KB page = 8 sectors. |
@@ -477,7 +477,7 @@ this port.
 
 | Flash range | Use |
 |---|---|
-| `0x10000000`–`0x100BC418` (ARM) / `0x100CDA48` (RISC-V) | Kernel image (XIP): OS code/rodata, generated µOS++ export table, seed arrays of the default 50 files. Link asserts the image stays below the app store. |
+| `0x10000000`–`0x100BC5EC` (ARM) / `0x100CDBC8` (RISC-V) | Kernel image (XIP): OS code/rodata, generated µOS++ export table, seed arrays of the default 50 files. Link asserts the image stays below the app store. |
 | `0x102F0000`–`0x10300000` | `rv_sup_xip` 64 KB slot (ARM root): RISC-V guest C++ runtime (libsupc++/DWARF unwinder), ~33.8 KB used. |
 | `0x10300000`–`0x10304000` | App-store directory copy 0 (16 KB) — region exists, but flash code cache is disabled on Pico 2. |
 | `0x10304000`–`0x10308000` | App-store directory copy 1 (alternate copy). |
@@ -689,15 +689,18 @@ group -> the app last.
   ranges to the guest supervisor.
 * **Unwind:** ARM uses sorted `.ARM.exidx`; RISC-V uses DWARF `.eh_frame` with
   crtbegin/crtend registration and per-process cleanup.
-* **Seeded fixtures:** CMake builds 10 `.lib` files per ISA (`shp`, `shq`,
-  `shc`, `cppsh`, `cbk`, `fmif`, `myl1`, `myl2`, `prov`, `cons`) and 6 test
+* **Seeded fixtures:** CMake builds 11 `.lib` files per ISA (`shp`, `shq`,
+  `shc`, `cppsh`, `cbk`, `fmif`, `myl1`, `myl2`, `prov`, `cons`, `m`) and 6 test
   apps per ISA (`sa`, `sb`, `sh-cppsh`, `cb`, `myl-fmif-myl1-myl2`,
   `pc-prov-cons`). The upstream `libc-*`, `m-*`, `c1/c2/cpp3`, `cppeh/ehx`
   fixtures are not seeded in the lean default set.
-* **Without app store:** on Pico 2 library files are read into the SRAM pool
-  block scratch below the app file, so all ISA `.lib` files present on the
-  card must fit there (the 10 seeded fixtures fit the 128 KB RISC-V / 160 KB
-  ARM pool; `libc-arm.lib` does not).
+* **Without app store:** if the flash app store is unavailable, library files
+  are read into the SRAM pool block scratch below the app file, so all ISA
+  `.lib` files present on the card must fit there (the 11 seeded fixtures fit
+  the 128 KB RISC-V / 160 KB ARM pool; `libc-arm.lib` does not). On Pico 2,
+  `flash_libfile_cache=1` caches the raw `.lib` files in the 1 MB app store
+  as `FK_LIBFILE` and links from flash XIP, so they no longer consume the
+  SRAM block; only linked library code, globals, heap and stack do.
 
 ## 7.1 How shared libraries fit the memory picture
 

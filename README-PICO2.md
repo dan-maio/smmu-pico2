@@ -45,12 +45,14 @@ are disabled in both by `PICO2_NO_PSRAM=1`.
 | L2 tables / VRAM window | 32 / **32 MB** | 32 / **32 MB** (SHM stays at `0x61F00000`) |
 | Default seed set | 50 files (`APPS=all`) | 50 files (`APPS=all`) |
 | PSRAM | none | none |
-| Image end (50 seeds) | ARM `0x100BC418`, RISC-V `0x100CDA48` | ARM `0x100C1C90`, RISC-V `0x100D35B0` |
-| Link headroom | ARM 72,048 B spare; RISC-V heap 110,512 B (assert ≥46 KB) | ARM 6,432 B spare; RISC-V heap 53,008 B (assert ≥46 KB) |
+| Image end (50 seeds) | ARM `0x100BC5EC`, RISC-V `0x100CDBC8` | ARM `0x100C1E04`, RISC-V `0x100D36B0` |
+| Link headroom | ARM 71,888 B spare; RISC-V heap 110,512 B (assert ≥46 KB) | ARM 6,432 B spare; RISC-V heap 53,008 B (assert ≥46 KB) |
 
 Shared libraries (`.lib`) continue to work without PSRAM on both profiles:
 on `pico2`, `exec` links the app and its libraries into the same SRAM pool
-block. On `weact-rp2350`, the flash cache links the app and its needed
+block while the raw `.lib` files stay cached in the 1 MB app store
+(`FK_LIBFILE`, `flash_libfile_cache=1`), so library files do not consume
+pool space (only linked library code, globals, heap and stack do). On `weact-rp2350`, the flash cache links the app and its needed
 libraries together into one flash extent (library files are also cached in
 flash as `FK_LIBFILE` entries), the code runs in place from flash, and the
 globals live in a block reserved in the 24 KB SRAM cache-globals region;
@@ -151,7 +153,7 @@ partition layout.
   `prod`, `cons`, `case` for both ISAs), both 1000x1000 `mat` solvers, the
   shared-library test apps (`myl`, `pc`, `sh`, `cb`, `sa`, `sb` for both ISAs)
   and their `.lib` fixtures (`fmif`, `myl1`, `myl2`, `prov`, `cons`, `shc`,
-  `cbk`, `shp`, `shq`, `cppsh` for both ISAs). The mat test apps declare a
+  `cbk`, `shp`, `shq`, `cppsh`, `m` for both ISAs). The mat test apps declare a
   16 KB stack; all other apps use the 8 KB default.
 
 ### microSD from `sd-card-pico2`
@@ -208,13 +210,13 @@ cmake --build --preset weact-riscv -j4
 Images:
 
 - Pico 2 ARM: `build/arm/rp2350-unix-lite.elf` — image used through
-  `0x100BC418` (~0.67 MB, with `rv_sup_xip` separately at `0x102F0000`)
+  `0x100BC5EC` (~0.67 MB, with `rv_sup_xip` separately at `0x102F0000`)
 - Pico 2 RISC-V: `build/riscv/rp2350-unix-mixt-rv.elf` — image used through
-  `0x100CDA48` (~0.75 MB)
+  `0x100CDBC8` (~0.75 MB)
 - WeAct ARM: `build/weact-arm/rp2350-unix-lite.elf` — image used through
-  `0x100C1C90`
+  `0x100C1E04`
 - WeAct RISC-V: `build/weact-riscv/rp2350-unix-mixt-rv.elf` — image used
-  through `0x100D35B0`
+  through `0x100D36B0`
 
 ## Flash with OpenOCD
 
@@ -343,8 +345,8 @@ Raspberry Pi Debug Probe (CMSIS-DAP) and the external SPI0 microSD adapter:
   built locally; a full hardware run of that seed set is still to be done.
 
 The **`weact-rp2350`** profile is built and link-budget checked for both
-roots (ARM image ends `0x100C1C90` with 6,432 B linker spare; RISC-V image
-ends `0x100D35B0` with 53,008 B µOS++ heap, above the 46 KB assert), but has
+roots (ARM image ends `0x100C1E04` with 6,432 B linker spare; RISC-V image
+ends `0x100D36B0` with 53,008 B µOS++ heap, above the 46 KB assert), but has
 not been flashed or hardware-tested in this workspace. Its expected boot
 report is `flash ... 16 MB`, `24/24` free frames, `free` showing 160 KB ARM /
 120 KB RISC-V pools and 24 KB SRAM Cache Data, and UART0 on GPIO0/1. The

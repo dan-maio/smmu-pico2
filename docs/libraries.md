@@ -398,11 +398,18 @@ SRAM pool block:
   and linked/relocated there;
 - the block shrinks to the used total once loading finishes.
 
-No PSRAM app area, PSRAM library window or flash cache is involved. The
-whole library file set of the app's ISA on the card is read into the block
-while scanning symbols, so keep extra libraries small; the seeded fixtures
-(`fmif`, `myl1`, `myl2`, `prov`, `cons`, `shc`, `cbk`, `shp`, `shq`,
-`cppsh`, 10 files per ISA) fit the 128 KB RISC-V / 160 KB ARM pools.
+No PSRAM app area, PSRAM library window or flash app-code cache is involved.
+With `flash_libfile_cache=1` on Pico 2, the raw `.lib` files are copied once
+into the 1 MB app store as `FK_LIBFILE` extents and read from flash XIP while
+scanning symbols, so they do not consume the SRAM block; only linked library
+code, globals, heap and stack do. A 16 KB transient slice of the pool is
+kept free during loading for the flash object header, extent interval table,
+sector copy buffer and flash staging sector, then returned when the block
+shrinks. If the app store is unavailable, the whole library file set of the
+app's ISA on the card is read into the block instead, so keep extra libraries
+small; the seeded fixtures (`fmif`, `myl1`, `myl2`, `prov`, `cons`, `shc`,
+`cbk`, `shp`, `shq`, `m`, `cppsh`, 11 files per ISA) fit the 128 KB RISC-V /
+160 KB ARM pools.
 The Pico 2 default seeds `sa`, `sb`, `sh-cppsh`, `cb`, `myl-fmif-myl1-myl2`
 and `pc-prov-cons` for both ISAs; `myl-fmif-myl1-myl2-arm/riscv` is the
 largest user of the pool scratch and still fits.
@@ -577,8 +584,8 @@ The shared-library tests (`libs/shared`, `libs/cbk`, this project's):
 
 The Pico 2 default seeds the fixtures needed by `sa`, `sb`, `sh-cppsh`,
 `cb`, `myl-fmif-myl1-myl2` and `pc-prov-cons` (both ISAs): `shp`, `shq`,
-`shc`, `cppsh`, `cbk`, `fmif`, `myl1`, `myl2`, `prov`, `cons` — 10 `.lib`
-files per ISA (20 total), plus 12 test app `.elf` files. The full upstream
+`shc`, `cppsh`, `cbk`, `fmif`, `myl1`, `myl2`, `prov`, `cons`, `m` — 11 `.lib`
+files per ISA (22 total), plus 12 test app `.elf` files. The full upstream
 fixture set (including `c1`, `c2`, `cpp3`, `cppeh`, `ehx`, `m`, `libc`) is
 built by the upstream Makefile and not seeded by default here.
 

@@ -576,7 +576,7 @@ By default (`APPS=all`), every boot seeds these files onto FAT32 Partition 1:
 - 12 shared-library test apps from `tests/rp2350-unix-mixt/libs`: `sa`, `sb`,
   `sh-cppsh`, `cb`, `myl-fmif-myl1-myl2`, `pc-prov-cons` for both ISAs;
 - 22 `.lib` fixtures for both ISAs: `shp`, `shq`, `shc`, `cppsh`, `cbk`,
-  `fmif`, `myl1`, `myl2`, `prov`, `cons`.
+  `fmif`, `myl1`, `myl2`, `prov`, `cons`, `m`.
 
 The upstream `--all` set (CALC, OPER, TPC, TPC-SPLIT, CPPDEMO, CPPEH, UOSAPI,
 FMAP, INSRAM, BIG, 52 apps and 34 libraries) is not seeded by default in the
