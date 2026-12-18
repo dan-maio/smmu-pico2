@@ -538,7 +538,7 @@ or `--apps` (Section 6.2.1):
 | `cons-arm.elf` | `cons-riscv.elf` | shared-memory consumer on `ipc0` |
 | `vmem-arm.elf` | `vmem-riscv.elf` | 16 MB VRAM loop that forces SD swap traffic |
 | `mat-arm.elf` | `mat-riscv.elf` | 1000x1000 float linear solvers: block LU on the Arm FPU / SOR in software float (Section 8.9); 16 KB stack, need raw SD swap |
-| `smp-mat-arm.elf` | `smp-mat-riscv.elf` | two-thread parallel block linear solver (N=1000, B=100; native root; 12 KB stack + 12 KB worker stack); checks the solution against x_true |
+| `smp-mat-arm.elf` | `smp-mat-riscv.elf` | two-thread parallel block linear solver (N=1000, B=40; native root; 8 KB stack + 8 KB worker stack); checks the solution against x_true |
 | `sa-arm.elf`, `sb-arm.elf`, `cb-arm.elf`, `sh-cppsh-arm.elf`, `myl-fmif-myl1-myl2-arm.elf`, `pc-prov-cons-arm.elf` | same `-riscv.elf` names | shared-library/multi-library test apps (12 files) seeded with their 22 `.lib` fixtures |
 
 Example session on either root (shown with the ARM root's prompt):

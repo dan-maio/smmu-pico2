@@ -1527,7 +1527,7 @@ By default (`APPS=all`), every boot seeds these files onto FAT32 Partition 1:
   `cons`, `quiet`, `case` for both ARM and RISC-V;
 - `mat-arm.elf` / `mat-riscv.elf`: 1000×1000 float solvers (16 KB stack);
 - `smp-mat-arm.elf` / `smp-mat-riscv.elf`: two-thread parallel block
-  solvers (N=1000, B=100; native root; 12 KB stack + 12 KB worker stack);
+  solvers (N=1000, B=40; native root; 8 KB stack + 8 KB worker stack);
 - 12 shared-library test apps from `tests/rp2350-unix-mixt/libs`: `sa`, `sb`,
   `sh-cppsh`, `cb`, `myl-fmif-myl1-myl2`, `pc-prov-cons` for both ISAs;
 - 22 `.lib` fixtures for both ISAs: `shp`, `shq`, `shc`, `cppsh`, `cbk`,

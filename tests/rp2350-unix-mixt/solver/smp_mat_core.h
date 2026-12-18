@@ -1,21 +1,23 @@
 /*
  * smp_mat_core.h - /smp-mat-arm.elf and /smp-mat-riscv.elf:
- *                  two-thread 1000x1000 block linear solver (B = 100).
+ *                  two-thread 1000x1000 block linear solver (B = 40).
  *
  * Port of the upstream Pico 2 `smp-mat-test` parallel block elimination to
  * the dynamic .ELF app model (libunix + sys_thread_create), with the full
  * 1000x1000 system (10 x 10 blocks of 100 x 100) and the matrix in the
  * process's VRAM window (paged to SD swap on Pico 2 without PSRAM).
  *
- * Storage: the matrix is kept in 40x40 tiles of 25x25 floats, one tile per
- * 4 KB virtual page (6.4 MB total); b and x are each in one page.  A single
- * 100x100 LU block lives in SRAM, shared by both threads:
+ * Storage: the matrix is kept in 50x50 tiles of 20x20 floats, one tile per
+ * 4 KB virtual page (10 MB total); b and x are each in one page.  A single
+ * 40x40 LU block lives in SRAM, shared by both threads:
  *   - the main thread factors the diagonal block A_kk^T, then both threads
  *     compute M_i = A_ik * A_kk^-1 row by row, overwriting the dead A_ik
  *     tiles, and update A_ij -= M_i * A_kj (assigned row blocks alternate
  *     between the two threads);
  *   - the matrix is diagonally dominant, so pivoting stays inside the
- *     100x100 diagonal block;
+ *     40x40 diagonal block;
+ *   - if sys_thread_create() is unavailable (a guest app on Core 1), the
+ *     same solver falls back to single-thread mode on that core;
  *   - barriers use a private VRAM page through sys_atomic_add(), which is
  *     cross-core safe via the OS SIO spinlock 31.
  */
@@ -24,14 +26,15 @@
 #include "mat_common.h"
 #include <stdbool.h>
 
-UNIX_APP_NEEDS (.stack = 12288, .heap = 512, .thread_stack = 12288);
+UNIX_APP_NEEDS (.stack = 8192, .heap = 512, .thread_stack = 8192);
 
 #define SMP_N 1000
-#define SMP_B 100
-#define SMP_T 25
-#define SMP_NB (SMP_N / SMP_B) /* 10 blocks */
-#define SMP_NT (SMP_N / SMP_T) /* 40 tiles per row */
-#define SMP_TILE_PAGES (SMP_NT * SMP_NT) /* 1600 pages */
+#define SMP_B 40
+#define SMP_T 20
+#define SMP_BT (SMP_B / SMP_T) /* 2 tiles per block side */
+#define SMP_NB (SMP_N / SMP_B) /* 25 blocks */
+#define SMP_NT (SMP_N / SMP_T) /* 50 tiles per row */
+#define SMP_TILE_PAGES (SMP_NT * SMP_NT) /* 2500 pages */
 #define PAGE_BYTES 4096u
 
 typedef float tile_t[SMP_T][SMP_T];
@@ -207,10 +210,10 @@ static void
 load_diag_block_T (int k)
 {
   tile_t C;
-  for (int tr = 0; tr < 4; ++tr)
-    for (int tc = 0; tc < 4; ++tc)
+  for (int tr = 0; tr < SMP_BT; ++tr)
+    for (int tc = 0; tc < SMP_BT; ++tc)
       {
-        sys_vread (tile_va (k * 4 + tr, k * 4 + tc), C, sizeof (C));
+        sys_vread (tile_va (k * SMP_BT + tr, k * SMP_BT + tc), C, sizeof (C));
         for (int r = 0; r < SMP_T; ++r)
           for (int c = 0; c < SMP_T; ++c)
             LU[tc * SMP_T + c][tr * SMP_T + r] = C[r][c]; /* A_kk^T */
@@ -221,10 +224,10 @@ static void
 load_diag_block_normal (int k)
 {
   tile_t C;
-  for (int tr = 0; tr < 4; ++tr)
-    for (int tc = 0; tc < 4; ++tc)
+  for (int tr = 0; tr < SMP_BT; ++tr)
+    for (int tc = 0; tc < SMP_BT; ++tc)
       {
-        sys_vread (tile_va (k * 4 + tr, k * 4 + tc), C, sizeof (C));
+        sys_vread (tile_va (k * SMP_BT + tr, k * SMP_BT + tc), C, sizeof (C));
         for (int r = 0; r < SMP_T; ++r)
           for (int c = 0; c < SMP_T; ++c)
             LU[tr * SMP_T + r][tc * SMP_T + c] = C[r][c];
@@ -246,11 +249,11 @@ process_row_block (int k, int i, int id, bool* stop)
 
   for (int r = 0; r < SMP_B; ++r)
     {
-      const int gr = i * 4 + r / SMP_T;
+      const int gr = i * SMP_BT + r / SMP_T;
       const int lr = r % SMP_T;
-      for (int tc = 0; tc < 4; ++tc)
+      for (int tc = 0; tc < SMP_BT; ++tc)
         {
-          sys_vread (tile_va (gr, k * 4 + tc) + (size_t)lr * SMP_T * sizeof (float),
+          sys_vread (tile_va (gr, k * SMP_BT + tc) + (size_t)lr * SMP_T * sizeof (float),
                      &row[tc * SMP_T], SMP_T * sizeof (float));
         }
       lu_solve_inplace (LU, pivot, row);
@@ -258,9 +261,9 @@ process_row_block (int k, int i, int id, bool* stop)
       for (int c = 0; c < SMP_B; ++c)
         s = s + row[c] * bk[c];
       bi[r] = bi[r] - s;
-      for (int tc = 0; tc < 4; ++tc)
+      for (int tc = 0; tc < SMP_BT; ++tc)
         {
-          sys_vwrite (tile_va (gr, k * 4 + tc) + (size_t)lr * SMP_T * sizeof (float),
+          sys_vwrite (tile_va (gr, k * SMP_BT + tc) + (size_t)lr * SMP_T * sizeof (float),
                       &row[tc * SMP_T], SMP_T * sizeof (float));
         }
       if ((r & 7) == 7)
@@ -277,15 +280,15 @@ process_row_block (int k, int i, int id, bool* stop)
 
   for (int j = k + 1; j < SMP_NB && !*stop; ++j)
     {
-      for (int tr = 0; tr < 4 && !*stop; ++tr)
+      for (int tr = 0; tr < SMP_BT && !*stop; ++tr)
         {
-          for (int tc = 0; tc < 4; ++tc)
+          for (int tc = 0; tc < SMP_BT; ++tc)
             {
-              sys_vread (tile_va (i * 4 + tr, j * 4 + tc), C, sizeof (C));
-              for (int kt = 0; kt < 4; ++kt)
+              sys_vread (tile_va (i * SMP_BT + tr, j * SMP_BT + tc), C, sizeof (C));
+              for (int kt = 0; kt < SMP_BT; ++kt)
                 {
-                  sys_vread (tile_va (i * 4 + tr, k * 4 + kt), M, sizeof (M));
-                  sys_vread (tile_va (k * 4 + kt, j * 4 + tc), K, sizeof (K));
+                  sys_vread (tile_va (i * SMP_BT + tr, k * SMP_BT + kt), M, sizeof (M));
+                  sys_vread (tile_va (k * SMP_BT + kt, j * SMP_BT + tc), K, sizeof (K));
                   for (int rr = 0; rr < SMP_T; ++rr)
                     for (int cc = 0; cc < SMP_T; ++cc)
                       {
@@ -295,7 +298,7 @@ process_row_block (int k, int i, int id, bool* stop)
                         C[rr][cc] = C[rr][cc] - sum;
                       }
                 }
-              sys_vwrite (tile_va (i * 4 + tr, j * 4 + tc), C, sizeof (C));
+              sys_vwrite (tile_va (i * SMP_BT + tr, j * SMP_BT + tc), C, sizeof (C));
               if (sys_should_stop ())
                 {
                   (void)sys_atomic_add (&g_bar[2], 1u);
@@ -327,10 +330,10 @@ back_substitute (void)
       for (int jb = ib + 1; jb < SMP_NB; ++jb)
         {
           sys_vread (x_page () + (size_t)jb * SMP_B * sizeof (float), xj, sizeof (xj));
-          for (int tr = 0; tr < 4; ++tr)
-            for (int tc = 0; tc < 4; ++tc)
+          for (int tr = 0; tr < SMP_BT; ++tr)
+            for (int tc = 0; tc < SMP_BT; ++tc)
               {
-                sys_vread (tile_va (ib * 4 + tr, jb * 4 + tc), C, sizeof (C));
+                sys_vread (tile_va (ib * SMP_BT + tr, jb * SMP_BT + tc), C, sizeof (C));
                 for (int r = 0; r < SMP_T; ++r)
                   {
                     float s = 0.0f;
@@ -396,6 +399,47 @@ solver_worker (int id)
     back_substitute ();
 }
 
+/* Guest-ISA apps run on Core 1 with no thread_create(): do both halves of
+ * each elimination step sequentially in this thread. */
+static void
+solver_single (void)
+{
+  g_cpu_main = sched_getcpu ();
+  bool stop = false;
+  for (int k = 0; k < SMP_NB - 1; ++k)
+    {
+      load_diag_block_T (k);
+      lu_decompose_inplace (LU, pivot);
+      if (sys_should_stop ())
+        (void)sys_atomic_add (&g_bar[2], 1u);
+      if (stop_requested ())
+        {
+          stop = true;
+          break;
+        }
+      for (int i = k + 1; i < SMP_NB; ++i)
+        {
+          bool work_stop = false;
+          process_row_block (k, i, 0, &work_stop);
+          if (work_stop)
+            {
+              stop = true;
+              break;
+            }
+        }
+      if (sys_should_stop ())
+        (void)sys_atomic_add (&g_bar[2], 1u);
+      if (stop_requested ())
+        {
+          stop = true;
+          break;
+        }
+      printf ("[SMP-MAT] eliminate block %d / %d\n", k + 1, SMP_NB - 1);
+    }
+  if (!stop)
+    back_substitute ();
+}
+
 static int
 worker_main (void* arg)
 {
@@ -423,8 +467,8 @@ main (int argc, char** argv)
   g_bar[2] = 0u;
   __atomic_thread_fence (__ATOMIC_SEQ_CST);
 
-  printf ("[SMP-MAT] 1000x1000 parallel block solver: N=%d B=%d blocks=%d threads=2\n",
-          SMP_N, SMP_B, SMP_NB);
+  printf ("[SMP-MAT] 1000x1000 block solver: N=%d B=%d blocks=%d\n", SMP_N, SMP_B,
+          SMP_NB);
 
   build_system ();
   if (sys_should_stop ())
@@ -437,19 +481,23 @@ main (int argc, char** argv)
   int      tid = sys_thread_create (worker_main, NULL);
   if (tid < 0)
     {
-      printf ("[SMP-MAT] sys_thread_create failed\n");
-      munmap (g_base, map_bytes ());
-      return 1;
+      /* Guest on Core 1 (no thread_create): single-thread fallback. */
+      printf ("[SMP-MAT] no worker thread: single-thread mode\n");
+      solver_single ();
     }
-  solver_worker (0);
-  int wrc = sys_thread_join (tid);
-  uint32_t elapsed = sys_cycles () - t0;
-  if (wrc != 0)
+  else
     {
-      printf ("[SMP-MAT] worker returned %d\n", wrc);
-      munmap (g_base, map_bytes ());
-      return 1;
+      printf ("[SMP-MAT] two threads (main + worker)\n");
+      solver_worker (0);
+      int wrc = sys_thread_join (tid);
+      if (wrc != 0)
+        {
+          printf ("[SMP-MAT] worker returned %d\n", wrc);
+          munmap (g_base, map_bytes ());
+          return 1;
+        }
     }
+  uint32_t elapsed = sys_cycles () - t0;
   if (stop_requested () || sys_should_stop ())
     {
       printf ("[SMP-MAT] stopped\n");
@@ -480,8 +528,13 @@ main (int argc, char** argv)
   char     m[128];
   unsigned p = mat_cat (m, 0u, "[SMP-MAT] cpus main=");
   p          = mat_u32 (m, p, (uint32_t)g_cpu_main);
-  p          = mat_cat (m, p, " worker=");
-  p          = mat_u32 (m, p, (uint32_t)g_cpu_worker);
+  if (g_cpu_worker >= 0)
+    {
+      p = mat_cat (m, p, " worker=");
+      p = mat_u32 (m, p, (uint32_t)g_cpu_worker);
+    }
+  else
+    p = mat_cat (m, p, " single-thread");
   p          = mat_cat (m, p, "  elapsed cycles=");
   p          = mat_u32 (m, p, elapsed);
   printf ("%s\n", m);

@@ -267,7 +267,7 @@ def main() -> int:
             for app, expect, desc in [
                 ("mat-arm.elf", "[MAT-ARM] done:", "1000x1000 block-LU float solver (ARM, SD swap)"),
                 ("mat-riscv.elf", "[MAT-RV] done:", "1000x1000 SOR float solver (RISC-V, SD swap)"),
-                (smp_mat, "[SMP-MAT] done:", "1000x1000 B=100 two-thread block solver (native root)"),
+                (smp_mat, "[SMP-MAT] done:", "1000x1000 B=40 two-thread block solver (native root)"),
             ]:
                 out = run_finite_app(fd, f"exec {app}", expect, timeout=300.0)
                 ok = (expect in out) and ("PASS" in out)
