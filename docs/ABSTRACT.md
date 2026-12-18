@@ -405,7 +405,7 @@ folder, and CMake recompiles only what the change affects:
    Then `cmake/seed-apps.py` packs them into `build/<root>/gen/seed_apps.h`
    (`seed_apps_rv.h` for the RISC-V root), so the board seeds FAT32
    Partition 1 at boot. Only the apps chosen with `APPS` / `EXTRA_APPS` are
-   built in (default `all`: 48 files = built-in apps, mat solvers, library test apps and `.lib` fixtures).
+   built in (default `all`: 50 files = built-in apps, mat solvers, library test apps and `.lib` fixtures).
 
 5. **Board OS & shell ELF:** compiles `main.cpp` and `fat32.cpp` together
    with the libraries above. The result is `build/arm/rp2350-unix-lite.elf`
@@ -566,7 +566,7 @@ cd ../../..                        # back to micro-os-tlb-smmu-elf-opt
 A new app: copy the folder, rename, and change the source and the Makefile's
 names; step by step in `docs/new_app.md`.
 
-## 6.5 Seeded Apps and Libraries (48 files by default)
+## 6.5 Seeded Apps and Libraries (50 files by default)
 
 By default (`APPS=all`), every boot seeds these files onto FAT32 Partition 1:
 
@@ -575,7 +575,7 @@ By default (`APPS=all`), every boot seeds these files onto FAT32 Partition 1:
 - `mat-arm.elf` / `mat-riscv.elf`: 1000×1000 float solvers (16 KB stack);
 - 12 shared-library test apps from `tests/rp2350-unix-mixt/libs`: `sa`, `sb`,
   `sh-cppsh`, `cb`, `myl-fmif-myl1-myl2`, `pc-prov-cons` for both ISAs;
-- 20 `.lib` fixtures for both ISAs: `shp`, `shq`, `shc`, `cppsh`, `cbk`,
+- 22 `.lib` fixtures for both ISAs: `shp`, `shq`, `shc`, `cppsh`, `cbk`,
   `fmif`, `myl1`, `myl2`, `prov`, `cons`.
 
 The upstream `--all` set (CALC, OPER, TPC, TPC-SPLIT, CPPDEMO, CPPEH, UOSAPI,

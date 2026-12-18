@@ -83,6 +83,31 @@ def send_cmd(fd: int, cmd: str, timeout: float = 8.0, ctrl_c_after: float = 0.0)
     return read_until(fd, PROMPT, timeout=timeout, end_only=True)
 
 
+def send_cmd_until(fd: int, cmd: str, marker: str, timeout: float = 8.0) -> str:
+    """Send a shell command and return as soon as MARKER appears.
+    Unlike send_cmd(), do not wait for the prompt at the end: a continuously
+    printing app can interleave its UART output after the shell prompt."""
+    for ch in cmd:
+        os.write(fd, ch.encode("ascii"))
+        time.sleep(0.002)
+    os.write(fd, b"\r")
+    buf = []
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        rem = max(0.05, deadline - time.monotonic())
+        r, _, _ = select.select([fd], [], [], min(0.2, rem))
+        if r:
+            try:
+                chunk = os.read(fd, 4096)
+            except BlockingIOError:
+                continue
+            if chunk:
+                buf.append(chunk.decode("utf-8", errors="replace").replace("\r", ""))
+                if marker in "".join(buf):
+                    return "".join(buf)
+    return "".join(buf)
+
+
 def run_finite_app(fd: int, cmd: str, expect: str, timeout: float = 12.0) -> str:
     """Run an app, wait for its expected output (it may print after the
     prompt), let the UART settle, then resynchronise on the prompt."""
@@ -188,10 +213,17 @@ def main() -> int:
         for cmd, expect, desc in tests:
             if cmd.startswith("kill") or cmd == "shm":
                 time.sleep(0.35)
-            out = send_cmd(fd, cmd)
+            if cmd == f"exec {smp}":
+                out = send_cmd_until(fd, cmd, "started [", timeout=8.0)
+                ok = expect in out
+            elif cmd == f"kill {smp}":
+                out = send_cmd(fd, cmd, timeout=15.0)
+                ok = (PROMPT in out) and (expect in out)
+            else:
+                out = send_cmd(fd, cmd)
+                ok = (PROMPT in out) and (expect in out)
             # Strip trailing prompt for clean display
             body = out[: out.rfind("\n") + 1] if out.endswith(PROMPT) else out
-            ok = (PROMPT in out) and (expect in out)
             tag = "PASS" if ok else "FAIL"
             if ok:
                 passed += 1
@@ -226,6 +258,9 @@ def main() -> int:
             else:
                 failed += 1
             print(f"[{'PASS' if ok else 'FAIL'}] exec {app:28s} -> {desc}")
+            if not ok:
+                for ln in out.replace("\r", "").strip().splitlines():
+                    print(f"       {ln}")
 
         if run_mat:
             for app, expect, desc in [

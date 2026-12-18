@@ -361,7 +361,7 @@ is slower. `sys_vread` / `sys_vwrite` (one call per block) help most there.
 ## 7. Putting apps on the card
 
 - **`./shell.sh --app` / `--all`** put apps on the card at build time.
-  On this Pico 2 port `--all` (the default) builds the 48 seeded files:
+  On this Pico 2 port `--all` (the default) builds the 50 seeded files:
   the 14 built-in apps, 2 mat solvers, 12 shared-library test apps and 20
   `.lib` fixtures (it does not run the Makefiles of the example folders).
   Use `--app FILE` to add prebuilt example apps such as `oper/` or `tpc/`.
@@ -383,8 +383,8 @@ is slower. `sys_vread` / `sys_vwrite` (one call per block) help most there.
 On standard Pico 2 the lean boot (`PICO2_NO_PSRAM=1`) skips the full
 upstream PSRAM/flash self-test and enters the interactive shell after
 initializing clocks/UART/LED, Core 1 SMP, SD/FAT32, the 32 MB VRAM window
-with 32 SRAM L2 tables, and seeding the default 48 files (14 built-in apps,
-2 mat solvers, 12 shared-library test apps, 20 `.lib` fixtures).
+with 32 SRAM L2 tables, and seeding the default 50 files (14 built-in apps,
+2 mat solvers, 12 shared-library test apps, 22 `.lib` fixtures).
 
 Host-driven tests:
 

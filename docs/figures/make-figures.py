@@ -110,7 +110,7 @@ def column(svg, x, y, w, title, regions, end_addr, addr_w=88):
 # ---------------------------------------------------------------- memory maps
 def mem_sram():
     s = Svg(820, 760)
-    s.text(410, 24, "SRAM (520 KB at 0x20000000): Pico 2 no-PSRAM build (default 48-file seeds)", 14, weight="bold")
+    s.text(410, 24, "SRAM (520 KB at 0x20000000): Pico 2 no-PSRAM build (default 50-file seeds)", 14, weight="bold")
     arm = [
         ("0x20000000", 40, "os", [".data / .bss start", ".data 0x5DF0; .bss at 0x20006000"]),
         ("0x20006000", 60, "vm", ["TLB frames s_frames 64 KB", "16 x 4 KB"]),
@@ -172,10 +172,10 @@ def mem_psram():
 
 def mem_flash():
     s = Svg(820, 560)
-    s.text(410, 24, "Flash (4 MB at 0x10000000): Pico 2 profile (default 48-file seed set)", 14, weight="bold")
+    s.text(410, 24, "Flash (4 MB at 0x10000000): Pico 2 profile (default 50-file seed set)", 14, weight="bold")
     flash = [
-        ("0x10000000", 70, "os", ["kernel image (XIP): OS, export table,", "seed arrays — ends 0x100A6350 ARM", "/ 0x100B7BC8 RISC-V"]),
-        ("0x100A6350", 45, "free", ["free gap (~2.2 MB)", "below 0x102F0000"]),
+        ("0x10000000", 70, "os", ["kernel image (XIP): OS, export table,", "seed arrays — ends 0x100BB428 ARM", "/ 0x100CCC98 RISC-V"]),
+        ("0x100BB428", 45, "free", ["free gap (~2.2 MB)", "below 0x102F0000"]),
         ("0x102F0000", 55, "app", ["rv_sup_xip 64 KB slot (ARM root)", "33,864 B C++ runtime; unused on RV root"]),
         ("0x10300000", 170, "store", ["1 MB reserved app store", "directory copies + extents", "cache and data-file path disabled", "on Pico 2"]),
     ]

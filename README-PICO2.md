@@ -43,9 +43,9 @@ are disabled in both by `PICO2_NO_PSRAM=1`.
 | Flash app cache / data files | disabled (lean SRAM load) | **enabled** (`flash_app_cache=1`, `flash_data_files=1`) |
 | SRAM cache globals | 0 KB | **24 KB** (`flash_cache_globals_kb=24`) |
 | L2 tables / VRAM window | 32 / **32 MB** | 32 / **32 MB** (SHM stays at `0x61F00000`) |
-| Default seed set | 48 files (`APPS=all`) | 48 files (`APPS=all`) |
+| Default seed set | 50 files (`APPS=all`) | 50 files (`APPS=all`) |
 | PSRAM | none | none |
-| Image end (48 seeds) | ARM `0x100A6350`, RISC-V `0x100B7BC8` | ARM `0x100ACBA0`, RISC-V `0x100BE4D0` |
+| Image end (50 seeds) | ARM `0x100BB428`, RISC-V `0x100CCC98` | ARM `0x100C1C90`, RISC-V `0x100D35B0` |
 | Link headroom | ARM 72,048 B spare; RISC-V heap 110,512 B (assert ≥46 KB) | ARM 6,432 B spare; RISC-V heap 53,008 B (assert ≥46 KB) |
 
 Shared libraries (`.lib`) continue to work without PSRAM on both profiles:
@@ -171,7 +171,7 @@ partition layout.
 
 - With `PICO2_NO_PSRAM`, the full PSRAM/52-app self-test is skipped. The boot
   initializes clocks/UART/LED, Core 1 SMP, SD card/FAT32, seeds the default
-  48 files (apps, mat solvers, shared-library test apps and `.lib` fixtures),
+  50 files (apps, mat solvers, shared-library test apps and `.lib` fixtures),
   prints a compact status block and enters the interactive shell directly.
 - UART0 shell, `exec`, `spawn`, `kill`, `wait`, `ps`, `free`, `ls`, `cat`,
   `write`, `rm`, `rx`, `tx`, `uname`, `arch`, `mux` work with the lean
@@ -207,13 +207,13 @@ cmake --build --preset weact-riscv -j4
 Images:
 
 - Pico 2 ARM: `build/arm/rp2350-unix-lite.elf` — image used through
-  `0x100A6350` (~0.67 MB, with `rv_sup_xip` separately at `0x102F0000`)
+  `0x100BB428` (~0.67 MB, with `rv_sup_xip` separately at `0x102F0000`)
 - Pico 2 RISC-V: `build/riscv/rp2350-unix-mixt-rv.elf` — image used through
-  `0x100B7BC8` (~0.75 MB)
+  `0x100CCC98` (~0.75 MB)
 - WeAct ARM: `build/weact-arm/rp2350-unix-lite.elf` — image used through
-  `0x100ACBA0`
+  `0x100C1C90`
 - WeAct RISC-V: `build/weact-riscv/rp2350-unix-mixt-rv.elf` — image used
-  through `0x100BE4D0`
+  through `0x100D35B0`
 
 ## Flash with OpenOCD
 
@@ -342,8 +342,8 @@ Raspberry Pi Debug Probe (CMSIS-DAP) and the external SPI0 microSD adapter:
   built locally; a full hardware run of that seed set is still to be done.
 
 The **`weact-rp2350`** profile is built and link-budget checked for both
-roots (ARM image ends `0x100ACBA0` with 6,432 B linker spare; RISC-V image
-ends `0x100BE4D0` with 53,008 B µOS++ heap, above the 46 KB assert), but has
+roots (ARM image ends `0x100C1C90` with 6,432 B linker spare; RISC-V image
+ends `0x100D35B0` with 53,008 B µOS++ heap, above the 46 KB assert), but has
 not been flashed or hardware-tested in this workspace. Its expected boot
 report is `flash ... 16 MB`, `24/24` free frames, `free` showing 160 KB ARM /
 120 KB RISC-V pools and 24 KB SRAM Cache Data, and UART0 on GPIO0/1. The

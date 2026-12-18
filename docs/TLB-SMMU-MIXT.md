@@ -114,7 +114,7 @@ reset the probe's internal UART ring buffer automatically on open (Section 6.5.8
 | Banner line | `RP2350-UnixLite Pico 2 -- ARM ROOT (2x ARM Cortex-M33, 250 MHz, no PSRAM)` | `RP2350-UnixLite Pico 2 -- RISC-V ROOT (2x Hazard3 RV32, 250 MHz, no PSRAM)` |
 | CMake preset → build folder | `arm` → `build/arm/` | `riscv` → `build/riscv/` |
 | ELF | `rp2350-unix-lite.elf` | `rp2350-unix-mixt-rv.elf` |
-| Lean boot (`PICO2_NO_PSRAM=1`, default `all`: 48 seeded files) | Boots directly to the interactive shell; full PSRAM/flash self-test skipped; host tests via `shell.sh --test` | Same lean boot on the RISC-V root |
+| Lean boot (`PICO2_NO_PSRAM=1`, default `all`: 50 seeded files) | Boots directly to the interactive shell; full PSRAM/flash self-test skipped; host tests via `shell.sh --test` | Same lean boot on the RISC-V root |
 | `mux.py --test` / `test-shell.py` | `mux.py`: dynamic PTYs, SHM, keyboard/kill; `test-shell.py`: shell/FAT32, `vtest`, 12 shared-library test apps; `--mat` adds both solvers | Same on the RISC-V root |
 
 Both roots share the guest mailbox at `0x2007F000` (1 KB) and the guest
@@ -404,12 +404,12 @@ reading the same port split the bytes between them.
 
 ### 6.2.1 Choosing the apps on the SD card: `--all`, `--apps`, `--app`
 
-**By default (`APPS=all`), `shell.sh` seeds 48 files**: 14 built-in apps
+**By default (`APPS=all`), `shell.sh` seeds 50 files**: 14 built-in apps
 (`hello`, `vmem`, `smp`, `prod`, `cons`, `quiet`, `case` for both ISAs),
 `mat-arm.elf`/`mat-riscv.elf`, 12 shared-library test apps (`sa`, `sb`,
-`sh-cppsh`, `cb`, `myl-fmif-myl1-myl2`, `pc-prov-cons` for both ISAs) and 20
+`sh-cppsh`, `cb`, `myl-fmif-myl1-myl2`, `pc-prov-cons` for both ISAs) and 22
 `.lib` fixtures (`shp`, `shq`, `shc`, `cppsh`, `cbk`, `fmif`, `myl1`, `myl2`,
-`prov`, `cons` for both ISAs). They are written to the SD card at every boot:
+`prov`, `cons`, `m` for both ISAs). They are written to the SD card at every boot:
 
 ```sh
 ./shell.sh --root arm                                   # all seeded files (default)
@@ -419,7 +419,7 @@ reading the same port split the bytes between them.
 ./shell.sh --root arm --apps "hello-arm hello-riscv" --app ~/x/a-arm.elf --app ~/x/b-arm.elf
 ```
 
-- **`--all`** / default: all 48 files above. The upstream examples (CALC,
+- **`--all`** / default: all 50 files above. The upstream examples (CALC,
   OPER, TPC, TPC-SPLIT, CPPDEMO, CPPEH, UOSAPI, FMAP, INSRAM, BIG and the
   remaining `libs/` fixtures) are not part of the lean Pico 2 seed set.
 - **`--test` with `--root` implies `--all`**; `--test` without `--root`
@@ -472,7 +472,7 @@ folder. Set its two variables for your machine:
 - `OPENOCD`: its default is under the Desktop µOS++ build.
 
 `-DAPPS=all -DEXTRA_APPS=` matter: the build folder keeps the values of
-the last `shell.sh` run (usually `APPS=all`, the default 48 files in this
+the last `shell.sh` run (usually `APPS=all`, the default 50 files in this
 port), and the upstream self-test expects its own built-in/example apps.
 
 The self-test build uses the same `build/arm` folder as the interactive one.
@@ -537,7 +537,7 @@ or `--apps` (Section 6.2.1):
 | `cons-arm.elf` | `cons-riscv.elf` | shared-memory consumer on `ipc0` |
 | `vmem-arm.elf` | `vmem-riscv.elf` | 16 MB VRAM loop that forces SD swap traffic |
 | `mat-arm.elf` | `mat-riscv.elf` | 1000x1000 float linear solvers: block LU on the Arm FPU / SOR in software float (Section 8.9); 16 KB stack, need raw SD swap |
-| `sa-arm.elf`, `sb-arm.elf`, `cb-arm.elf`, `sh-cppsh-arm.elf`, `myl-fmif-myl1-myl2-arm.elf`, `pc-prov-cons-arm.elf` | same `-riscv.elf` names | shared-library/multi-library test apps (12 files) seeded with their 20 `.lib` fixtures |
+| `sa-arm.elf`, `sb-arm.elf`, `cb-arm.elf`, `sh-cppsh-arm.elf`, `myl-fmif-myl1-myl2-arm.elf`, `pc-prov-cons-arm.elf` | same `-riscv.elf` names | shared-library/multi-library test apps (12 files) seeded with their 22 `.lib` fixtures |
 
 Example session on either root (shown with the ARM root's prompt):
 
@@ -765,7 +765,7 @@ The OS keeps running meanwhile: a pushed app can be run with `exec` at once.
   writes the apps built into the image (`--all`, `--apps`, `--app`) again,
   without checking first. A file with one of those names is replaced at the
   next boot. Other names stay, whichever way they got there. By default the
-  image seeds the 48 files above, so those names are replaced; with
+  image seeds the 50 files above, so those names are replaced; with
   `--apps none` no seeded app is replaced.
 - **Partition 2 is swap.** It is the 1 GB swap area, not a file system: do
   not format or write it from the PC.

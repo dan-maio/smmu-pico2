@@ -66,7 +66,7 @@ tests/rp2350-unix-lite/libunix/          the C library of the apps (Section 4)
 
 On Pico 2 the default CMake seed set has 14 built-in apps
 (`tests/rp2350-unix-lite/apps/`, `apps_rv/` and the two `solver/` mat
-apps), 12 shared-library test apps and 20 `.lib` fixtures; every app is an
+apps), 12 shared-library test apps and 22 `.lib` fixtures; every app is an
 `.ELF` the same way.
 
 All commands below run from the project folder `micro-os-tlb-smmu-elf-opt/`,
@@ -443,11 +443,11 @@ is the swap area. Put the card back and power on.
 `shell.sh` passes the files to CMake (`EXTRA_APPS`). They go into the
 image, and `main.cpp` writes them to the SD card at every boot. In this
 port `--all` (also the default) does not build the example Makefiles; it
-seeds the 48-file CMake set (14 built-in apps + 2 mat solvers + 12
-shared-library test apps + 20 `.lib` fixtures):
+seeds the 50-file CMake set (14 built-in apps + 2 mat solvers + 12
+shared-library test apps + 22 `.lib` fixtures):
 
 ```sh
-./shell.sh --root arm --all        # Installed apps (48 files)
+./shell.sh --root arm --all        # Installed apps (50 files)
 ```
 
 To make an app a built-in one compiled with the OS instead, add it to

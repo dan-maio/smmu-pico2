@@ -264,6 +264,39 @@ function (app_lib name isa)
   set (SEED_BINS ${SEED_BINS} "${out}" PARENT_SCOPE)
 endfunction ()
 
+# math_lib (<isa>): builds m-arm.lib / m-riscv.lib, the libm functions that
+# guest apps and their libraries can import (the OS gives them to native
+# apps). Only sinf, cosf, logf, sqrtf and log stay global; libm's internals
+# and m.c's own __errno are localized (tests/rp2350-unix-mixt/libs/Makefile).
+function (math_lib isa)
+  if (isa STREQUAL "RV")
+    set (_l riscv)
+  else ()
+    set (_l arm)
+  endif ()
+  set (_cc "${${isa}_GCC}")
+  set (_objcopy "${${isa}_OBJCOPY}")
+  set (_strip ${${isa}_STRIP})
+  set (_libgcc "${LIBUNIX_${isa}_GCC}")
+  set (_full "${APPS_DIR}/m_${_l}.lib.full")
+  set (_out "${APPS_DIR}/m_${_l}.LIB")
+  add_custom_command (
+    OUTPUT "${_out}"
+    COMMAND "${_cc}" ${${isa}_ELF_CPU} ${ELF_COMMON} -std=gnu11
+            -I${LIBUNIX} -I${LITE} -u sinf -u cosf -u logf -u sqrtf -u log
+            -r -Wl,--force-group-allocation -T${LITE}/apps/app_elf.ld
+            "${LIBS_DIR}/m/m.c" -lm "${_libgcc}" -o "${_full}"
+    COMMAND "${_objcopy}" --strip-unneeded -R .comment ${_strip}
+            --keep-global-symbol=sinf --keep-global-symbol=cosf
+            --keep-global-symbol=logf --keep-global-symbol=sqrtf
+            --keep-global-symbol=log "${_full}" "${_out}"
+    DEPENDS "${LIBS_DIR}/m/m.c" "${_libgcc}" "${LITE}/apps/app_elf.ld"
+    COMMENT "Building math library m-${_l}.lib (${isa}, .lib)"
+    VERBATIM)
+  set (SEED_APPS ${SEED_APPS} "m-${_l}.lib=${_out}" PARENT_SCOPE)
+  set (SEED_BINS ${SEED_BINS} "${_out}" PARENT_SCOPE)
+endfunction ()
+
 # The built-in apps, all .ELF: <FAT name>:<build name>:<ISA>:<kind>, in the
 # order they are installed (the file is <FAT name>.elf: name-arm, name-riscv).
 # kind: lite = tests/rp2350-unix-lite/apps{,_rv}, mat = tests/rp2350-unix-mixt/solver.
@@ -427,6 +460,8 @@ foreach (_e ${LIB_TEST_APPS})
   endif ()
 endforeach ()
 if (_need_lib_tests)
+  math_lib (ARM)
+  math_lib (RV)
   foreach (_n ${LIB_C_FIXTURES})
     foreach (_isa ARM RV)
       if (_isa STREQUAL "RV")
