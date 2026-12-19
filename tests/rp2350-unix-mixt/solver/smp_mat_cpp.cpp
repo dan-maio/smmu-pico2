@@ -401,6 +401,9 @@ namespace
               {
                 bool work_stop = false;
                 process_row_block (k, i, &work_stop);
+                if (single && id == 0 && !work_stop)
+                  printf ("[SMP-MAT] eliminate block %d / %d row %d / %d\n",
+                          k + 1, NB - 1, i - k, NB - 1 - k);
                 if (work_stop)
                   {
                     stop = true;

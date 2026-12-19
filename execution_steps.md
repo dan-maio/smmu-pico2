@@ -75,7 +75,7 @@ Roughly, the 4 MB Flash is used as:
 
 ```text
 0x10000000  Kernel image: vectors, IMAGE_DEF, OS code/rodata, seed arrays
-            (default 54 files end at 0x100D3F34 ARM / 0x100E5628 RISC-V)
+            (default 54 files end at 0x100D41A0 ARM / 0x100E5888 RISC-V)
 0x102F0000  64 KB slot (ARM root): rv_sup_xip C++ runtime in flash (~33.8 KB)
 0x10300000  1 MB reserved app-store region (directory metadata; extents
             reserved for upstream code cache/data files)
