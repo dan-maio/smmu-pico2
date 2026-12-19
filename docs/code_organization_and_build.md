@@ -546,3 +546,7 @@ Project-level OpenCode skills live under `.opencode/skills/`:
   Supporting references:
   `references/portable-shim-reference.md` and
   `references/app-lib-cmake-checklist.md`.
+- `.opencode/agents/unixmixt-app-builder.md` — agent definition for
+  implementing new apps/libraries and `app_lib` integration, loading both
+  skills, verifying Linux/host builds, rebuilding all four presets, checking
+  ELF/needs/imports and updating docs/addresses.
