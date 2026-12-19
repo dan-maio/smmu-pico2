@@ -83,7 +83,7 @@ unless a step says otherwise.
 | Global and static variables are fine | `.data` and `.bss` are placed in the process's block of the SRAM pool |
 | C or C++, on both ISAs: global objects, `new` / `delete`, exceptions and RTTI when the app is built for them | the C++ runtime (`new`, `__cxa_*`, the unwinder) is not in the app: it is in each root's OS for native apps, in `arm_sup` / `rv_sup` for guests (Section 12) |
 | On Pico 2 there is no PSRAM: the file, any needed libraries, and what the loader places + heap + stack must fit in the **SRAM pool**'s largest free block (160 KB ARM, 128 KB RISC-V, shared by up to 3 apps). Built-in apps: at most the root's pool − 1 B; pushed: 128 KB. (Upstream PSRAM builds can use the 512 KB PSRAM app area for code.) | `exec` reads the file into the pool and places sections from the start (Section 7) |
-| Stack 8 KB, heap 4 KB, second-thread stack 2 KB on Pico 2, unless the app declares other sizes with `UNIX_APP_NEEDS` (Section 13; `mat-arm`/`mat-riscv` declare 16 KB stack) | `exec` sizes the app's pool block from the declaration |
+| Stack 8 KB, heap 4 KB, second-thread stack 2 KB on Pico 2, unless the app declares other sizes with `UNIX_APP_NEEDS` (Section 13.1; `mat-arm`/`mat-riscv` declare 16 KB stack) | `exec` sizes the app's pool block from the declaration |
 | A file name `name-arm.elf` / `name-riscv.elf` (at most 63 characters; with libraries `name-lib1-lib2-arm.elf`), e.g. `tpc-riscv.elf` | the convention for every app (`libraries.md`); the board's FAT32 code reads long names in the root folder |
 | Check `sys_should_stop()` in long loops | that is how `kill` and Ctrl-C stop an app |
 
@@ -1035,35 +1035,95 @@ The design: `docs/psram_flash_apps_design.md`, "The µOS++ API for apps".
    uses the ARM C++ runtime).
 5. `./shell.sh --push myapp-arm.elf`, then `exec myapp-arm.elf a b c` in the shell.
 
-**If it needs other stack sizes, or a bigger starting heap**, than the
-defaults (8 KB main stack, 4 KB heap, 2 KB second-thread stack), say so
-once, at file scope:
+## 13.1 Declaring SRAM needs: `UNIX_APP_NEEDS`
+
+`UNIX_APP_NEEDS` is a compile-time declaration in `unix.h`. It embeds a
+24-byte `unix_needs_t` record in the app's `.unix_needs` ELF section (magic
+`NUXN`, version 1, then `stack`, `heap`, `thread_stack`, `flags`). At
+`exec`, `elf_needs()` in `tests/rp2350-unix-lite/main.cpp` reads that
+section and sizes the process's SRAM pool allocation accordingly. If the
+section is absent, or a field is omitted/zero, the OS uses the defaults
+from the selected profile's `os_config.json`:
+
+| Field | Meaning | Pico 2 default | WeAct default |
+|---|---|---:|---:|
+| `.stack` | Main-thread stack in bytes (large local arrays, deep call chains, `printf` formatting) | 8 KB (`default_stack_kb`) | 12 KB |
+| `.heap` | Starting `malloc` / `new` heap in bytes; native apps can grow it from the SRAM pool | 4 KB (`default_heap_kb`) | 6 KB |
+| `.thread_stack` | Stack taken from the SRAM pool when `sys_thread_create()` creates the second thread | 2 KB (`thread_stack_kb`) | 3 KB |
+| `.flags` | Bit flags; `UNIX_CODE_IN_SRAM` (bit 0) requests whole-app code in the SRAM block | 0 | 0 |
+
+Syntax (once per app, at file scope, after `#include "unix.h"`):
 
 ```c
 #include "unix.h"
-UNIX_APP_NEEDS (.heap = 32768); /* the stacks keep their defaults */
+
+UNIX_APP_NEEDS (.stack = 8192, .heap = 512, .thread_stack = 8192);
 ```
 
-One per app; any of the fields, e.g. `UNIX_APP_NEEDS (.stack = 8192,
-.thread_stack = 2048);` for smaller stacks.
+You can specify only the fields you want to change; omitted fields stay at
+the profile defaults. The macro expands to a `static const unix_needs_t`
+with the section attribute and a `used` attribute; the section must stay in
+the ELF file (for example, `objcopy --strip-unneeded` keeps it).
 
-`.flags = UNIX_CODE_IN_SRAM` asks for the app's code in SRAM (already the only Pico 2 mode). On PSRAM boards it forces the same one-block load and never caches; on Pico 2 libraries are still supported in the block. Example: `tests/rp2350-unix-mixt/insram/` is not in the lean default seed set.
+### What the sizes control
 
-- It writes a 24-byte record `unix_needs_t` (`unix_abi.h`: a magic, a
-  version, `stack`, `heap`, `thread_stack`, `flags`) in the section
-  `.unix_needs`; `exec` reads it from the file. A field left out (0) takes
-  the default of `os_config.json`.
-- `exec` rounds each size up to 32 bytes; a stack is capped at 64 KB.
-- Everything comes out of the SRAM pool while the app runs, so ask only
-  for what the app uses; `free` shows the pool (`Proc Pool`). Big buffers
-  belong in virtual memory (`mmap`, `sys_vmalloc`).
-- **The heap grows by itself** (native ARM apps): when `malloc` or `new`
-  finds no room, the OS adds a block from the SRAM pool (there is no PSRAM
-  heap area on Pico 2), up to 7 more blocks, and takes each back once it is
-  entirely free. So `.heap` is only the starting size. An ARM guest's heap
-  on the RISC-V root is fixed: `.heap` is all it gets.
-- Example: `uosapi-arm.elf` declares nothing, and its µOS++ threads'
-  stacks (4 KB each, from its heap) make the heap grow past the 4 KB default.
+- **Main stack** lives inside the process's single SRAM pool block. The
+  loader checks `placed code/globals + heap + stack` against the pool before
+  launching the app. Declare more stack for large local buffers; the value
+  is rounded up to 32 bytes and capped at 64 KB.
+- **Heap** is the starting heap for app allocations; on native apps it can
+  grow from the SRAM pool on demand and returns freed regions. Big buffers
+  still belong in virtual memory (`mmap` / `sys_vmalloc`).
+- **Thread stack** is allocated separately from the pool at
+  `sys_thread_create()` and freed at `sys_thread_join()` or process exit.
+  It is **not** included in the initial `placed + heap + stack` load check,
+  but it must fit in the pool when the thread is created. Guest apps on
+  Core 1 have no `sys_thread_create()` and return `-1`.
+- **`UNIX_CODE_IN_SRAM`** forces the one-block SRAM load layout on PSRAM
+  boards too; on Pico 2 no-PSRAM builds it is already the only mode.
+
+### Why it matters: stack overflow
+
+The defaults are intentionally small to leave pool space for concurrent
+apps. If a thread uses more stack than its declared stack, it silently
+writes over adjacent pool/thread memory; the eventual return from an
+exception or thread switch usually appears as a HardFault with corrupted
+`PC`/`LR` and `CFSR` `INVPC` (`0x00040000`), not as a tidy error message.
+
+For example, `smp_mat_clean.c` has `process_row_block()` with tile buffers
+on the stack (~5.3 KB). It therefore declares:
+
+```c
+#ifndef __linux__
+UNIX_APP_NEEDS (.stack = 8192, .heap = 512, .thread_stack = 8192);
+#endif
+```
+
+The same source builds on Linux without `UNIX_APP_NEEDS` (guarded by
+`#ifndef __linux__`), because hosted Linux uses pthreads and the process
+stack. Without the declaration, `UNIX_APP_NEEDS` defaults gave the worker a
+2 KB stack on Pico 2, which overflowed as soon as the two solver threads
+started.
+
+### Inspecting and troubleshooting
+
+Check the record in an app file with:
+
+```sh
+readelf -x .unix_needs myapp-arm.elf
+# 4e55584e 01000000 00200000 00020000   NUXN, v1, stack 8192, heap 512
+# 00200000 00000000                      thread_stack 8192, flags 0
+```
+
+- `exec` rounds every size up to 32 bytes; stacks are capped at 64 KB.
+- The loader's error messages report `placed`, `heap` and `stack` when the
+  app does not fit; either end running apps (`ps` / `kill`), reduce needs,
+  or move large buffers out of SRAM.
+- `free` shows the pool (`Proc Pool`); `readelf -x .unix_needs` confirms
+  what the app actually declared.
+- If an app uses `sys_thread_create()` and crashes soon after starting the
+  second thread, check `.thread_stack` first. Declare enough stack for the
+  deepest call path of **both** threads.
 
 # 14. Troubleshooting and errors
 
@@ -1076,6 +1136,7 @@ One per app; any of the fields, e.g. `UNIX_APP_NEEDS (.stack = 8192,
 | `exec: 'X' needs N bytes of SRAM (globals G, heap H, stack S); the pool's largest free block is L` | no pool block for globals + heap + stack: end other apps (`ps`, `kill`), declare smaller needs (`UNIX_APP_NEEDS`), or move big data to `mmap` / `sys_vmalloc` |
 | `exec: 'X' needs N bytes of SRAM (placed P, heap H, stack S; the M-byte file must stay above what is placed); …` | without PSRAM: what the loader places + heap + stack, or the file while it loads, does not fit in the pool's largest free block: the same remedies |
 | `exec: no free SRAM in the pool (N KB) to load 'X'` | without PSRAM: no pool block of at least 4 KB is free: end other apps |
+| HardFault / `CFSR=0x00040000` (`INVPC`) with corrupted `PC`/`LR` after `sys_thread_create` | a thread stack overflowed (often the default 2 KB second-thread stack): declare `.stack` / `.thread_stack` in `UNIX_APP_NEEDS`, check large local arrays |
 | `[scl] unresolved import: foo` + `an import the OS does not export` | the app uses something the OS does not give (`nm -u`): a libc / libstdc++ function. The ARM root and `arm_sup` (ARM guests on the RISC-V root) export the same C++ runtime; native RISC-V apps and RISC-V guests: any import |
 | `not a relocatable object (build it with -r)` | linked as an executable: build with `-r` |
 | `[scl] riscv: unsupported relocation type NN` | a RISC-V object built without the flags of `elf-app.mk` (e.g. without `-mno-relax`, or with `-mcmodel=medlow` and TLS) |

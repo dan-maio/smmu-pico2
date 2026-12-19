@@ -101,7 +101,7 @@ as the app uses addresses inside the window and stays within limits:
 * On Pico 2 the whole app (file while loading; then code, needed libraries,
   globals, heap and main stack) lives in one variable-size SRAM pool block
   (160 KB ARM / 128 KB RISC-V). An app declares its needs with
-  `UNIX_APP_NEEDS` (defaults: 8 KB main stack, 4 KB heap, 2 KB second-thread
+  `UNIX_APP_NEEDS` (explained in `docs/new_app.md` §13.1; defaults: 8 KB main stack, 4 KB heap, 2 KB second-thread
   stack; `mat-arm`/`mat-riscv` declare 16 KB stack).
 * Guest apps (other ISA on Core 1) use the same window; faults/syscalls are
   proxied to Core 0 over the mailbox.

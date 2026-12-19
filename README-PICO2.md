@@ -260,7 +260,7 @@ Pico 2 and WeAct always flashes the matching image.
     pool (defaults 12+6+3 KB); an app that is not cached (e.g.
     `UNIX_CODE_IN_SRAM`) or lacks cache-area/globals space falls back to the
     full SRAM block path;
-  - `UNIX_APP_NEEDS` can shrink/grow stack/heap; `UNIX_CODE_IN_SRAM` is the
+  - `UNIX_APP_NEEDS` (`docs/new_app.md` §13.1) can shrink/grow stack/heap; `UNIX_CODE_IN_SRAM` is the
     only mode (always whole-app-in-SRAM here); `mat-arm.elf` and
     `mat-riscv.elf` ask for a 16 KB stack;
   - libraries (`.lib`) are supported on both profiles; on `pico2` they are

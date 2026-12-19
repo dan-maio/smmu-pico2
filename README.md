@@ -32,7 +32,7 @@ absent the OS still boots with 16 dirty frames). Up to **3 apps** run at
 once (`max_procs = 3`, `guest_max_tasks = 3`), each taking what it needs
 (code, globals, libraries, heap and stacks) from an **SRAM pool** (160 KB
 on ARM, 128 KB on RISC-V); an app may declare its needs with
-`UNIX_APP_NEEDS` (`docs/new_app.md`). **Shared libraries** (`.lib` files
+`UNIX_APP_NEEDS` (`docs/new_app.md` §13.1). **Shared libraries** (`.lib` files
 found by symbol at `exec`, `docs/libraries.md`) work without PSRAM: the
 app and its needed libraries are linked into the same SRAM pool block. The
 **µOS++ API** for native ARM apps and the build settings in
@@ -464,7 +464,7 @@ where different:
 | `uart_tx_pin`, `uart_rx_pin`, `led_pin` | `0`, `1`, `25` [same] | Board pins: UART0 console TX/RX and onboard LED GPIO (0–47) |
 | `frames_kb` | `64` [`96`] | SRAM page frames of the TLB (16 × 4 KB [`24 × 4 KB`]) |
 | `max_procs` | `3` [`5`] | apps running at once: each has a process-table entry (about 3 KB) and takes its memory from the SRAM pool |
-| `default_stack_kb` | `8` [`12`] | main-thread stack of an app that declares none (`UNIX_APP_NEEDS`, `docs/new_app.md`) |
+| `default_stack_kb` | `8` [`12`] | main-thread stack of an app that declares none (`UNIX_APP_NEEDS`, `docs/new_app.md` §13.1) |
 | `thread_stack_kb` | `2` [`3`] | second-thread stack of an app that declares none; taken from the pool at `thread_create` |
 | `default_heap_kb` | `4` [`6`] | heap of an app that declares none (both ISAs) |
 | `uos_threads_per_proc` | `1` [`2`] | threads an app may create through the µOS++ API (ARM root), besides its main and second threads; libtlb_smmu gets `max_procs × (2 + this)` = 9 [`20`] thread binds |
