@@ -40,6 +40,10 @@
 
 #include "mat_common.h"
 
+#ifndef __linux__
+UNIX_APP_NEEDS (.stack = 8192, .heap = 512, .thread_stack = 8192);
+#endif
+
 #define N 1000
 #define B 40
 #define T 20

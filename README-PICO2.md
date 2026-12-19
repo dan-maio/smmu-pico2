@@ -45,7 +45,7 @@ are disabled in both by `PICO2_NO_PSRAM=1`.
 | L2 tables / VRAM window | 32 / **32 MB** | 32 / **32 MB** (SHM stays at `0x61F00000`) |
 | Default seed set | 52 files (`APPS=all`) | 52 files (`APPS=all`) |
 | PSRAM | none | none |
-| Image end (52 seeds) | ARM `0x100C813C`, RISC-V `0x100D9818` | ARM `0x100CD954`, RISC-V `0x100DF230` |
+| Image end (52 seeds) | ARM `0x100C81E4`, RISC-V `0x100D98B8` | ARM `0x100CD9FC`, RISC-V `0x100DF2E0` |
 | Link headroom | ARM 71,888 B spare; RISC-V heap 110,512 B (assert ≥46 KB) | ARM 6,432 B spare; RISC-V heap 53,008 B (assert ≥46 KB) |
 
 Native app/worker threads are created with a one-shot placement hint for
@@ -215,13 +215,13 @@ cmake --build --preset weact-riscv -j4
 Images:
 
 - Pico 2 ARM: `build/arm/rp2350-unix-lite.elf` — image used through
-  `0x100C813C` (~0.67 MB, with `rv_sup_xip` separately at `0x102F0000`)
+  `0x100C81E4` (~0.67 MB, with `rv_sup_xip` separately at `0x102F0000`)
 - Pico 2 RISC-V: `build/riscv/rp2350-unix-mixt-rv.elf` — image used through
-  `0x100D9818` (~0.75 MB)
+  `0x100D98B8` (~0.75 MB)
 - WeAct ARM: `build/weact-arm/rp2350-unix-lite.elf` — image used through
-  `0x100CD954`
+  `0x100CD9FC`
 - WeAct RISC-V: `build/weact-riscv/rp2350-unix-mixt-rv.elf` — image used
-  through `0x100DF230`
+  through `0x100DF2E0`
 
 ## Flash with OpenOCD
 
@@ -353,8 +353,8 @@ Raspberry Pi Debug Probe (CMSIS-DAP) and the external SPI0 microSD adapter:
   built locally; a full hardware run of that seed set is still to be done.
 
 The **`weact-rp2350`** profile is built and link-budget checked for both
-roots (ARM image ends `0x100CD954` with 6,432 B linker spare; RISC-V image
-ends `0x100DF230` with 53,008 B µOS++ heap, above the 46 KB assert), but has
+roots (ARM image ends `0x100CD9FC` with 6,432 B linker spare; RISC-V image
+ends `0x100DF2E0` with 53,008 B µOS++ heap, above the 46 KB assert), but has
 not been flashed or hardware-tested in this workspace. Its expected boot
 report is `flash ... 16 MB`, `24/24` free frames, `free` showing 160 KB ARM /
 120 KB RISC-V pools and 24 KB SRAM Cache Data, and UART0 on GPIO0/1. The
