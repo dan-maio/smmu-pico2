@@ -60,7 +60,7 @@ tests/rp2350-unix-mixt/
   calc/        calc.c, Makefile          (calc-arm.elf)
   cppdemo/     cppdemo.cpp, Makefile     (cppdemo-arm.elf)
   cppeh/       cppeh.cpp, Makefile       (cppeh-arm.elf)
-  solver/      mat_arm.c, mat_rv.c, smp_mat_clean.c  (mat-arm/riscv.elf, smp_mat_clean_arm/rv.elf)
+  solver/      mat_arm.c, mat_rv.c, smp_mat_clean.c, smp_mat_cpp.cpp  (mat-arm/riscv.elf, smp_mat_clean_arm/rv.elf, smp_mat_cpp_arm/rv.elf)
 tests/rp2350-unix-lite/libunix/          the C library of the apps (Section 4)
 ```
 
@@ -443,11 +443,11 @@ is the swap area. Put the card back and power on.
 `shell.sh` passes the files to CMake (`EXTRA_APPS`). They go into the
 image, and `main.cpp` writes them to the SD card at every boot. In this
 port `--all` (also the default) does not build the example Makefiles; it
-seeds the 52-file CMake set (14 built-in apps + 4 mat solvers + 12
+seeds the 54-file CMake set (14 built-in apps + 6 mat solvers + 12
 shared-library test apps + 22 `.lib` fixtures):
 
 ```sh
-./shell.sh --root arm --all        # Installed apps (52 files)
+./shell.sh --root arm --all        # Installed apps (54 files)
 ```
 
 To make an app a built-in one compiled with the OS instead, add it to
@@ -1128,14 +1128,18 @@ readelf -x .unix_needs myapp-arm.elf
 ## 13.2 Portable C apps that also compile on Linux
 
 A shell app can share the same C source with a hosted Linux build by keeping
-all UnixLite-specific pieces behind `__linux__` guards. The reference is
+all UnixLite-specific pieces behind `__linux__` guards. The C reference is
 `tests/rp2350-unix-mixt/solver/smp_mat_clean.c` plus its shared header
-`mat_common.h`:
+`mat_common.h`; the C++ version is `smp_mat_cpp.cpp` (std::thread,
+std::mutex/std::condition_variable, std::chrono, sched_getcpu on Linux,
+with the same VRAM/pthread-free platform layer on UnixLite):
 
 ```sh
-# hosted Linux build, no extra headers or Makefile needed:
+# hosted Linux builds, no extra headers or Makefile needed:
 cc -O2 -pthread tests/rp2350-unix-mixt/solver/smp_mat_clean.c -o smp_mat_clean
+g++ -O2 -std=c++20 -pthread tests/rp2350-unix-mixt/solver/smp_mat_cpp.cpp -o smp_mat_cpp
 ./smp_mat_clean
+./smp_mat_cpp
 ```
 
 Pattern used by `smp_mat_clean.c`:

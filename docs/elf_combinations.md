@@ -362,7 +362,7 @@ is slower. `sys_vread` / `sys_vwrite` (one call per block) help most there.
 
 - **`./shell.sh --app` / `--all`** put apps on the card at build time.
   On this Pico 2 port `--all` (the default) builds the 52 seeded files:
-  the 14 built-in apps, 4 mat solvers, 12 shared-library test apps and 22
+  the 14 built-in apps, 6 mat solvers, 12 shared-library test apps and 22
   `.lib` fixtures (it does not run the Makefiles of the example folders).
   Use `--app FILE` to add prebuilt example apps such as `oper/` or `tpc/`.
 - **`./shell.sh --push FILE`** sends one file over the serial line. The
@@ -383,8 +383,8 @@ is slower. `sys_vread` / `sys_vwrite` (one call per block) help most there.
 On standard Pico 2 the lean boot (`PICO2_NO_PSRAM=1`) skips the full
 upstream PSRAM/flash self-test and enters the interactive shell after
 initializing clocks/UART/LED, Core 1 SMP, SD/FAT32, the 32 MB VRAM window
-with 32 SRAM L2 tables, and seeding the default 52 files (14 built-in apps,
-4 mat solvers, 12 shared-library test apps, 22 `.lib` fixtures).
+with 32 SRAM L2 tables, and seeding the default 54 files (14 built-in apps,
+6 mat solvers, 12 shared-library test apps, 22 `.lib` fixtures).
 
 Host-driven tests:
 
@@ -393,7 +393,7 @@ Host-driven tests:
   16/16 frames) and `test-shell.py` (shell, FAT32, `vtest`, 12
   shared-library test apps, `shm` at `0x61f00000`, line editing).
 - `test-shell.py ... --mat` waits for `mat-arm.elf` and `mat-riscv.elf`
-  plus the native-root `smp_mat_clean` two-thread solver
+  plus the native-root `smp_mat_clean` and `smp_mat_cpp` two-thread solvers
   (up to 300 s each; requires raw swap Partition 2).
 
 The upstream self-test code remains in `main.cpp` for the PSRAM/flash-cache

@@ -308,7 +308,9 @@ set (BUILTIN_APPS
   quiet-riscv:quiet_rv:RV:lite
   mat-arm:mat_arm:ARM:mat mat-riscv:mat_rv:RV:mat
   smp_mat_clean_arm:smp_mat_clean_arm:ARM:matclean
-  smp_mat_clean_rv:smp_mat_clean_rv:RV:matclean)
+  smp_mat_clean_rv:smp_mat_clean_rv:RV:matclean
+  smp_mat_cpp_arm:smp_mat_cpp_arm:ARM:matcpp
+  smp_mat_cpp_rv:smp_mat_cpp_rv:RV:matcpp)
 
 # Shared-library test fixtures (tests/rp2350-unix-mixt/libs, docs/libraries.md):
 # the .lib files are built for both ISAs and seeded on the card; the apps
@@ -433,12 +435,17 @@ foreach (_e ${BUILTIN_APPS})
   if (NOT _f IN_LIST _want)
     continue ()
   endif ()
+  set (_lang_arg "")
   if (_kind STREQUAL "mat")
     set (_src "${MIXT}/solver/${_n}.c")
     set (_dep "${MIXT}/solver/mat_common.h" "${LITE}/unix_abi.h")
   elseif (_kind STREQUAL "matclean")
     set (_src "${MIXT}/solver/smp_mat_clean.c")
     set (_dep "${MIXT}/solver/mat_common.h" "${LITE}/unix_abi.h")
+  elseif (_kind STREQUAL "matcpp")
+    set (_src "${MIXT}/solver/smp_mat_cpp.cpp")
+    set (_dep "${MIXT}/solver/mat_common.h" "${LITE}/unix_abi.h")
+    set (_lang_arg LANG CXX)
   elseif (_isa STREQUAL "ARM")
     set (_src "${LITE}/apps/${_n}.c")
     set (_dep "${LITE}/unix_abi.h" "${LITE}/apps/ipc_ring.h")
@@ -448,7 +455,7 @@ foreach (_e ${BUILTIN_APPS})
   endif ()
   # main (argc, argv) with libunix; native on the root of its ISA, a guest
   # on Core 1 of the other root.
-  app_elf (${_n} ${_isa} FAT "${_f}.elf" SOURCES "${_src}"
+  app_elf (${_n} ${_isa} FAT "${_f}.elf" ${_lang_arg} SOURCES "${_src}"
            DEPENDS ${_dep} "${LIBUNIX}/unix.h")
 endforeach ()
 
