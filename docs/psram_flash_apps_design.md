@@ -20,7 +20,7 @@ date: "16 December 2026"
 > | L2 page tables | 32 tables in SRAM (64 KB), 32 MB window | same |
 > | SRAM frames | 16 × 4 KB = 64 KB | 24 × 4 KB = 96 KB |
 > | Process memory | one SRAM pool block per app (160 KB ARM / 128 KB RISC-V): code + libraries + globals + heap + stack | pool 160/120 KB + heap/stack for cached apps; globals in 24 KB SRAM cache region; uncached apps use full SRAM path |
-> | Flash | 4 MB: kernel at `0x10000000` (default 52 files end at `0x100C84F8` ARM / `0x100D9BC8` RISC-V), `rv_sup_xip` 64 KB slot at `0x102F0000`, 1 MB app store at `0x10300000` for FK_LIBFILE `.lib` cache (app code cache/data files disabled) | 16 MB: kernel ends `0x100CDD10` ARM / `0x100DF5F0` RISC-V, active 12 MB app store at `0x10400000` for flash app cache + data files |
+> | Flash | 4 MB: kernel at `0x10000000` (default 54 files end at `0x100D3FC4` ARM / `0x100E56C8` RISC-V), `rv_sup_xip` 64 KB slot at `0x102F0000`, 1 MB app store at `0x10300000` for FK_LIBFILE `.lib` cache (app code cache/data files disabled) | 16 MB: kernel ends `0x100D97E4` ARM / `0x100EB0C0` RISC-V, active 12 MB app store at `0x10400000` for flash app cache + data files |
 > | Swap | optional raw microSD Partition 2 (1 GB) over SPI0 GPIO16-19 @ 12 MHz; no PSRAM fast tier | same |
 > | Defaults | 8 KB stack, 4 KB heap, 2 KB second-thread stack; `max_procs = 3`, `guest_max_tasks = 3` | 12 KB stack, 6 KB heap, 3 KB thread stack; `max_procs = 5`, `guest_max_tasks = 5`, `uos_threads_per_proc = 2` |
 >
@@ -914,7 +914,7 @@ free the slot.
 |---|---|---|
 | SRAM (`0x20000000`, 520 KB) | 16 × 4 KB frames (64 KB), 32 × 2 KB L2 (64 KB), 32 KB swap bitmap, process table (`max_procs = 3`), pool 160 KB ARM / 128 KB RISC-V holding each app's code + libraries + globals + heap + stack, kernel data/stacks, supervisor/mailbox | 24 × 4 KB frames (96 KB), same L2 (64 KB), 32 KB swap bitmap, process table (`max_procs = 5`), 24 KB SRAM cache-globals region for flash-cached apps, pool 160 KB ARM / 120 KB RISC-V for heap/stack (and uncached apps), kernel data/stacks, supervisor/mailbox |
 | PSRAM | **not present**; all PSRAM features compiled out (`PICO2_NO_PSRAM=1`) | same |
-| Flash (`0x10000000`) | 4 MB: kernel ends `0x100C84F8` ARM / `0x100D9BC8` RISC-V with default 52 seeds, `rv_sup_xip` at `0x102F0000` (64 KB slot, ARM root), 1 MB app store `0x10300000`–`0x103FFFFF` for FK_LIBFILE `.lib` cache (app code cache/data files disabled) | 16 MB: kernel ends `0x100CDD10` ARM / `0x100DF5F0` RISC-V, `rv_sup_xip` at `0x102F0000`, active 12 MB app store `0x10400000`–`0x10FFFFFF` (flash app cache + data files; library files also cached as `FK_LIBFILE`) |
+| Flash (`0x10000000`) | 4 MB: kernel ends `0x100D3FC4` ARM / `0x100E56C8` RISC-V with default 54 seeds, `rv_sup_xip` at `0x102F0000` (64 KB slot, ARM root), 1 MB app store `0x10300000`–`0x103FFFFF` for FK_LIBFILE `.lib` cache (app code cache/data files disabled) | 16 MB: kernel ends `0x100D97E4` ARM / `0x100EB0C0` RISC-V, `rv_sup_xip` at `0x102F0000`, active 12 MB app store `0x10400000`–`0x10FFFFFF` (flash app cache + data files; library files also cached as `FK_LIBFILE`) |
 | VRAM (`0x60000000`, 32 MB) | 31 MB private per ASID + 1 MB global SHM at `0x61F00000`; backed by 16 SRAM frames then optional SD swap Partition 2 | same 32 MB window/SHM; backed by 24 SRAM frames then optional SD swap Partition 2 |
 
 ### Upstream PSRAM-board addresses (reference; disabled on Pico 2)

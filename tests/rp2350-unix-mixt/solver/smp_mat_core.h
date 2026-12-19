@@ -176,7 +176,7 @@ build_system (void)
                                        (uint32_t)(bc * SMP_T + c));
                 C[r][c] = v;
                 rsum[r] = rsum[r] + mat_fabs (v);
-                bi[r]   = bi[r] + v * mat_xtrue ((uint32_t)(bc * SMP_T + c));
+                bi[r]   = bi[r] + v * mat_xtrue ((uint32_t)(br * SMP_T + c));
               }
           sys_vwrite (tile_va (br, bc), C, sizeof (tile_t));
           sched_yield ();
@@ -191,7 +191,7 @@ build_system (void)
                                      (uint32_t)(br * SMP_T + c));
               C[r][c] = v;
               rsum[r] = rsum[r] + mat_fabs (v);
-              bi[r]   = bi[r] + v * mat_xtrue ((uint32_t)(br * SMP_T + r));
+              bi[r]   = bi[r] + v * mat_xtrue ((uint32_t)(br * SMP_T + c));
             }
           float d = rsum[r] + 5.0f;
           C[r][r] = d;

@@ -164,7 +164,7 @@ mapped so a later eviction of the same page reuses it, and is freed on
 
 | Medium | Contribution |
 |---|---|
-| **Flash (4 MB QSPI, XIP)** | Non-volatile firmware and code storage. Kernel image at `0x10000000` (current default seeds end at `0x100C84F8` ARM, `0x100D9BC8` RISC-V), `rv_sup_xip` C++ runtime slot at `0x102F0000` (ARM root), plus a reserved **1 MB app store** at `0x10300000` whose code cache is disabled on Pico 2. |
+| **Flash (4 MB QSPI, XIP)** | Non-volatile firmware and code storage. Kernel image at `0x10000000` (current default seeds end at `0x100D3FC4` ARM, `0x100E56C8` RISC-V), `rv_sup_xip` C++ runtime slot at `0x102F0000` (ARM root), plus a reserved **1 MB app store** at `0x10300000` whose code cache is disabled on Pico 2. |
 | **SRAM (520 KB)** | Active execution/memory: process table (3 × ~3 KB), variable **process pool** (160 KB ARM / 128 KB RISC-V) holding app code + libraries + globals/heap/stacks, **16 VRAM frames** (64 KB), **32 L2 page tables** (64 KB), soft-TLBs/L1s/32 KB swap bitmap, kernel data, shell/guest-proxy stacks, guest supervisor and 1 KB mailbox at `0x2007F000`. |
 | **PSRAM** | **None on standard Pico 2.** PSRAM app area, library windows, heap area and fast swap tier are disabled (`PICO2_NO_PSRAM=1`). |
 | **microSD (SPI0 GPIO16-19, 12 MHz)** | **Partition 1 (FAT32):** `.elf` apps, `.lib` libraries, user files, `rx`/`tx` uploads. **Partition 2 (raw swap, optional):** dirty VRAM pages, one 4 KB page = 8 sectors. |
@@ -477,7 +477,7 @@ this port.
 
 | Flash range | Use |
 |---|---|
-| `0x10000000`–`0x100C84F8` (ARM) / `0x100D9BC8` (RISC-V) | Kernel image (XIP): OS code/rodata, generated µOS++ export table, seed arrays of the default 52 files. Link asserts the image stays below the app store. |
+| `0x10000000`–`0x100D3FC4` (ARM) / `0x100E56C8` (RISC-V) | Kernel image (XIP): OS code/rodata, generated µOS++ export table, seed arrays of the default 54 files. Link asserts the image stays below the app store. |
 | `0x102F0000`–`0x10300000` | `rv_sup_xip` 64 KB slot (ARM root): RISC-V guest C++ runtime (libsupc++/DWARF unwinder), ~33.8 KB used. |
 | `0x10300000`–`0x10304000` | App-store directory copy 0 (16 KB) — region exists, but flash code cache is disabled on Pico 2. |
 | `0x10304000`–`0x10308000` | App-store directory copy 1 (alternate copy). |
@@ -615,7 +615,7 @@ void *rw = sys_flash_mmap_rw ("DATA.DAT", &sz);   /* traps, CoW on write */
    (XIP/AMO safety); ARM root launches Core 1 first, then SD/MMU.
 4. `flash_identify()` reads JEDEC id (`ef 40 16`, 4 MB); `flash_store_init()`
    loads directory metadata but no PSRAM cache blocks are reserved; seeds the
-   default 52 files (apps/libs) and README.TXT to FAT32.
+   default 54 files (apps/libs) and README.TXT to FAT32.
 5. Lean boot skips the full self-test, prints the compact status block and
    enters the interactive shell.
 

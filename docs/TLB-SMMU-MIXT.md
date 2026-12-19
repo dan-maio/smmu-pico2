@@ -115,7 +115,7 @@ reset the probe's internal UART ring buffer automatically on open (Section 6.5.8
 | CMake preset → build folder | `arm` → `build/arm/` | `riscv` → `build/riscv/` |
 | ELF | `rp2350-unix-lite.elf` | `rp2350-unix-mixt-rv.elf` |
 | Lean boot (`PICO2_NO_PSRAM=1`, default `all`: 52 seeded files) | Boots directly to the interactive shell; full PSRAM/flash self-test skipped; host tests via `shell.sh --test` | Same lean boot on the RISC-V root |
-| `mux.py --test` / `test-shell.py` | `mux.py`: dynamic PTYs, SHM, keyboard/kill; `test-shell.py`: shell/FAT32, `vtest`, 12 shared-library test apps; `--mat` adds both 1000x1000 solvers and the native-root `smp-mat` two-thread solver | Same on the RISC-V root |
+| `mux.py --test` / `test-shell.py` | `mux.py`: dynamic PTYs, SHM, keyboard/kill; `test-shell.py`: shell/FAT32, `vtest`, 12 shared-library test apps; `--mat` adds both 1000x1000 solvers plus the native-root `smp-mat` and `smp_mat_clean` solvers | Same on the RISC-V root |
 
 Both roots share the guest mailbox at `0x2007F000` (1 KB) and the guest
 stack top at `0x20080000`.
@@ -404,10 +404,11 @@ reading the same port split the bytes between them.
 
 ### 6.2.1 Choosing the apps on the SD card: `--all`, `--apps`, `--app`
 
-**By default (`APPS=all`), `shell.sh` seeds 52 files**: 14 built-in apps
+**By default (`APPS=all`), `shell.sh` seeds 54 files**: 14 built-in apps
 (`hello`, `vmem`, `smp`, `prod`, `cons`, `quiet`, `case` for both ISAs),
 `mat-arm.elf`/`mat-riscv.elf` plus the two-thread `smp-mat-arm.elf`/
-`smp-mat-riscv.elf`, 12 shared-library test apps (`sa`, `sb`,
+`smp-mat-riscv.elf` and portable C `smp_mat_clean_arm.elf`/
+`smp_mat_clean_rv.elf`, 12 shared-library test apps (`sa`, `sb`,
 `sh-cppsh`, `cb`, `myl-fmif-myl1-myl2`, `pc-prov-cons` for both ISAs) and 22
 `.lib` fixtures (`shp`, `shq`, `shc`, `cppsh`, `cbk`, `fmif`, `myl1`, `myl2`,
 `prov`, `cons`, `m` for both ISAs). They are written to the SD card at every boot:
@@ -420,7 +421,7 @@ reading the same port split the bytes between them.
 ./shell.sh --root arm --apps "hello-arm hello-riscv" --app ~/x/a-arm.elf --app ~/x/b-arm.elf
 ```
 
-- **`--all`** / default: all 52 files above. The upstream examples (CALC,
+- **`--all`** / default: all 54 files above. The upstream examples (CALC,
   OPER, TPC, TPC-SPLIT, CPPDEMO, CPPEH, UOSAPI, FMAP, INSRAM, BIG and the
   remaining `libs/` fixtures) are not part of the lean Pico 2 seed set.
 - **`--test` with `--root` implies `--all`**; `--test` without `--root`
@@ -473,7 +474,7 @@ folder. Set its two variables for your machine:
 - `OPENOCD`: its default is under the Desktop µOS++ build.
 
 `-DAPPS=all -DEXTRA_APPS=` matter: the build folder keeps the values of
-the last `shell.sh` run (usually `APPS=all`, the default 52 files in this
+the last `shell.sh` run (usually `APPS=all`, the default 54 files in this
 port), and the upstream self-test expects its own built-in/example apps.
 
 The self-test build uses the same `build/arm` folder as the interactive one.
@@ -539,6 +540,7 @@ or `--apps` (Section 6.2.1):
 | `vmem-arm.elf` | `vmem-riscv.elf` | 16 MB VRAM loop that forces SD swap traffic |
 | `mat-arm.elf` | `mat-riscv.elf` | 1000x1000 float linear solvers: block LU on the Arm FPU / SOR in software float (Section 8.9); 16 KB stack, need raw SD swap |
 | `smp-mat-arm.elf` | `smp-mat-riscv.elf` | two-thread parallel block linear solver (N=1000, B=40; native root; 8 KB stack + 8 KB worker stack); checks the solution against x_true |
+| `smp_mat_clean_arm.elf` | `smp_mat_clean_rv.elf` | portable C version of the same N=1000, B=40 solver; compiles standalone on Linux (`cc -O2 -pthread smp_mat_clean.c`) with a thin UnixLite platform layer |
 | `sa-arm.elf`, `sb-arm.elf`, `cb-arm.elf`, `sh-cppsh-arm.elf`, `myl-fmif-myl1-myl2-arm.elf`, `pc-prov-cons-arm.elf` | same `-riscv.elf` names | shared-library/multi-library test apps (12 files) seeded with their 22 `.lib` fixtures |
 
 Example session on either root (shown with the ARM root's prompt):
@@ -767,7 +769,7 @@ The OS keeps running meanwhile: a pushed app can be run with `exec` at once.
   writes the apps built into the image (`--all`, `--apps`, `--app`) again,
   without checking first. A file with one of those names is replaced at the
   next boot. Other names stay, whichever way they got there. By default the
-  image seeds the 52 files above, so those names are replaced; with
+  image seeds the 54 files above, so those names are replaced; with
   `--apps none` no seeded app is replaced.
 - **Partition 2 is swap.** It is the 1 GB swap area, not a file system: do
   not format or write it from the PC.
@@ -1249,7 +1251,7 @@ prebuilt with `--app FILE.ELF`, or simply copied to a running board with
 | `tests/rp2350-unix-lite/main.cpp` | **the OS** (both roots) |
 | `tests/rp2350-unix-lite/unix_abi.h` | the app ABI |
 | `tests/rp2350-unix-lite/apps/`, `apps_rv/` | Arm and RISC-V apps + linker scripts |
-| `tests/rp2350-unix-mixt/solver/` | the two 1000x1000 float solver apps (`mat-arm.elf`, `mat-riscv.elf`) and the two-thread parallel block solvers (`smp-mat-arm.elf`, `smp-mat-riscv.elf`) |
+| `tests/rp2350-unix-mixt/solver/` | the two 1000x1000 float solver apps (`mat-arm.elf`, `mat-riscv.elf`), the two-thread parallel block solvers (`smp-mat-arm.elf`, `smp-mat-riscv.elf`) and the portable C `smp_mat_clean.c` (`smp_mat_clean_arm.elf`, `smp_mat_clean_rv.elf`) |
 | `tests/rp2350-unix-lite/rv_sup/` | RISC-V guest supervisor (`rv_bridge.h` = mailbox) |
 | `tests/rp2350-unix-mixt/arm_sup/` | Arm guest supervisor |
 | `tests/rp2350-unix-mixt/shared/guest_bridge.h` | mailbox layout used by `arm_sup` |

@@ -62,12 +62,13 @@ sources gives two firmware images, called *roots*:
 
 Each image always carries the guest supervisor for the other ISA. It also
 carries the seeded test files, which it writes to the SD card at every boot.
-The default `APPS=all` seeds 52 files (Section 7.7):
+The default `APPS=all` seeds 54 files (Section 7.7):
 - 14 built-in apps: `hello`, `vmem`, `smp`, `prod`, `cons`, `quiet`, `case`
   for both ISAs;
-- `mat-arm.elf` and `mat-riscv.elf` (1000x1000 solvers; 16 KB stack) plus
-  `smp-mat-arm.elf` and `smp-mat-riscv.elf` (N=1000 two-thread parallel
-  block solvers, 8 KB stack + 8 KB worker stack);
+- `mat-arm.elf` and `mat-riscv.elf` (1000x1000 solvers; 16 KB stack), plus
+  `smp-mat-arm.elf` / `smp-mat-riscv.elf` and the portable C
+  `smp_mat_clean_arm.elf` / `smp_mat_clean_rv.elf` (N=1000, B=40 two-thread
+  parallel block solvers; 8 KB stack + 8 KB worker stack);
 - 12 shared-library test apps: `sa`, `sb`, `sh-cppsh`, `cb`,
   `myl-fmif-myl1-myl2`, `pc-prov-cons` for both ISAs;
 - 22 `.lib` fixtures: `shp`, `shq`, `shc`, `cppsh`, `cbk`, `fmif`, `myl1`,
@@ -474,7 +475,7 @@ where different:
 | `app_area_base`, `app_area_kb`, `app_area_align`, `app_area_blocks` | `"0x11080000"`, `512`, `32`, `96` [same] | PSRAM app-area keys retained for validation; **unused on both profiles** (`PICO2_NO_PSRAM=1`) |
 | `lib_window_base`, `lib_window_kb`, `lib_area_kb`, `psram_heap_kb` | `"0x11100000"`, `64`, `512`, `1024` [same] | PSRAM library-window/heap keys retained for validation; **unused on both profiles** (shared libraries load in the SRAM pool block) |
 | `flash_base`, `flash_mb` | `"0x10000000"`, `4` [`16`] | Pico 2 4 MB [`WeAct RP2350B 16 MB`] QSPI Flash |
-| `app_store_base`, `app_store_mb` | with care | must stay above the kernel image (the link checks it): with the default `all` seed set (52 files) the `pico2` ARM image ends at `0x100C84F8` and the RISC-V image at `0x100D9BC8`, and on the ARM root `rv_sup` occupies the 64 KB slot at `0x102F0000`; its app store is 1 MB at `0x10300000`–`0x103FFFFF`. `weact-rp2350` uses 12 MB at `0x10400000`–`0x10FFFFFF` (images end `0x100CDD10` / `0x100DF5F0`) for the active flash app cache and data files; `pico2` keeps both disabled |
+| `app_store_base`, `app_store_mb` | with care | must stay above the kernel image (the link checks it): with the default `all` seed set (54 files) the `pico2` ARM image ends at `0x100D3FC4` and the RISC-V image at `0x100E56C8`, and on the ARM root `rv_sup` occupies the 64 KB slot at `0x102F0000`; its app store is 1 MB at `0x10300000`–`0x103FFFFF`. `weact-rp2350` uses 12 MB at `0x10400000`–`0x10FFFFFF` (images end `0x100D97E4` / `0x100EB0C0`) for the active flash app cache and data files; `pico2` keeps both disabled |
 | `flash_app_cache` | `0` [`1`] | `1` caches linked apps (and all their needed libraries) in flash extents and runs their code in place; `0` disables the cache. On `weact-rp2350` (no PSRAM) the entry's globals live in the SRAM cache region |
 | `flash_data_files` | `0` [`1`] | `1` enables `flash put` / data files in the app store and `sys_flash_map` / `sys_flash_mmap` / `sys_flash_mmap_rw`; `0` disables them |
 | `flash_libfile_cache` | `1` [same] | `1` caches raw `.lib` files in the app store as FK_LIBFILE extents; keeps library files out of the SRAM process block (important on Pico 2's 128 KB RISC-V pool) |
@@ -538,7 +539,7 @@ static margin than Pico 2 (especially on ARM), though both build cleanly.
 | `lib_area_kb` | PSRAM-only key | `max_procs × lib_window_kb` validation remains; unused on Pico 2 |
 | `flash_base` | **no** | the hardware's XIP address |
 | `flash_mb` | only to match the chip | **4 MB** on the standard Pico 2 (`pico2`), **16 MB** on the WeAct RP2350B (`weact-rp2350`). `free` and the flash writer use it; a value bigger than the chip would write past it. The linker `FLASH` length also follows it (`__os_flash_len`) |
-| `app_store_base`, `app_store_mb` | with care | must stay above the kernel image (the link checks it): with the default 52-file seed set the `pico2` image ends at `0x100C84F8` (ARM, 0.67 MB) and `0x100D9BC8` (RISC-V, 0.75 MB), and on the ARM root `rv_sup`'s flash part takes the 64 KB at `0x102F0000`, so the 1 MB base `0x10300000` leaves room. `weact-rp2350` uses `0x10400000` / 12 MB (images end `0x100CDD10` / `0x100DF5F0`) for the active flash app cache and data files. (The upstream `--all` 52-app/34-library build ended at about 2 MB; it is not the default here.) `pico2` keeps the flash app-code cache and data-file path disabled; its 1 MB app store is used for FK_LIBFILE `.lib` copies (`flash_libfile_cache=1`). |
+| `app_store_base`, `app_store_mb` | with care | must stay above the kernel image (the link checks it): with the default 54-file seed set the `pico2` image ends at `0x100D3FC4` (ARM, 0.67 MB) and `0x100E56C8` (RISC-V, 0.75 MB), and on the ARM root `rv_sup`'s flash part takes the 64 KB at `0x102F0000`, so the 1 MB base `0x10300000` leaves room. `weact-rp2350` uses `0x10400000` / 12 MB (images end `0x100D97E4` / `0x100EB0C0`) for the active flash app cache and data files. (The upstream `--all` 52-app/34-library build ended at about 2 MB; it is not the default here.) `pico2` keeps the flash app-code cache and data-file path disabled; its 1 MB app store is used for FK_LIBFILE `.lib` copies (`flash_libfile_cache=1`). |
 | `flash_app_cache`, `flash_data_files`, `flash_libfile_cache`, `flash_cache_globals_kb` | per profile | `pico2`: `0`, `0`, `1`, `0` (lean SRAM app loading; library files cached in the 1 MB app store). `weact-rp2350`: `1`, `1`, `1`, `24` (flash app cache + data files + library file cache; 24 KB SRAM cache globals). `flash_cache_globals_kb` must be a multiple of 4 KB when the cache is on without PSRAM; enable during configure |
 
 **What the file does not set.** These are fixed in the code and the
@@ -782,7 +783,7 @@ Rules for files on the card:
   writes the apps built into the image (`--all`, `--apps`, `--app`) again,
   without checking first. A file with one of those names is replaced at the
   next boot. Other names stay, whichever way they got there. By default the
-  image seeds the 52 files above, so those names are replaced; with
+  image seeds the 54 files above, so those names are replaced; with
   `--apps none` no seeded app is replaced.
 - **Partition 2 is swap.** It is the 1 GB swap area, not a file system: do
   not format or write it from the PC.
@@ -792,7 +793,7 @@ Rules for files on the card:
 ## 7.7 Choosing the apps on the SD card: `--all`, `--apps`, `--app`
 
 **By default, `shell.sh` seeds all built-in apps, both `mat` solvers, the
-shared-library test apps and their `.lib` fixtures (52 files).** They are
+shared-library test apps and their `.lib` fixtures (54 files).** They are
 built into the image, and `main.cpp` writes them to FAT32 at every boot:
 
 ```sh
@@ -807,7 +808,8 @@ built into the image, and `main.cpp` writes them to FAT32 at every boot:
   - 14 built-in apps: `hello`, `vmem`, `smp`, `prod`, `cons`, `quiet`, `case`
     for both ISAs (7 each);
   - `mat-arm.elf`, `mat-riscv.elf` (1000×1000 solvers; 16 KB stack) plus
-    `smp-mat-arm.elf`, `smp-mat-riscv.elf` (two-thread parallel block solvers);
+    `smp-mat-arm.elf`/`smp-mat-riscv.elf` and `smp_mat_clean_arm.elf`/
+    `smp_mat_clean_rv.elf` (two-thread parallel block solvers);
   - 12 shared-library test apps: `sa`, `sb`, `sh-cppsh`, `cb`,
     `myl-fmif-myl1-myl2`, `pc-prov-cons` for both ISAs;
   - 22 `.lib` fixtures for both ISAs: `shp`, `shq`, `shc`, `cppsh`, `cbk`,

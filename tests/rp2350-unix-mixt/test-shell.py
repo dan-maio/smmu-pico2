@@ -180,6 +180,7 @@ def main() -> int:
         # threads): *-arm.elf on the ARM root, *-riscv.elf on the RISC-V root.
         smp = "smp-riscv.elf" if "rp2350-riscv" in boot else "smp-arm.elf"
         smp_mat = "smp-mat-riscv.elf" if "rp2350-riscv" in boot else "smp-mat-arm.elf"
+        smp_mat_clean = "smp_mat_clean_rv.elf" if "rp2350-riscv" in boot else "smp_mat_clean_arm.elf"
 
         tests = [
             ("help", "Commands:", "help lists commands"),
@@ -268,6 +269,7 @@ def main() -> int:
                 ("mat-arm.elf", "[MAT-ARM] done:", "1000x1000 block-LU float solver (ARM, SD swap)"),
                 ("mat-riscv.elf", "[MAT-RV] done:", "1000x1000 SOR float solver (RISC-V, SD swap)"),
                 (smp_mat, "[SMP-MAT] done:", "1000x1000 B=40 two-thread block solver (native root)"),
+                (smp_mat_clean, "[SMP-MAT] done:", "portable C 1000x1000 B=40 solver (native root)"),
             ]:
                 out = run_finite_app(fd, f"exec {app}", expect, timeout=300.0)
                 ok = (expect in out) and ("PASS" in out)
