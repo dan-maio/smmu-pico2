@@ -6603,10 +6603,13 @@ core1_enter_guest (void)
   while (port_cpu_id () != 0u)
     this_thread::yield ();
 
-  /* Kick Core 1 until it has dropped to its idle thread. */
+  /* Kick Core 1 until it has dropped to its idle thread.  A native
+   * thread can be inside a libtlb_smmu critical section (interrupts
+   * masked around a microSD swap page) for longer than 40 ms, so give
+   * it up to 2 s to reach its next scheduling point. */
   port_smp_ipi (1u);
   for (unsigned ms = 0u;
-       ms < 40u
+       ms < 2000u
        && os::rtos::scheduler::current_thread_[1]
               != os::rtos::scheduler::os_idle_thread_core[1];
        ++ms)

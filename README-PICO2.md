@@ -45,7 +45,7 @@ are disabled in both by `PICO2_NO_PSRAM=1`.
 | L2 tables / VRAM window | 32 / **32 MB** | 32 / **32 MB** (SHM stays at `0x61F00000`) |
 | Default seed set | 54 files (`APPS=all`) | 54 files (`APPS=all`) |
 | PSRAM | none | none |
-| Image end (54 seeds) | ARM `0x100D3F2C`, RISC-V `0x100E5628` | ARM `0x100D9744`, RISC-V `0x100EB030` |
+| Image end (54 seeds) | ARM `0x100D3F34`, RISC-V `0x100E5628` | ARM `0x100D9744`, RISC-V `0x100EB030` |
 | Link headroom | ARM 71,888 B spare; RISC-V heap 110,512 B (assert ≥46 KB) | ARM 6,432 B spare; RISC-V heap 53,008 B (assert ≥46 KB) |
 
 Native app/worker threads are created with a one-shot placement hint for
@@ -215,7 +215,7 @@ cmake --build --preset weact-riscv -j4
 Images:
 
 - Pico 2 ARM: `build/arm/rp2350-unix-lite.elf` — image used through
-  `0x100D3F2C` (~0.67 MB, with `rv_sup_xip` separately at `0x102F0000`)
+  `0x100D3F34` (~0.67 MB, with `rv_sup_xip` separately at `0x102F0000`)
 - Pico 2 RISC-V: `build/riscv/rp2350-unix-mixt-rv.elf` — image used through
   `0x100E5628` (~0.75 MB)
 - WeAct ARM: `build/weact-arm/rp2350-unix-lite.elf` — image used through
@@ -282,6 +282,17 @@ Pico 2 and WeAct always flashes the matching image.
     `smp_mat_clean_arm`/`smp_mat_clean_rv` and `smp_mat_cpp_arm`/`smp_mat_cpp_rv`
     (N=1000, B=40, two threads natively; single-thread fallback as a guest) map 10 MB
     and likewise need the raw swap partition; run the ISA matching the root.
+  - mixed native + guest runs: when a guest runs, Core 1 is the guest ISA
+    and all native µOS++ threads plus `guest-proxy` share Core 0. Every guest
+    syscall and VRAM copy (`sys_vread`/`sys_vwrite`, trap emulation, `printf`)
+    is a synchronous RPC to `guest-proxy`. A two-thread native solver and a
+    single-thread guest solver therefore both make progress, but the guest
+    gets one thread's share of Core 0 proxy time on top of Core 1 compute and
+    is much slower; when the native app finishes, the proxy gets all of
+    Core 0 and the guest speeds up. If a guest did not start at all while a
+    native app was running, check for `[hetero] ERROR: Core 1 did not leave
+    the scheduler` (the switch waits up to 2 s for Core 1's current SD-swap
+    syscall to finish).
 - The WeAct profile allows 5 concurrent apps (`max_procs = 5`) and 2
   µOS++ API threads per process besides its main/second threads; its larger
   defaults (12 KB stack / 6 KB heap / 3 KB thread stack) also apply to apps
