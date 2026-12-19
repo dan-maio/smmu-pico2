@@ -86,12 +86,17 @@ converted to uppercase defines in `<build>/gen/os_config.h` and decimal
 - Computed `SRAM_POOL_KB` = `sram_pool_kb_arm` on ARM or
   `sram_pool_kb_riscv` on RISC-V.
 - Computed `VRAM_WINDOW_SIZE = VRAM_WINDOW_MB * 1024 * 1024`.
-- Computed `TLB_MAX_THREAD_BINDS = max_procs * (2 + uos_threads_per_proc)`
-  (must be ≤64; `pico2` = 9, WeAct = 20).
-- Computed `DL_EXIDX_MAX = max(16, 4 * max_procs)` (`pico2`/WeAct = 16/20).
-- PSRAM-derived values retained for schema compatibility:
-  `PSRAM_HEAP_BASE`, `PSRAM_HEAP_ROOT_KB` (0 on RISC-V),
-  `TLB_PSRAM_SWAP_OFF`.
+- Computed `CFG_TLB_MAX_THREAD_BINDS = max_procs * (2 +
+  uos_threads_per_proc)` (must be ≤64; `pico2` = 9, WeAct = 20); written to
+  `gen/os_config.h` as `TLB_MAX_THREAD_BINDS` and passed as a compile
+  definition.
+- Computed `CFG_DL_EXIDX_MAX = max(16, 4 * max_procs)` (`pico2` = 16,
+  WeAct = 20); this one is passed by `CMakeLists.txt` as the compile
+  definition `DL_EXIDX_MAX` (it is not written into `gen/os_config.h`).
+- PSRAM-derived values retained for schema compatibility and written to
+  `gen/os_config.h`: `PSRAM_HEAP_BASE`, `PSRAM_HEAP_ROOT_KB` (0 on RISC-V),
+  `TLB_PSRAM_SWAP_OFF`; `SRAM_POOL_KB` and `VRAM_WINDOW_SIZE` are also
+  generated defines.
 - Checks: pins 0..47; `max_procs ≥1`; `guest_max_tasks` 1..11 and
   ≥`max_procs`; `l2_tables` 1..256; `vram_window_mb` equal `l2_tables` and
   2..256; `frames_kb` multiple of 4, 4..2048; stacks 1..64 KB; thread-bind
@@ -163,6 +168,7 @@ ISA flags:
 | `apps/*.ELF`, `apps/*.LIB` | `app_elf()` / `app_lib()` / `math_lib()` | stripped relocatable app/library objects |
 | `apps/*.elf.full`, `apps/*.lib.full` | same rules | intermediate unstripped objects |
 | `apps/rv_sup.bin`, `apps/rv_sup_xip.bin`, `apps/arm_sup.bin` | `sup_bin()` | guest supervisor SRAM binary (and RV XIP runtime) |
+| `apps/loc-arm.txt`, `apps/loc-rv.txt`, `apps/rv_sup_fde/` | `gen-lib-loc.py` / `rv_sup` extraction | localization symbol lists; extracted `unwind-dw2-fde.o` with renamed malloc/free |
 | `apps/libunix-arm/`, `apps/libunix-rv/` | custom commands in `guest-apps.cmake` | libunix objects/archive, libgcc-app-*.a |
 | `rp2350-unix-lite.elf` / `rp2350-unix-mixt-rv.elf` | final link | flashable image |
 | `rp2350-unix-lite.map` / `rp2350-unix-mixt-rv.map` | linker `-Map` | memory map / `__flash_image_end` |
@@ -172,6 +178,49 @@ ISA flags:
 RISC-V); library `1..1,048,576` bytes; FAT name regex
 `[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)?`, length ≤63, no duplicate and not
 `README.TXT`.
+
+## 5.1 Memory map and placement (current code)
+
+- **Main SRAM:** RP2350 520 KB at `0x20000000`; linker `RAM` is 496 KB on
+  ARM root (`0x20000000`..0x2007BFFF) and 488 KB on RISC-V root
+  (`0x20000000`..0x20079FFF). Top SRAM is reserved for Core 1 guest:
+  - `rv_sup` (ARM root): 8 KB at `0x2007C000` (entry `0x2007C200`);
+    `arm_sup` (RISC-V root): 20 KB at `0x2007A000`;
+  - shared RPC mailbox: 1 KB at `0x2007F000`;
+  - guest supervisor stack top: `0x20080000` (3 KB).
+  - ARM root `rv_sup_xip`: 64 KB flash slot at `0x102F0000` (`.rv_sup_xip`
+    in ARM kernel image; `rv_sup` C++ runtime).
+- **SRAM MMU tables/frames:** 32 L2 tables × 2 KB = 64 KB (`g_l2_sram`,
+  `TLB_SRAM_L2_TABLES=32`, one table per 1 MB of VRAM); 16 frames × 4 KB =
+  64 KB (pico2) or 24 × 4 KB = 96 KB (WeAct) from `frames_kb`. SRAM pools
+  are 160/128 KB (pico2 ARM/RV) and 160/120 KB (WeAct ARM/RV); WeAct also
+  reserves 24 KB SRAM cache-globals region.
+- **Virtual VRAM:** 32 MB window `0x60000000`–`0x61FFFFFF` (`vram_window_mb`
+  = `l2_tables`), private per-ASID above; top 1 MB SHM region at
+  `0x61F00000`–`0x61FFFFFF` (global ASID 0, named segments + trailing guard
+  page, max 16 segments, name <24 chars). The kernel's `g_kbuf_vram`
+  `.vram_bss` scratch is 1 MB, demand-zero mapped in VRAM; `.vram_data` is
+  mapped direct/CoW from its flash load image via `__vram_data_load__`
+  (auto-mapped at `tlb_uos_smp_init`; neither `.vram_*` occupies SRAM).
+- **App memory:** app pool block holds placed code/libraries/globals +
+  declared heap + main stack (no PSRAM); second-thread stack is a separate
+  pool block taken at `sys_thread_create`/freed at join. Native app heap can
+  grow from the SRAM pool via up to 7 xheap regions when allocations fail
+  (`kHeapGrowRegions=7`, min 8 KB doubling; no PSRAM heap area here); guest
+  heap is fixed to the declared heap block (`rv_sup`/`arm_sup` private
+  allocator). Keep multi-KB buffers in VRAM via `mmap`/`sys_vmalloc`, not
+  stack/heap.
+- **Flash:** pico2 4 MB `0x10000000`–`0x103FFFFF`, kernel image ends
+  `0x100D41A0` (ARM) / `0x100E5888` (RV), `rv_sup_xip` slot
+  `0x102F0000`–`0x10300000`, app store `0x10300000`–`0x103FFFFF` (1 MB).
+  WeAct 16 MB `0x10000000`–`0x10FFFFFF`, kernel ends `0x100D99B0` /
+  `0x100EB2A0`, app store `0x10400000`–`0x10FFFFFF` (12 MB).
+- **SD:** Partition 1 FAT32 (4 MiB aligned, type 0x0C label RP2350DATA),
+  Partition 2 optional raw swap 1 GB type 0x82 (cleaned at boot;
+  `scripts/format-sdcard.sh /dev/sdX [swap_mib=1024]`, swap 16..1024 MiB).
+- **Process slots / guests:** `max_procs` = 3 pico2 / 5 WeAct; guest mailbox
+  `tasks[GUEST_MAX_TASKS]` matches slots; one guest task per slot index;
+  process table ~3 KB per slot; `DL_EXIDX_MAX` = max(16,4×slots).
 
 ## 6. Seeded files (`APPS=all`, 54 files)
 
@@ -199,7 +248,32 @@ RISC-V); library `1..1,048,576` bytes; FAT name regex
 - Transfer/commands: `--push FILE [REMOTE]`, `--pull REMOTE [LOCAL]`,
   `--cmd "CMD"`.
 - Environment: `DEV`, `SYS_KHZ` (250000), `SD_SPI_MHZ` (12),
-  `SD_PIO_SDIO` (0), `OPENOCD` (`xpacks/.bin/openocd`).
+  `SD_PIO_SDIO` (0), `OPENOCD` (`xpacks/.bin/openocd`). `shell.sh` exports
+  `MMU_BOARD_PROFILE` (board profile name) for `xfer.py`, which reads the
+  selected `os_config*.json` for the push size limit (min of the two SRAM
+  pools = 128 KB pico2 / 120 KB WeAct; board RX may return its own limit).
+- Root aliases: `arm|ARM`, `riscv|rv|RV32`; board aliases:
+  `pico2|PICO2*|pico2-rp2350`, `weact-rp2350|weact|WEACT*|rp2350b`.
+- `shell.sh` auto-detects `DEV` from `/dev/serial/by-id/*XV-Link*` or
+  `*CMSIS-DAP*`, then `/dev/ttyACM*`, else `/dev/ttyACM0`; `--push FILE
+  [REMOTE]` breaks into attach mode after transfer; `--pull`/`--cmd` exec
+  `xfer.py`; `--app` resolves relative paths from the caller's directory.
+- Host tools in `tests/rp2350-unix-mixt/`:
+  - `mux.py DEV` (curses split-screen TUI; Ctrl-W/F2/click focus, Ctrl-K
+    close exited panes), `mux.py --pty [--slots N] DEV` (Linux PTYs under
+    `/tmp/rp2350-root` + `tty1..N`), `mux.py --test DEV` (hardware test:
+    dynamic mux, nonblocking exec/kill, SHM/ipc0 at `0x61f00000`, headless
+    app, keyboard window, 3-app spawn/window close, frame cleanup);
+  - `term.py [DEV]` (plain terminal, Ctrl-] or `exit` quits; exclusive
+    `TIOCEXCL`); `xfer.py push|pull|cmd DEV ...` (CRC32 transfer, 9600→
+    115200 baud bounce to clear XV-Link CDC ring).
+  - `test-shell.py [DEV] [--mat]`: reads `free` for frames/window/SHM
+    address dynamically, checks help/commands/FAT32/apps/vtest/line-editing
+    and spawned apps; `--mat` adds `mat-arm.elf`, `mat-riscv.elf`,
+    `smp_mat_clean_<root>.elf`, `smp_mat_cpp_<root>.elf`.
+  - `shell.sh --test` (without `--root`) attaches to running board and runs
+    `mux.py --test` + `test-shell.py`; with `--root` it builds/flashes first
+    and implies `APPS=all`.
 - Build behavior: requires xpacks; runs `scripts/clone-deps.sh` if kernel
   clone absent; configures preset with explicit `-DBOARD_PROFILE`,
   `-DSYS_KHZ`, `-DSD_SPI_MHZ`, `-DSD_PIO_SDIO`, `-DINTERACTIVE_SHELL=ON`,
@@ -211,12 +285,51 @@ RISC-V); library `1..1,048,576` bytes; FAT name regex
   `tests/rp2350-unix-mixt/test-shell.py DEV`; `test-shell.py --mat` adds long
   solvers.
 
+## 7.1 Source and build-script ownership
+
+| Path | Owns |
+|---|---|
+| `CMakeLists.txt` | compiler/toolchain guards, options, µOS++/SCL subdirs, OS object lib, `gen-uos-exports.S`, final link |
+| `CMakePresets.json` | `base` + `arm`/`riscv`/`weact-arm`/`weact-riscv` presets (Ninja, PATH, `INTERACTIVE_SHELL=ON`, profile, toolchain, binary dir) |
+| `cmake/toolchains/*.cmake` | cross-compiler discovery (`CMAKE_SYSTEM_PROCESSOR`, `CMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY`, tool paths) |
+| `cmake/os-config.cmake` | JSON → `CFG_*` + `gen/os_config.h`, derived values, validation, configure dependency |
+| `cmake/board-rp2350-arm.cmake` | ARM board INTERFACE: cortexm-pico2 `glue/{multicore,psram,uart}.cpp`, `src/{clocks,led,init-fini-stubs,boot.S,interrupt-vectors.S}`, `board-tests/cortexm/syscalls.c`, pins/clock/defs/CPU flags (`-fsigned-char`) |
+| `cmake/board-rp2350-riscv.cmake` | RISC-V board INTERFACE: riscv-pico2 `src/{board,clocks,led,multicore,uart,image-def.S,secondary.S}`, `root-rv/include` first, pins/clock/defs/arch/link flags |
+| `cmake/guest-apps.cmake` | both-ISA compiler lookups, libunix + libgcc-app archives, `sup_bin`, `app_elf`, `app_lib`, `math_lib`, APPS/EXTRA_APPS filtering, seed header rule |
+| `cmake/seed-apps.py` | embeds supervisor/XIP arrays, seeded app/lib arrays, validates FAT name/size/duplicates |
+| `cmake/gen-uos-exports.py` | generates sorted `g_uos_exports[]`/count from µOS++ kernel objects (`nm`) |
+| `cmake/gen-lib-loc.py` | generates `--localize-symbols` list for `.lib` builds |
+| `tlb_smmu/CMakeLists.txt` | `tlb-smmu::tlb-smmu` INTERFACE: core/vma/shm/backend_memory/backend_tiered/ports/flash + ARM `tlb_mpu.c`/`tlb_emulate.c`/`tlb_fault_m33.S`/`rp2350_uos_smp.cpp` or R-V `tlb_pmp_rv.c`/`tlb_emulate_rv.c`/`rp2350_uos_smp_rv.cpp`; `backend_sdcard.cpp` (or `backend_sdio_pio.cpp` if ever enabled) |
+| `tests/rp2350-unix-lite/main.cpp` | OS: boot/seeds, shell/PTY/mux, process table/pool, loader/flash store, guest switch/proxy, syscall table, self-test |
+| `tests/rp2350-unix-lite/fat32.cpp`, `tests/rp2350-unix-lite/fat32.h` | FAT32 Partition 1 driver (LFN up to `FAT32_NAME_MAX`) |
+| `tests/rp2350-unix-lite/unix.ld`, `tests/rp2350-unix-mixt/root-rv/unix_rv.ld` | ARM/RV memory maps, SRAM placement of `tlb_smmu/src/*`, guest reservations, link asserts |
+| `tests/rp2350-unix-lite/unix_abi.h`, `libunix/{crt0,sys,stdio,string}.c` | app ABI + libunix implementation |
+| `tests/rp2350-unix-lite/apps{,_rv}/`, `tests/rp2350-unix-mixt/solver/`, `libs/` | built-in apps, solvers, library fixtures/tests |
+| `tests/rp2350-unix-lite/rv_sup/`, `tests/rp2350-unix-mixt/arm_sup/`, `shared/` | guest supervisors, runtime, mailbox/exports |
+| `tests/rp2350-unix-mixt/{mux,term,xfer,test-shell}.py`, `elf-app.mk` | host tools + standalone app Makefile rules |
+| `shell.sh` | build/flash/reset/test/push/pull/attach orchestration |
+| `scripts/clone-deps.sh` | clones + patches µOS++ + SCL + submodule |
+| `scripts/format-sdcard.sh` | MBR FAT32 + swap partition creation (removable whole disk, root; swap 16..1024 MiB) |
+| `patches/micro-os-plus-iii/`, `patches/SCL-shared-new/`, `patches/elf32_read_parse-new/` | local dependency patches |
+
+Build dependency notes: editing an app/library source rebuilds its
+`.ELF`/`.LIB`, then `gen/seed_apps*.h` via `DEPENDS ${SEED_BINS}`, then the
+kernel link; editing `main.cpp`/`fat32.cpp`/`tlb_smmu`/headers rebuilds OS
+objects and link; editing `os_config*.json` triggers reconfigure and
+`gen/os_config.h`; editing `gen-uos-exports.py` regenerates
+`gen/uos_exports.S`; `CMakeLists.txt`/`cmake/*.cmake`/preset changes
+reconfigure. `build/.flashed` stores `<profile> <root> <sha256>`.
+
 ## 8. Flash/SD/persistence summary
 
 - **Flash pico2 (4 MB):** kernel image at `0x10000000` (~0.67/0.75 MB),
   `rv_sup_xip` 64 KB slot `0x102F0000`, 1 MB app store `0x10300000`–`0x103FFFFF`
-  with dual directory copies + `FK_LIBFILE` cache and diagnostics;
-  `flash_app_cache=0`, `flash_data_files=0`.
+  with two 16 KB directory copies at its start, extents for app/library/data
+  entries, and the last 4 KB sector as scratch. `flash_app_cache=0`,
+  `flash_data_files=0` (`flash put`/data APIs disabled/unavailable); raw
+  `.lib` copies use `FK_LIBFILE` extents (`flash_libfile_cache=1`), and the
+  loader keeps a 16 KB transient pool reserve while loading libraries so
+  flash-store staging has room.
 - **Flash weact (16 MB):** kernel ends `0x100D99B0`/`0x100EB2A0`, same
   `0x102F0000` `rv_sup_xip`, 12 MB app store `0x10400000`–`0x10FFFFFF` for
   `FK_APP`, `FK_LIBUNIT`, `FK_LIBFILE`, `FK_DATA`; cached code runs XIP,

@@ -24,6 +24,8 @@ For implementing a new app or shared library, also load the companion skill
 - `docs/new_app.md` — app ABI, `.unix_needs`, portable C/C++ pattern.
 - `docs/libraries.md` — shared-library rules and layout.
 - `docs/psram_flash_apps_design.md` — flash store/directory/extent details.
+- `docs/elf_combinations.md`, `docs/cpp_apps_design.md` — native/guest
+  combinations, shared libraries, C++ runtime/exceptions.
 - `references/configuration-and-build-reference.md` — verified complete
   table of `os_config*.json` keys/values/validation, derived values, CMake
   options and flags, generated outputs, seed list, `shell.sh` options,
@@ -53,6 +55,10 @@ There are two root ISAs and two board/resource profiles:
 - After ANY change that can affect the firmware or seeded app/library bytes,
   rebuild **all four presets**:
   ```sh
+  # first time in a fresh tree (or after --fresh):
+  cmake --preset arm; cmake --preset riscv
+  cmake --preset weact-arm; cmake --preset weact-riscv
+  # build all four:
   cmake --build --preset arm -j4
   cmake --build --preset riscv -j4
   cmake --build --preset weact-arm -j4
@@ -141,8 +147,9 @@ There are two root ISAs and two board/resource profiles:
 
 ### App/build seed changes
 
-- App/supervisor source changes alter the embedded seed arrays and move all
-  four image ends. After rebuild, update addresses in:
+- App/library source changes alter embedded seed arrays and can move all
+  four image ends; `rv_sup` changes affect the two ARM-root images, `arm_sup`
+  changes the two RISC-V-root images. After rebuild, update addresses in:
   `README-PICO2.md`, `README.md`, `example.md`, `execution_steps.md`,
   `docs/ABSTRACT.md`, `docs/ABSTRACT_explained.md`, `docs/TLB-SMMU-MIXT.md`,
   `docs/cpp_apps_design.md`, `docs/elf_combinations.md`,

@@ -43,7 +43,23 @@ Verified against `tests/rp2350-unix-lite/unix_abi.h`,
   `sys_getc_nonblock()`, `sys_atomic_add(addr, delta)`,
   `sys_vread(va, dst, len)`, `sys_vwrite(va, src, len)`,
   `sys_flash_map(name, size)`, `sys_flash_mmap(name, size)`,
-  `sys_flash_mmap_rw(name, size)`.
+  `sys_flash_mmap_rw(name, size)`. SHM name must be <24 chars, at most 16
+  live segments, window at `0x61F00000`–`0x61FFFFFF` in the 32 MB VRAM
+  window; each segment gets a trailing 4 KB guard page.
+
+### Memory, heap and stack semantics
+
+- Each app gets a pool block: placed code/libraries/globals + declared heap
+  + main stack (defaults from profile). Second-thread stack is a separate
+  pool block taken at `sys_thread_create`/freed at join.
+- Native app heap starts in the declared `.heap` region in the pool block;
+  when allocation fails it can grow by up to 7 extra regions from the SRAM
+  pool (first min 8 KB, doubling; no PSRAM heap area on pico2/WeAct). Guest
+  heap is fixed to the declared `.heap` region in its pool block (private
+  `rv_sup`/`arm_sup` allocator), so guests cannot grow the heap.
+- Use VRAM (`mmap`/`sys_vmalloc`, `sys_vread`/`sys_vwrite`) for multi-KB
+  working sets; stack/heap are SRAM and a few KB of locals can overflow a
+  default stack.
 
 ### Important semantics
 

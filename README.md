@@ -473,7 +473,7 @@ where different:
 | `thread_stack_kb` | `2` [`3`] | second-thread stack of an app that declares none; taken from the pool at `thread_create` |
 | `default_heap_kb` | `4` [`6`] | heap of an app that declares none (both ISAs) |
 | `uos_threads_per_proc` | `1` [`2`] | threads an app may create through the µOS++ API (ARM root), besides its main and second threads; libtlb_smmu gets `max_procs × (2 + this)` = 9 [`20`] thread binds |
-| `sram_pool_kb_arm`, `sram_pool_kb_riscv` | `160`, `128` [`176`, `140`] | the SRAM pool of each root: every app's block (code, libraries, globals, heap, main stack), second-thread stacks, and `rx` / `tx`. Smaller on RISC-V so its µOS++ heap stays usable |
+| `sram_pool_kb_arm`, `sram_pool_kb_riscv` | `160`, `128` [`160`, `120`] | the SRAM pool of each root: every app's block (code, libraries, globals, heap, main stack), second-thread stacks, and `rx` / `tx`. Smaller on RISC-V so its µOS++ heap stays usable |
 | `guest_max_tasks` | `3` [`5`] | mailbox task slots for guests on Core 1 (must be >= `max_procs`; at most 11) |
 | `l2_tables`, `vram_window_mb` | `32`, `32` [same] | SRAM L2 page tables (32 × 2 KB = 64 KB) for the 32 MB virtual window (keeps SHM at `0x61F00000`) |
 | `app_area_base`, `app_area_kb`, `app_area_align`, `app_area_blocks` | `"0x11080000"`, `512`, `32`, `96` [same] | PSRAM app-area keys retained for validation; **unused on both profiles** (`PICO2_NO_PSRAM=1`) |
