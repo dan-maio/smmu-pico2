@@ -32,6 +32,29 @@ extern "C" {
 #define U_MAP_GUARD   (1u << 6)
 #define U_MAP_FAILED  ((void*)(uintptr_t)-1)
 
+/* The fixed virtual-data window for SMMU-aliased globally shared
+ * libraries: immediately below the top 1 MB named SHM (4 MB on the 32 MB
+ * no-PSRAM window, 15 MB on a 256 MB window). */
+#ifndef TLB_LIB_FIXED_SIZE
+#if defined(VRAM_WINDOW_MB) && (VRAM_WINDOW_MB < 64)
+#define TLB_LIB_FIXED_SIZE (4u << 20)
+#else
+#define TLB_LIB_FIXED_SIZE (15u << 20)
+#endif
+#endif
+#ifndef TLB_LIB_FIXED_BASE
+#if defined(VRAM_WINDOW_MB)
+#define TLB_LIB_FIXED_BASE \
+  (0x60000000u + ((uint32_t) (VRAM_WINDOW_MB) << 20) - (1u << 20) \
+   - TLB_LIB_FIXED_SIZE)
+#else
+#define TLB_LIB_FIXED_BASE 0x61B00000u
+#endif
+#endif
+#ifndef TLB_LIB_FIXED_END
+#define TLB_LIB_FIXED_END (TLB_LIB_FIXED_BASE + TLB_LIB_FIXED_SIZE)
+#endif
+
 /* POSIX-style named Shared Memory (IPC) flags (mirrors tlb_smmu/posix.h). */
 #define U_SHM_CREAT   (1u << 0)
 #define U_SHM_EXCL    (1u << 1)

@@ -200,7 +200,15 @@ tlb_pte_get_l (tlb_space_t* sp, uint32_t vpn, bool create)
   if (l1_i >= TLB_L1_ENTRIES)
     return NULL;
 
-  tlb_l2_table_t* l2 = sp->l1[l1_i];
+  if (!sp->l1t)
+    {
+      if (!create)
+        return NULL;
+      sp->l1t = (tlb_l1_t*)l2_alloc_l ();
+      if (!sp->l1t)
+        return NULL;
+    }
+  tlb_l2_table_t* l2 = sp->l1t->l2[l1_i];
   if (!l2)
     {
       if (!create)
@@ -208,24 +216,40 @@ tlb_pte_get_l (tlb_space_t* sp, uint32_t vpn, bool create)
       l2 = l2_alloc_l ();
       if (!l2)
         return NULL;
-      sp->l1[l1_i]       = l2;
-      sp->l1_valid[l1_i] = 0u;
+      sp->l1t->l2[l1_i]    = l2;
+      sp->l1t->valid[l1_i] = 0u;
     }
   return &l2->pte[l2_i];
+}
+
+_Static_assert (sizeof (tlb_l1_t) <= sizeof (tlb_l2_table_t),
+                "a space's L1 table fits in one table of the PSRAM pool");
+_Static_assert (TLB_MAX_VMAS <= 255u, "vma_hw is a uint8_t");
+
+void*
+tlb_table_alloc_l (void)
+{
+  return l2_alloc_l ();
+}
+
+void
+tlb_table_free_l (void* t)
+{
+  l2_free_l ((tlb_l2_table_t*)t);
 }
 
 void
 tlb_pte_release_l (tlb_space_t* sp, uint32_t vpn)
 {
   uint32_t l1_i = vpn >> TLB_L2_BITS;
-  if (l1_i >= TLB_L1_ENTRIES || !sp->l1[l1_i])
+  if (l1_i >= TLB_L1_ENTRIES || !sp->l1t || !sp->l1t->l2[l1_i])
     return;
-  if (sp->l1_valid[l1_i] > 0u)
-    sp->l1_valid[l1_i]--;
-  if (sp->l1_valid[l1_i] == 0u)
+  if (sp->l1t->valid[l1_i] > 0u)
+    sp->l1t->valid[l1_i]--;
+  if (sp->l1t->valid[l1_i] == 0u)
     {
-      l2_free_l (sp->l1[l1_i]);
-      sp->l1[l1_i] = NULL;
+      l2_free_l (sp->l1t->l2[l1_i]);
+      sp->l1t->l2[l1_i] = NULL;
     }
 }
 
@@ -354,6 +378,68 @@ writeback_page_l (tlb_space_t* sp, uint32_t vpn, tlb_pte_t* pte,
   return TLB_OK;
 }
 
+/* TLB_POISON_FREE: a free frame holds a pattern; one found changed when it
+ * is taken again was written while free (a pool block or a page used after
+ * it was given up). */
+#ifndef TLB_POISON_FREE
+#define TLB_POISON_FREE 1
+#endif
+#define TLB_POISON_WORD 0xF5EEF5EEu
+#define TLB_POISON_HEAD 0xF5EE0000u /* word 0: | why; word 1: the tag */
+
+static uint32_t s_free_tag;
+static uint32_t s_poisoned[(TLB_MAX_FRAMES + 31u) / 32u]; /* frames holding the pattern */
+
+void
+tlb_frames_free_tag (uint32_t tag)
+{
+  s_free_tag = tag;
+}
+
+static void
+frame_poison_l (uint32_t idx, uint8_t why, uint32_t tag)
+{
+#if TLB_POISON_FREE
+  uint32_t* w = (uint32_t*)tlb_frame_ptr ((uint16_t)idx);
+  s_poisoned[idx / 32u] |= 1u << (idx % 32u);
+  w[0]        = TLB_POISON_HEAD | why;
+  w[1]        = tag;
+  for (uint32_t i = 2u; i < TLB_PAGE_SIZE / 4u; ++i)
+    w[i] = TLB_POISON_WORD;
+#else
+  (void)idx;
+  (void)why;
+  (void)tag;
+#endif
+}
+
+static void
+frame_poison_check_l (uint32_t idx)
+{
+#if TLB_POISON_FREE
+  const uint32_t bit = 1u << (idx % 32u);
+  if (!(s_poisoned[idx / 32u] & bit))
+    return; /* never poisoned (free since boot): nothing to compare */
+  s_poisoned[idx / 32u] &= ~bit;
+  const uint32_t* w  = (const uint32_t*)tlb_frame_ptr ((uint16_t)idx);
+  const bool      hd = (w[0] & 0xFFFFFF00u) == TLB_POISON_HEAD;
+  uint32_t        i  = hd ? 2u : 0u;
+  for (; i < TLB_PAGE_SIZE / 4u; ++i)
+    if (w[i] != TLB_POISON_WORD)
+      break;
+  if (i < TLB_PAGE_SIZE / 4u)
+    {
+      G.st.poison_bad++;
+      G.st.poison_frame = idx;
+      G.st.poison_off   = i * 4u;
+      G.st.poison_why   = hd ? (w[0] & 0xFFu) : 0xFFu;
+      G.st.poison_tag   = hd ? w[1] : 0u;
+    }
+#else
+  (void)idx;
+#endif
+}
+
 static int
 frame_alloc_l (uint16_t* out_fidx)
 {
@@ -364,8 +450,9 @@ frame_alloc_l (uint16_t* out_fidx)
     {
       for (uint32_t i = 0u; i < n; ++i)
         {
-          if (!G.frames[i].used)
+          if (!G.frames[i].used && !G.frames[i].lent)
             {
+              frame_poison_check_l (i);
               G.frames[i].used      = 1u;
               G.frames[i].pin_count = 0u;
               G.free_frames--;
@@ -386,7 +473,7 @@ frame_alloc_l (uint16_t* out_fidx)
         continue;
 
       tlb_pte_t* vpte = tlb_pte_get_l (fm->space, fm->vpn, false);
-      if (!vpte)
+      if (!vpte || !(vpte->flags & TLB_PTE_PRESENT) || vpte->frame != idx)
         continue;
 
       if (vpte->flags & TLB_PTE_ACCESSED)
@@ -431,11 +518,150 @@ frame_alloc_l (uint16_t* out_fidx)
   return TLB_E_NOMEM;
 }
 
+static void frame_release_l (uint16_t fidx);
+
+/* Evict the page in frame idx (used, not pinned), as the clock does: shot
+ * down from every core's TLB, written back if dirty; the frame is then
+ * free. False if it cannot be (no owner yet, dirty without swap, I/O). */
+static bool
+evict_frame_l (uint32_t idx)
+{
+  tlb_frame_meta_t* fm = &G.frames[idx];
+  if (fm->space == NULL || fm->pin_count > 0u)
+    return false;
+  tlb_pte_t* vpte = tlb_pte_get_l (fm->space, fm->vpn, false);
+  /* Its page must point back to it: else the record is stale, and evicting
+   * would take another frame's page away. Refused (and counted). */
+  if (vpte == NULL || !(vpte->flags & TLB_PTE_PRESENT) || vpte->frame != idx)
+    {
+      G.st.stale_frames++;
+      return false;
+    }
+  {
+      if ((vpte->flags & TLB_PTE_DIRTY) && !G.cfg.swap)
+        {
+          uint32_t   vva  = G.cfg.window_base + (fm->vpn << TLB_PAGE_SHIFT);
+          tlb_vma_t* vvma = tlb_vma_find_l (fm->space, vva);
+          if (!(vpte->src_kind == TLB_SRC_BACKEND && vvma && vvma->shared
+                && vvma->backend && vvma->backend->write_page))
+            return false;
+        }
+      tlb_shootdown_page_l (fm->space->asid, fm->vpn);
+      if ((vpte->flags & TLB_PTE_DIRTY)
+          && writeback_page_l (fm->space, fm->vpn, vpte, tlb_frame_ptr ((uint16_t)idx)) != TLB_OK)
+        return false;
+      vpte->flags &= (uint8_t)~TLB_PTE_PRESENT;
+      vpte->frame = 0u;
+      G.st.evictions++;
+    }
+  frame_release_l ((uint16_t)idx);
+  return true;
+}
+
+/* Undo one lend of frame i. */
+static void
+frame_unlend_l (uint32_t i)
+{
+  if (G.frames[i].lent == 0u)
+    return;
+  if (--G.frames[i].lent == 0u)
+    {
+      G.lent_frames--;
+      G.free_frames++;
+      frame_poison_l (i, 2u, s_free_tag);
+    }
+}
+
+int
+tlb_frames_lend (uint32_t first, uint32_t n)
+{
+  if (!G.ready || n == 0u)
+    return TLB_OK;
+  uint32_t s = tlb_port_lock ();
+  if (first >= G.cfg.nframes || n > G.cfg.nframes - first)
+    {
+      tlb_port_unlock (s);
+      return TLB_E_INVAL;
+    }
+  uint32_t fresh = 0u;
+  for (uint32_t i = first; i < first + n; ++i)
+    fresh += (G.frames[i].lent == 0u) ? 1u : 0u;
+  if (G.cfg.nframes - G.lent_frames < G.min_frames + fresh)
+    {
+      tlb_port_unlock (s);
+      return TLB_E_NOMEM;
+    }
+  for (uint32_t i = first; i < first + n; ++i)
+    {
+      tlb_frame_meta_t* fm = &G.frames[i];
+      if (fm->lent == 0u)
+        {
+          if (!fm->used)
+            frame_poison_check_l (i);
+          if (fm->used && !evict_frame_l (i))
+            {
+              while (i-- > first)
+                frame_unlend_l (i);
+              tlb_port_unlock (s);
+              return TLB_E_NOMEM;
+            }
+          G.free_frames--;
+          G.lent_frames++;
+        }
+      fm->lent++;
+    }
+  tlb_port_unlock (s);
+  return TLB_OK;
+}
+
+void
+tlb_frames_return (uint32_t first, uint32_t n)
+{
+  if (!G.ready)
+    return;
+  uint32_t s = tlb_port_lock ();
+  for (uint32_t i = first; i < first + n && i < G.cfg.nframes; ++i)
+    frame_unlend_l (i);
+  tlb_port_unlock (s);
+}
+
+uint32_t
+tlb_frames_check (void)
+{
+  uint32_t bad = 0u;
+  uint32_t s   = tlb_port_lock ();
+  for (uint32_t i = 0u; i < G.cfg.nframes; ++i)
+    {
+      const tlb_frame_meta_t* fm = &G.frames[i];
+      if (fm->used && fm->lent)
+        bad++;
+      else if (fm->used && fm->space != NULL)
+        {
+          tlb_pte_t* p = tlb_pte_get_l (fm->space, fm->vpn, false);
+          if (p == NULL || !(p->flags & TLB_PTE_PRESENT) || p->frame != i)
+            bad++;
+        }
+    }
+  tlb_port_unlock (s);
+  return bad;
+}
+
+void
+tlb_frames_set_min (uint32_t n)
+{
+  uint32_t s   = tlb_port_lock ();
+  G.min_frames = n;
+  tlb_port_unlock (s);
+}
+
 static void
 frame_release_l (uint16_t fidx)
 {
   if (fidx < G.cfg.nframes && G.frames[fidx].used)
     {
+      const tlb_space_t* sp = G.frames[fidx].space;
+      frame_poison_l (fidx, 1u,
+                      ((uint32_t)(sp ? sp->asid : 0xFFFFu) << 16) | (G.frames[fidx].vpn & 0xFFFFu));
       G.frames[fidx].used      = 0u;
       G.frames[fidx].pin_count = 0u;
       G.frames[fidx].space     = NULL;
@@ -522,7 +748,7 @@ tlb_touch_l (tlb_space_t* sp_hint, uint32_t va, bool write,
           pte->src_kind = vma->src_kind;
           pte->frame    = 0u;
           pte->backing  = 0u;
-          owner->l1_valid[vpn >> TLB_L2_BITS]++;
+          owner->l1t->valid[vpn >> TLB_L2_BITS]++;
         }
       else
         {
@@ -549,7 +775,7 @@ tlb_touch_l (tlb_space_t* sp_hint, uint32_t va, bool write,
               pte->src_kind = gvma->src_kind;
               pte->frame    = 0u;
               pte->backing  = 0u;
-              G.global.l1_valid[vpn >> TLB_L2_BITS]++;
+              G.global.l1t->valid[vpn >> TLB_L2_BITS]++;
             }
         }
     }
@@ -907,12 +1133,12 @@ tlb_map_range_l (tlb_space_t* sp, uint32_t va, uint32_t len, uint32_t prot,
   while (vpn < end_vpn)
     {
       uint32_t l1_i = vpn >> TLB_L2_BITS;
-      if (!sp->l1[l1_i])
+      if (!sp->l1t || !sp->l1t->l2[l1_i])
         {
           vpn = (l1_i + 1u) << TLB_L2_BITS;
           continue;
         }
-      tlb_pte_t* pte = &sp->l1[l1_i]->pte[vpn & TLB_L2_MASK];
+      tlb_pte_t* pte = &sp->l1t->l2[l1_i]->pte[vpn & TLB_L2_MASK];
       if (pte->flags & TLB_PTE_VALID)
         {
           tlb_shootdown_page_l (sp->asid, vpn);
@@ -942,12 +1168,12 @@ tlb_unmap_range_l (tlb_space_t* sp, uint32_t va, uint32_t len)
   while (vpn < end_vpn)
     {
       uint32_t l1_i = vpn >> TLB_L2_BITS;
-      if (!sp->l1[l1_i])
+      if (!sp->l1t || !sp->l1t->l2[l1_i])
         {
           vpn = (l1_i + 1u) << TLB_L2_BITS;
           continue;
         }
-      tlb_pte_t* pte = &sp->l1[l1_i]->pte[vpn & TLB_L2_MASK];
+      tlb_pte_t* pte = &sp->l1t->l2[l1_i]->pte[vpn & TLB_L2_MASK];
       if (pte->flags & TLB_PTE_VALID)
         {
           tlb_shootdown_page_l (sp->asid, vpn);
@@ -978,7 +1204,7 @@ tlb_protect_range_l (tlb_space_t* sp, uint32_t va, uint32_t len, uint32_t prot)
     return TLB_E_INVAL;
 
   /* Update VMA protections for any untouched lazy pages in [va, va + len). */
-  for (uint32_t i = 0u; i < TLB_MAX_VMAS; ++i)
+  for (uint32_t i = 0u; i < sp->vma_hw; ++i)
     {
       tlb_vma_t* v = &sp->vmas[i];
       if (v->in_use && va <= v->start && (va + len) >= v->end)
@@ -991,12 +1217,12 @@ tlb_protect_range_l (tlb_space_t* sp, uint32_t va, uint32_t len, uint32_t prot)
   while (vpn < end_vpn)
     {
       uint32_t l1_i = vpn >> TLB_L2_BITS;
-      if (!sp->l1[l1_i])
+      if (!sp->l1t || !sp->l1t->l2[l1_i])
         {
           vpn = (l1_i + 1u) << TLB_L2_BITS;
           continue;
         }
-      tlb_pte_t* pte = &sp->l1[l1_i]->pte[vpn & TLB_L2_MASK];
+      tlb_pte_t* pte = &sp->l1t->l2[l1_i]->pte[vpn & TLB_L2_MASK];
       if (pte->flags & TLB_PTE_VALID)
         {
           pte->flags &= (uint8_t)~(TLB_PTE_READ | TLB_PTE_WRITE);
@@ -1156,13 +1382,29 @@ tlb_space_destroy (tlb_space_t* sp)
   if (!sp || sp == &G.global || !G.ready)
     return;
   uint32_t s = tlb_port_lock ();
-  for (uint32_t l1 = 0u; l1 < TLB_L1_ENTRIES; ++l1)
+  for (uint32_t l1 = 0u; sp->l1t && l1 < TLB_L1_ENTRIES; ++l1)
     {
-      if (!sp->l1[l1])
+      if (!sp->l1t->l2[l1])
         continue;
       uint32_t base_va = G.cfg.window_base
                          + ((l1 << TLB_L2_BITS) << TLB_PAGE_SHIFT);
       tlb_unmap_range_l (sp, base_va, TLB_L2_ENTRIES << TLB_PAGE_SHIFT);
+    }
+  /* Its tables back to the PSRAM pool: an L2 table left without a counted
+   * entry, the L1 table, the VMA table. */
+  if (sp->l1t)
+    {
+      for (uint32_t l1 = 0u; l1 < TLB_L1_ENTRIES; ++l1)
+        if (sp->l1t->l2[l1])
+          l2_free_l (sp->l1t->l2[l1]);
+      l2_free_l ((tlb_l2_table_t*)sp->l1t);
+      sp->l1t = NULL;
+    }
+  if (sp->vmas)
+    {
+      l2_free_l ((tlb_l2_table_t*)sp->vmas);
+      sp->vmas   = NULL;
+      sp->vma_hw = 0u;
     }
   tlb_flush_asid_l (sp->asid);
   for (unsigned c = 0u; c < TLB_MAX_CPUS; ++c)
@@ -1386,6 +1628,7 @@ tlb_stats_get (tlb_stats_t* out)
   uint32_t s = tlb_port_lock ();
   *out                 = G.st;
   out->free_frames     = G.free_frames;
+  out->lent_frames     = G.lent_frames;
   out->used_swap_slots = G.used_swap_slots;
   out->max_swap_slots  = G.nslots;
   tlb_port_unlock (s);

@@ -4,7 +4,7 @@
  *
  * C++ puts every inline function, vtable and template instance in its own
  * section (each with a relocation section and a COMDAT group). The loader
- * (SCL's scl::reloc) takes at most 48 sections, so this script merges them
+ * (SCL's scl::reloc) takes at most 64 sections, so this script merges them
  * into a few, whatever the size of the app. Link with
  *     -r -Wl,--force-group-allocation -T app_elf.ld
  * (--force-group-allocation dissolves the groups so their sections merge).
@@ -28,6 +28,9 @@ SECTIONS {
     }
     .ARM.exidx : {
         *(.ARM.exidx .ARM.exidx.*)
+    }
+    .unix_share : {
+        KEEP(*(.unix_share))
     }
     .init_array : {
         KEEP(*(SORT(.init_array.*)))

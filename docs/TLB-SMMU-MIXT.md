@@ -4,7 +4,7 @@ subtitle: "A plain-English guide to the ARM root, the RISC-V root, building, fla
 date: "16 December 2026"
 ---
 
-> **Board profiles note:** This tree builds two no-PSRAM profiles from the same source and the selected JSON: **`pico2`** (default; standard Raspberry Pi Pico 2, RP2350A, 520 KB SRAM, 4 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config.json`) and **`weact-rp2350`** (WeAct RP2350B, 520 KB SRAM, 16 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config-weact-rp2350.json`). Both use microSD on **SPI0 GPIO16-19 (12 MHz)**; PSRAM-dependent features (PSRAM app area, PSRAM fast swap tier, PSRAM heap, PSRAM library windows) are **disabled** by `PICO2_NO_PSRAM=1`. The `weact-rp2350` profile enables the **flash app cache** (code/linked libraries in flash, globals in a 24 KB SRAM cache region) and **flash data files** (`flash put`, `sys_flash_map`/`mmap`) in its 12 MB app store at `0x10400000`; `pico2` keeps those disabled but uses its 1 MB app store at `0x10300000` for the **FK_LIBFILE library-file cache** (`flash_libfile_cache=1`), keeping `.lib` files out of the 128 KB SRAM pool. Unless stated otherwise, numbers below are the `pico2` profile: 32 MB VRAM window (32 SRAM L2 tables, 64 KB), 16 SRAM frames (64 KB), `max_procs = 3`, defaults 8 KB main stack / 4 KB heap / 2 KB thread stack, and SRAM pools 160 KB ARM / 128 KB RISC-V. The `weact-rp2350` profile has 24 SRAM frames (96 KB), `max_procs = 5`, defaults 12/6/3 KB, `uos_threads_per_proc = 2`, SRAM pools 160 KB ARM / 120 KB RISC-V, 24 KB SRAM cache globals, 16 MB Flash, and a 12 MB app store at `0x10400000` (the 32 MB window is unchanged). See [`README-PICO2.md`](../README-PICO2.md) for the full profile summary. Build with `cmake --preset weact-arm` / `weact-riscv` or `./shell.sh --board weact-rp2350 --root arm|riscv`.
+> **Board profiles note:** This tree builds two no-PSRAM profiles from the same source and the selected JSON: **`pico2`** (default; standard Raspberry Pi Pico 2, RP2350A, 520 KB SRAM, 4 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config.json`) and **`weact-rp2350`** (WeAct RP2350B, 520 KB SRAM, 16 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config-weact-rp2350.json`). Both use microSD on **SPI0 GPIO16-19 (12 MHz)**; PSRAM-dependent features (PSRAM app area, PSRAM fast swap tier, PSRAM heap, PSRAM library windows) are **disabled** by `PICO2_NO_PSRAM=1`. The `weact-rp2350` profile enables the **flash app cache** (code/linked libraries in flash, globals in a 24 KB SRAM cache region) and **flash data files** (`flash put`, `sys_flash_map`/`mmap`) in its 12 MB app store at `0x10400000`; `pico2` keeps those disabled but uses its 1 MB app store at `0x10300000` for the **FK_LIBFILE library-file cache** (`flash_libfile_cache=1`), keeping `.lib` files out of the 128 KB SRAM pool. Unless stated otherwise, numbers below are the `pico2` profile: 32 MB VRAM window (48 SRAM L2 tables, 64 KB), 16 SRAM frames (64 KB), `max_procs = 3`, defaults 8 KB main stack / 4 KB heap / 2 KB thread stack, and SRAM pools 160 KB ARM / 128 KB RISC-V. The `weact-rp2350` profile has 24 SRAM frames (96 KB), `max_procs = 5`, defaults 12/6/3 KB, `uos_threads_per_proc = 2`, SRAM pools 160 KB ARM / 120 KB RISC-V, 24 KB SRAM cache globals, 16 MB Flash, and a 12 MB app store at `0x10400000` (the 32 MB window is unchanged). See [`README-PICO2.md`](../README-PICO2.md) for the full profile summary. Build with `cmake --preset weact-arm` / `weact-riscv` or `./shell.sh --board weact-rp2350 --root arm|riscv`.
 
 
 *This copy belongs to `micro-os-tlb-smmu-elf-opt`: paths are relative to that folder, and the OS is built with CMake on µOS++ IIIe SMP, fetched by `scripts/clone-deps.sh` (Section 6.1).*
@@ -42,7 +42,7 @@ boot. Only a handful of lines differ, selected automatically by the compiler
 You pick the root when you start it:
 
 ```sh
-cd micro-os-tlb-smmu-elf-opt
+cd micro-os-tlb-smmu-elf-opt-dyn-share-stream_reloc
 xpm install                # once: compilers + OpenOCD (Section 6.1)
 scripts/clone-deps.sh      # once: fetch µOS++ (Section 6.1)
 ./shell.sh --root arm      # build, flash and talk to the ARM root
@@ -52,7 +52,7 @@ scripts/clone-deps.sh      # once: fetch µOS++ (Section 6.1)
 What every app gets, whichever ISA it is written for and whichever root is
 running:
 
-- its own private **31 MB virtual address space** at `0x60000000`, backed
+- its own private **27 MB virtual address space** at `0x60000000`, backed
   by **64 KB of SRAM frames** (16 × 4 KB) and **1 GB of cold swap on the
   microSD card** (SPI0 @ 12 MHz; there is no PSRAM fast tier on Pico 2),
   provided by the software MMU library `libtlb_smmu` (see
@@ -115,7 +115,7 @@ reset the probe's internal UART ring buffer automatically on open (Section 6.5.8
 | CMake preset → build folder | `arm` → `build/arm/` | `riscv` → `build/riscv/` |
 | ELF | `rp2350-unix-lite.elf` | `rp2350-unix-mixt-rv.elf` |
 | Lean boot (`PICO2_NO_PSRAM=1`, default `all`: 52 seeded files) | Boots directly to the interactive shell; full PSRAM/flash self-test skipped; host tests via `shell.sh --test` | Same lean boot on the RISC-V root |
-| `mux.py --test` / `test-shell.py` | `mux.py`: dynamic PTYs, SHM, keyboard/kill; `test-shell.py`: shell/FAT32, `vtest`, 12 shared-library test apps; `--mat` adds both 1000x1000 solvers plus the native-root `smp_mat_clean` and `smp_mat_cpp` solvers | Same on the RISC-V root |
+| `mux.py --test` / `test-shell.py` | `mux.py`: dynamic PTYs, SHM, keyboard/kill; `test-shell.py`: shell/FAT32, `vtest`, 14 shared-library test apps; `--mat` adds both 1000x1000 solvers plus the native-root `smp_mat_clean` and `smp_mat_cpp` solvers | Same on the RISC-V root |
 
 Both roots share the guest mailbox at `0x2007F000` (1 KB) and the guest
 stack top at `0x20080000`.
@@ -319,7 +319,7 @@ its own options:
 
 | Option | Default | Meaning |
 |---|---|---|
-| `PICO2_NO_PSRAM` | `ON` | standard Pico 2: no PSRAM, SRAM L2 pool, lean boot, no flash cache/data files |
+| `PICO2_NO_PSRAM` | `ON` | standard Pico 2: no PSRAM, SRAM L2 table pool, lean boot, streamed flash app cache with SRAM cache globals (data files off on pico2) |
 | `SYS_KHZ` | `250000` | system clock, kHz |
 | `SD_SPI_MHZ` | `12` | SD clock (`--sd-mhz`; 12 MHz validated on Pico 2) |
 | `SD_PIO_SDIO` | `OFF` | rejected when `ON` on standard Pico 2 (external microSD is SPI0 GPIO16-19 only) |
@@ -332,7 +332,7 @@ its own options:
 
 The OS's sizes (`frames_kb = 64`, `max_procs = 3`, `guest_max_tasks = 3`,
 SRAM pools 160/128 KB, default stack 8 KB, heap 4 KB, thread stack 2 KB,
-`l2_tables = 32`, `vram_window_mb = 32`, flash 4 MB, app store `0x10300000`
+`l2_tables = 48`, `vram_window_mb = 32`, flash 4 MB, app store `0x10300000`
 1 MB) are in `os_config.json`, turned into `gen/os_config.h` at configure
 time (README §6.6). The PSRAM keys remain for schema compatibility but are
 unused with `PICO2_NO_PSRAM=1`.
@@ -355,11 +355,11 @@ place it in SRAM as before.
 
 ## 6.2 The everyday way: `shell.sh`
 
-`shell.sh` is at the top of `micro-os-tlb-smmu-elf-opt`. The host tools it calls
+`shell.sh` is at the top of `micro-os-tlb-smmu-elf-opt-dyn-share-stream_reloc`. The host tools it calls
 are in `tests/rp2350-unix-mixt/`.
 
 ```sh
-cd micro-os-tlb-smmu-elf-opt
+cd micro-os-tlb-smmu-elf-opt-dyn-share-stream_reloc
 
 ./shell.sh --root arm            # build + flash ARM root (no PSRAM, SPI0 12 MHz, all seeds)
 ./shell.sh --root riscv          # build + flash RISC-V root (same defaults)
@@ -409,11 +409,11 @@ reading the same port split the bytes between them.
 
 ### 6.2.1 Choosing the apps on the SD card: `--all`, `--apps`, `--app`
 
-**By default (`APPS=all`), `shell.sh` seeds 54 files**: 14 built-in apps
+**By default (`APPS=all`), `shell.sh` seeds 58 files**: 14 built-in apps
 (`hello`, `vmem`, `smp`, `prod`, `cons`, `quiet`, `case` for both ISAs),
 `mat-arm.elf`/`mat-riscv.elf` plus the portable C/C++ two-thread
 `smp_mat_clean_arm.elf`/`smp_mat_clean_rv.elf` and
-`smp_mat_cpp_arm.elf`/`smp_mat_cpp_rv.elf`, 12 shared-library test apps (`sa`, `sb`,
+`smp_mat_cpp_arm.elf`/`smp_mat_cpp_rv.elf`, 14 shared-library test apps (`sa`, `sb`,
 `sh-cppsh`, `cb`, `myl-fmif-myl1-myl2`, `pc-prov-cons` for both ISAs) and 22
 `.lib` fixtures (`shp`, `shq`, `shc`, `cppsh`, `cbk`, `fmif`, `myl1`, `myl2`,
 `prov`, `cons`, `m` for both ISAs). They are written to the SD card at every boot:
@@ -426,7 +426,7 @@ reading the same port split the bytes between them.
 ./shell.sh --root arm --apps "hello-arm hello-riscv" --app ~/x/a-arm.elf --app ~/x/b-arm.elf
 ```
 
-- **`--all`** / default: all 54 files above. The upstream examples (CALC,
+- **`--all`** / default: all 58 files above. The upstream examples (CALC,
   OPER, TPC, TPC-SPLIT, CPPDEMO, CPPEH, UOSAPI, FMAP, INSRAM, BIG and the
   remaining `libs/` fixtures) are not part of the lean Pico 2 seed set.
 - **`--test` with `--root` implies `--all`**; `--test` without `--root`
@@ -479,7 +479,7 @@ folder. Set its two variables for your machine:
 - `OPENOCD`: its default is under the Desktop µOS++ build.
 
 `-DAPPS=all -DEXTRA_APPS=` matter: the build folder keeps the values of
-the last `shell.sh` run (usually `APPS=all`, the default 54 files in this
+the last `shell.sh` run (usually `APPS=all`, the default 58 files in this
 port), and the upstream self-test expects its own built-in/example apps.
 
 The self-test build uses the same `build/arm` folder as the interactive one.
@@ -511,7 +511,7 @@ Prompt `rp2350-arm:/# ` (ARM root) or `rp2350-riscv:/# ` (RISC-V root), full lin
 
 | Command | What it does |
 |---|---|
-| `help` | list the commands |
+| `help` | list the commands, one command per line |
 | `uname` | OS name, root ISA, clock, and active SD driver mode/clock |
 | `arch` | live `ARCHSEL_STATUS`, which ISA each core runs, switch count, CPUs online |
 | `ls`, `cat <f>`, `write <f> <text>`, `rm <f> [...]` | FAT32 files on partition 1; `rm` takes several names and the wildcards `*` / `?` (`rm *.LOG`) |
@@ -690,6 +690,7 @@ boot enters the shell directly), sends `mux on`, and draws:
 |---|---|
 | typing | goes to the **focused** window (highlighted border): to the shell, or to that app's `getc` |
 | `Ctrl-W` or `F2`, or a mouse click on a window | move the focus to the next / clicked window |
+| `PgUp` / `PgDn`, or the mouse wheel over a window | scroll that window's own scrollback (up to 500 lines; the title shows `[SCROLL n/max]`; new output stays anchored while scrolled up) |
 | `Ctrl-K` | remove the windows of apps that have ended |
 | left drag in a window | select text (reverse video); on release it is copied to the clipboard |
 | middle or right click on a window | paste the last text copied into that window |
@@ -774,7 +775,7 @@ The OS keeps running meanwhile: a pushed app can be run with `exec` at once.
   writes the apps built into the image (`--all`, `--apps`, `--app`) again,
   without checking first. A file with one of those names is replaced at the
   next boot. Other names stay, whichever way they got there. By default the
-  image seeds the 54 files above, so those names are replaced; with
+  image seeds the 58 files above, so those names are replaced; with
   `--apps none` no seeded app is replaced.
 - **Partition 2 is swap.** It is the 1 GB swap area, not a file system: do
   not format or write it from the PC.
@@ -833,7 +834,7 @@ shortened boot from ~40 s to ~6 s on that board), we uncovered and fixed a subtl
   `shell.sh`: ensures `term.py` / `mux.py` opens the port and completes the
   baud bounce *before* byte #1 of the boot log is sent.
 - **Immediate `FATAL:` detection** (`mux.py`): if the board prints a `FATAL:`
-  boot error, `mux.py` prints it and exits immediately instead of waiting 120 s.
+  boot error, `mux.py` prints it and exits immediately instead of waiting 300 s.
 - **Automatic probe device discovery** (`shell.sh`): resolves
   `/dev/serial/by-id/*CMSIS-DAP*` or `*XV-Link*` automatically (or accepts `--dev /dev/ttyACMx` /
   `DEV=...`), so `ttyACM0` → `ttyACM1` renumbering works seamlessly.
@@ -1034,7 +1035,7 @@ from `exec NAME args`).
 
 ## 8.4 How the virtual memory works for your app
 
-Your app sees 31 MB of private memory, but the chip has only 520 KB of
+Your app sees 27 MB of private memory, but the chip has only 520 KB of
 SRAM. The OS makes the window `0x60000000`–`0x61FFFFFF` **untouchable** in
 hardware (an MPU region on Cortex-M33, a locked PMP region on Hazard3). Every
 load or store your app makes there **traps**; the OS decodes the faulting
@@ -1226,14 +1227,15 @@ The same sources build on Linux with `cc`/`g++ -O2 -pthread` (no
 **Where they are built, and how they get onto the SD card.**
 
 1. The sources are in `tests/rp2350-unix-mixt/solver/`
-   (`mat_arm.c`, `mat_rv.c` and the shared `mat_common.h`: matrix
-   generator, `fabs`, number printing).
+   (`mat_arm.c`, `mat_rv.c`, `smp_mat_cpp.cpp` and the shared
+   `mat_common.h`: matrix generator, `fabs`, number printing).
 2. Building a root (`shell.sh` does it; the rules are in
    `cmake/guest-apps.cmake`, `app_elf()`) compiles each with libunix into a
    relocatable `.ELF`:
-   - ARM root: `build/arm/apps/mat_arm.ELF` and `build/arm/apps/mat_rv.ELF`;
-   - RISC-V root: `build/riscv/apps/mat_arm.ELF` and
-     `build/riscv/apps/mat_rv.ELF` (the same files).
+   - ARM root: `build/arm/apps/mat_arm.ELF`, `mat_rv.ELF`,
+     `smp_mat_cpp_arm.ELF`, `smp_mat_cpp_rv.ELF`;
+   - RISC-V root: `build/riscv/apps/mat_arm.ELF`, `mat_rv.ELF`,
+     `smp_mat_cpp_arm.ELF`, `smp_mat_cpp_rv.ELF` (the same files).
 3. `cmake/seed-apps.py` turns every app `.ELF` into a C byte array in
    `build/arm/gen/seed_apps.h` (`build/riscv/gen/seed_apps_rv.h` for the
    RISC-V root), with the table `g_seed_apps[]` that names them
@@ -1259,7 +1261,7 @@ prebuilt with `--app FILE.ELF`, or simply copied to a running board with
 | `cmake --preset`: `... is missing: run scripts/clone-deps.sh first.` | µOS++ not fetched yet | run `scripts/clone-deps.sh` |
 | `cmake --preset`: `xpacks/.bin/... is missing` or `The compiler is ..., not the xPack` | tools not installed, or an old build folder | run `xpm install`, then `cmake --fresh --preset <root>` |
 | `shell.sh` stops right after "Flashing..." (older versions) | RISC-V image: OpenOCD exit code 1 after `reset run` | fixed: `shell.sh` now checks `Verified OK` |
-| `--mux`: `ERROR: board did not respond` | your own serial terminal is also open on `/dev/ttyACM0` | close it and retry; `mux.py` waits up to 120 s for the idle prompt |
+| `--mux`: `ERROR: board did not respond` | your own serial terminal is also open on `/dev/ttyACM0` | close it and retry; `mux.py` waits up to 300 s for the idle prompt |
 | Nothing on `/dev/ttyACM0` during `run.sh` | the probe is busy with OpenOCD | expected; read `run.log` or `s_pass`/`s_fail` over SWD |
 | `run.sh` ends without `RESULT:` | the shell finished on Core 1 | read `s_fail`/`s_pass` over SWD (7.4) |
 | OpenOCD cannot flash after a RISC-V run | Arm debug ports unavailable | rescue reset (7.1), then flash |

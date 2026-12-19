@@ -13,72 +13,72 @@
 <!-- win -->
 <g id="node1" class="node">
 <title>win</title>
-<polygon fill="#e8e8e8" stroke="none" points="150.9,-130.5 150.9,-153.25 450.4,-153.25 450.4,-130.5 150.9,-130.5"/>
-<polygon fill="none" stroke="black" points="150.9,-130.5 150.9,-153.25 450.4,-153.25 450.4,-130.5 150.9,-130.5"/>
-<text xml:space="preserve" text-anchor="start" x="160.78" y="-139.75" font-family="DejaVu Sans" font-weight="bold" font-size="10.00">window N</text>
-<text xml:space="preserve" text-anchor="start" x="215.53" y="-139.75" font-family="DejaVu Sans" font-size="10.00"> &#160;0x11100000 + N × 64 KB (upstream PSRAM)</text>
-<polygon fill="#dbe9f6" stroke="none" points="150.9,-95 150.9,-130.5 450.4,-130.5 450.4,-95 150.9,-95"/>
-<polygon fill="none" stroke="black" points="150.9,-95 150.9,-130.5 450.4,-130.5 450.4,-95 150.9,-95"/>
-<text xml:space="preserve" text-anchor="start" x="155.9" y="-115.75" font-family="DejaVu Sans" font-size="10.00">+0 &#160;lib_hdr_t (528 B): __unix_sys, constructors / destructors</text>
-<text xml:space="preserve" text-anchor="start" x="226.78" y="-103" font-family="DejaVu Sans" font-size="10.00">of each library, unwind ranges</text>
-<polygon fill="#dff0d8" stroke="none" points="150.9,-72.25 150.9,-95 450.4,-95 450.4,-72.25 150.9,-72.25"/>
-<polygon fill="none" stroke="black" points="150.9,-72.25 150.9,-95 450.4,-95 450.4,-72.25 150.9,-72.25"/>
-<text xml:space="preserve" text-anchor="start" x="155.9" y="-80.25" font-family="DejaVu Sans" font-size="10.00">+528 &#160;shp&#39;s globals</text>
-<polygon fill="#dff0d8" stroke="none" points="150.9,-49.5 150.9,-72.25 450.4,-72.25 450.4,-49.5 150.9,-49.5"/>
-<polygon fill="none" stroke="black" points="150.9,-49.5 150.9,-72.25 450.4,-72.25 450.4,-49.5 150.9,-49.5"/>
-<text xml:space="preserve" text-anchor="start" x="155.9" y="-57.5" font-family="DejaVu Sans" font-size="10.00">+… &#160;shq&#39;s globals</text>
-<polygon fill="#dff0d8" stroke="none" points="150.9,-26.75 150.9,-49.5 450.4,-49.5 450.4,-26.75 150.9,-26.75"/>
-<polygon fill="none" stroke="black" points="150.9,-26.75 150.9,-49.5 450.4,-49.5 450.4,-26.75 150.9,-26.75"/>
-<text xml:space="preserve" text-anchor="start" x="155.9" y="-34.75" font-family="DejaVu Sans" font-size="10.00">+… &#160;shc&#39;s globals</text>
-<polygon fill="#f4f4f4" stroke="none" points="150.9,-4 150.9,-26.75 450.4,-26.75 450.4,-4 150.9,-4"/>
-<polygon fill="none" stroke="black" points="150.9,-4 150.9,-26.75 450.4,-26.75 450.4,-4 150.9,-4"/>
-<text xml:space="preserve" text-anchor="start" x="155.9" y="-12" font-family="DejaVu Sans" font-size="10.00">free (first fit; full: the slot&#39;s oldest copy goes)</text>
+<polygon fill="#e8e8e8" stroke="none" points="151.15,-107.75 151.15,-130.5 450.65,-130.5 450.65,-107.75 151.15,-107.75"/>
+<polygon fill="none" stroke="black" points="151.15,-107.75 151.15,-130.5 450.65,-130.5 450.65,-107.75 151.15,-107.75"/>
+<text xml:space="preserve" text-anchor="start" x="161.02" y="-117" font-family="DejaVu Sans" font-weight="bold" font-size="10.00">window N</text>
+<text xml:space="preserve" text-anchor="start" x="215.77" y="-117" font-family="DejaVu Sans" font-size="10.00"> &#160;0x11100000 + N × 64 KB (upstream PSRAM)</text>
+<polygon fill="#dbe9f6" stroke="none" points="151.15,-72.25 151.15,-107.75 450.65,-107.75 450.65,-72.25 151.15,-72.25"/>
+<polygon fill="none" stroke="black" points="151.15,-72.25 151.15,-107.75 450.65,-107.75 450.65,-72.25 151.15,-72.25"/>
+<text xml:space="preserve" text-anchor="start" x="156.15" y="-93" font-family="DejaVu Sans" font-size="10.00">+0 &#160;lib_hdr_t (528 B): __unix_sys, constructors / destructors</text>
+<text xml:space="preserve" text-anchor="start" x="227.02" y="-80.25" font-family="DejaVu Sans" font-size="10.00">of each library, unwind ranges</text>
+<polygon fill="#dff0d8" stroke="none" points="151.15,-49.5 151.15,-72.25 450.65,-72.25 450.65,-49.5 151.15,-49.5"/>
+<polygon fill="none" stroke="black" points="151.15,-49.5 151.15,-72.25 450.65,-72.25 450.65,-49.5 151.15,-49.5"/>
+<text xml:space="preserve" text-anchor="start" x="156.15" y="-57.5" font-family="DejaVu Sans" font-size="10.00">+528 &#160;shp&#39;s globals</text>
+<polygon fill="#dff0d8" stroke="none" points="151.15,-26.75 151.15,-49.5 450.65,-49.5 450.65,-26.75 151.15,-26.75"/>
+<polygon fill="none" stroke="black" points="151.15,-26.75 151.15,-49.5 450.65,-49.5 450.65,-26.75 151.15,-26.75"/>
+<text xml:space="preserve" text-anchor="start" x="156.15" y="-34.75" font-family="DejaVu Sans" font-size="10.00">+… &#160;shq&#39;s globals</text>
+<polygon fill="#f4f4f4" stroke="none" points="151.15,-4 151.15,-26.75 450.65,-26.75 450.65,-4 151.15,-4"/>
+<polygon fill="none" stroke="black" points="151.15,-4 151.15,-26.75 450.65,-26.75 450.65,-4 151.15,-4"/>
+<text xml:space="preserve" text-anchor="start" x="156.15" y="-12" font-family="DejaVu Sans" font-size="10.00">free (first fit; full: the slot&#39;s oldest copy goes)</text>
 </g>
 <!-- store -->
 <g id="node2" class="node">
 <title>store</title>
-<polygon fill="#e8e8e8" stroke="none" points="137.78,-357.75 137.78,-380.5 463.53,-380.5 463.53,-357.75 137.78,-357.75"/>
-<polygon fill="none" stroke="black" points="137.78,-357.75 137.78,-380.5 463.53,-380.5 463.53,-357.75 137.78,-357.75"/>
-<text xml:space="preserve" text-anchor="start" x="185.9" y="-367" font-family="DejaVu Sans" font-weight="bold" font-size="10.00">upstream app store</text>
-<text xml:space="preserve" text-anchor="start" x="298.4" y="-367" font-family="DejaVu Sans" font-size="10.00"> (12 MB at 0x10300000)</text>
-<polygon fill="#f6dede" stroke="none" points="137.78,-335 137.78,-357.75 463.53,-357.75 463.53,-335 137.78,-335"/>
-<polygon fill="none" stroke="black" points="137.78,-335 137.78,-357.75 463.53,-357.75 463.53,-335 137.78,-335"/>
-<text xml:space="preserve" text-anchor="start" x="142.78" y="-343" font-family="DejaVu Sans" font-size="10.00">FK_LIBFILE shp&#45;arm.lib: the card&#39;s file as it is</text>
-<polygon fill="#dff0d8" stroke="none" points="137.78,-299.5 137.78,-335 463.53,-335 463.53,-299.5 137.78,-299.5"/>
-<polygon fill="none" stroke="black" points="137.78,-299.5 137.78,-335 463.53,-335 463.53,-299.5 137.78,-299.5"/>
-<text xml:space="preserve" text-anchor="start" x="142.78" y="-320.25" font-family="DejaVu Sans" font-size="10.00">FK_LIBUNIT shp&#45;arm.lib@N: code + unwind table + export table,</text>
-<text xml:space="preserve" text-anchor="start" x="166.4" y="-307.5" font-family="DejaVu Sans" font-size="10.00">its globals image (from a sector); window range, slot N</text>
-<polygon fill="#dff0d8" stroke="none" points="137.78,-276.75 137.78,-299.5 463.53,-299.5 463.53,-276.75 137.78,-276.75"/>
-<polygon fill="none" stroke="black" points="137.78,-276.75 137.78,-299.5 463.53,-299.5 463.53,-276.75 137.78,-276.75"/>
-<text xml:space="preserve" text-anchor="start" x="142.78" y="-284.75" font-family="DejaVu Sans" font-size="10.00">FK_LIBUNIT shq&#45;arm.lib@N (imports from shp@N)</text>
-<polygon fill="#dff0d8" stroke="none" points="137.78,-254 137.78,-276.75 463.53,-276.75 463.53,-254 137.78,-254"/>
-<polygon fill="none" stroke="black" points="137.78,-254 137.78,-276.75 463.53,-276.75 463.53,-254 137.78,-254"/>
-<text xml:space="preserve" text-anchor="start" x="142.78" y="-262" font-family="DejaVu Sans" font-size="10.00">FK_LIBUNIT shc&#45;arm.lib@N</text>
-<polygon fill="#dbe9f6" stroke="none" points="137.78,-231.25 137.78,-254 463.53,-254 463.53,-231.25 137.78,-231.25"/>
-<polygon fill="none" stroke="black" points="137.78,-231.25 137.78,-254 463.53,-254 463.53,-231.25 137.78,-231.25"/>
-<text xml:space="preserve" text-anchor="start" x="142.78" y="-239.25" font-family="DejaVu Sans" font-size="10.00">FK_APP sa&#45;arm.elf, slot N: units shp@N, shq@N</text>
-<polygon fill="#dbe9f6" stroke="none" points="137.78,-208.5 137.78,-231.25 463.53,-231.25 463.53,-208.5 137.78,-208.5"/>
-<polygon fill="none" stroke="black" points="137.78,-208.5 137.78,-231.25 463.53,-231.25 463.53,-208.5 137.78,-208.5"/>
-<text xml:space="preserve" text-anchor="start" x="142.78" y="-216.5" font-family="DejaVu Sans" font-size="10.00">FK_APP sb&#45;arm.elf, slot N: units shp@N, shc@N</text>
+<polygon fill="#e8e8e8" stroke="none" points="58.9,-357.75 58.9,-380.5 542.9,-380.5 542.9,-357.75 58.9,-357.75"/>
+<polygon fill="none" stroke="black" points="58.9,-357.75 58.9,-380.5 542.9,-380.5 542.9,-357.75 58.9,-357.75"/>
+<text xml:space="preserve" text-anchor="start" x="186.15" y="-367" font-family="DejaVu Sans" font-weight="bold" font-size="10.00">upstream app store</text>
+<text xml:space="preserve" text-anchor="start" x="298.65" y="-367" font-family="DejaVu Sans" font-size="10.00"> (12 MB at 0x10300000)</text>
+<polygon fill="#f6dede" stroke="none" points="58.9,-335 58.9,-357.75 542.9,-357.75 542.9,-335 58.9,-335"/>
+<polygon fill="none" stroke="black" points="58.9,-335 58.9,-357.75 542.9,-357.75 542.9,-335 58.9,-335"/>
+<text xml:space="preserve" text-anchor="start" x="63.9" y="-343" font-family="DejaVu Sans" font-size="10.00">FK_LIBFILE shp&#45;arm.lib: the card&#39;s file as it is</text>
+<polygon fill="#dff0d8" stroke="none" points="58.9,-299.5 58.9,-335 542.9,-335 542.9,-299.5 58.9,-299.5"/>
+<polygon fill="none" stroke="black" points="58.9,-299.5 58.9,-335 542.9,-335 542.9,-299.5 58.9,-299.5"/>
+<text xml:space="preserve" text-anchor="start" x="63.9" y="-320.25" font-family="DejaVu Sans" font-size="10.00">FK_LIBUNIT shp&#45;arm.lib@N: code + unwind table + export table,</text>
+<text xml:space="preserve" text-anchor="start" x="87.52" y="-307.5" font-family="DejaVu Sans" font-size="10.00">its globals image (from a sector); window range, slot N</text>
+<polygon fill="#dff0d8" stroke="none" points="58.9,-276.75 58.9,-299.5 542.9,-299.5 542.9,-276.75 58.9,-276.75"/>
+<polygon fill="none" stroke="black" points="58.9,-276.75 58.9,-299.5 542.9,-299.5 542.9,-276.75 58.9,-276.75"/>
+<text xml:space="preserve" text-anchor="start" x="63.9" y="-284.75" font-family="DejaVu Sans" font-size="10.00">FK_LIBUNIT shq&#45;arm.lib@N (imports from shp@N)</text>
+<polygon fill="#c7d2fe" stroke="none" points="58.9,-254 58.9,-276.75 542.9,-276.75 542.9,-254 58.9,-254"/>
+<polygon fill="none" stroke="black" points="58.9,-254 58.9,-276.75 542.9,-276.75 542.9,-254 58.9,-254"/>
+<text xml:space="preserve" text-anchor="start" x="63.9" y="-262" font-family="DejaVu Sans" font-size="10.00">FK_LIBSHARE shc&#45;arm.lib@share (global, no slot): code + data template + share_va 0x6F001000</text>
+<polygon fill="#dbe9f6" stroke="none" points="58.9,-231.25 58.9,-254 542.9,-254 542.9,-231.25 58.9,-231.25"/>
+<polygon fill="none" stroke="black" points="58.9,-231.25 58.9,-254 542.9,-254 542.9,-231.25 58.9,-231.25"/>
+<text xml:space="preserve" text-anchor="start" x="63.9" y="-239.25" font-family="DejaVu Sans" font-size="10.00">FK_APP sa&#45;arm.elf, slot N: units shp@N, shq@N</text>
+<polygon fill="#dbe9f6" stroke="none" points="58.9,-208.5 58.9,-231.25 542.9,-231.25 542.9,-208.5 58.9,-208.5"/>
+<polygon fill="none" stroke="black" points="58.9,-208.5 58.9,-231.25 542.9,-231.25 542.9,-208.5 58.9,-208.5"/>
+<text xml:space="preserve" text-anchor="start" x="63.9" y="-216.5" font-family="DejaVu Sans" font-size="10.00">FK_APP sb&#45;arm.elf, slot N: units shp@N, global shc</text>
+<polygon fill="#dbe9f6" stroke="none" points="58.9,-185.75 58.9,-208.5 542.9,-208.5 542.9,-185.75 58.9,-185.75"/>
+<polygon fill="none" stroke="black" points="58.9,-185.75 58.9,-208.5 542.9,-208.5 542.9,-185.75 58.9,-185.75"/>
+<text xml:space="preserve" text-anchor="start" x="63.9" y="-193.75" font-family="DejaVu Sans" font-size="10.00">FK_APP shx&#45;arm.elf, global slot 0: unit shc (FK_LIBSHARE)</text>
 </g>
 <!-- store&#45;&gt;win -->
 <g id="edge1" class="edge">
 <title>store:up&#45;&gt;win:p</title>
-<path fill="none" stroke="#666666" d="M136.78,-317.25C87.62,-317.25 96.66,-108.48 141.72,-85.64"/>
-<polygon fill="#666666" stroke="#666666" points="142.22,-88.04 148.43,-83.99 141.05,-83.29 142.22,-88.04"/>
-<text xml:space="preserve" text-anchor="middle" x="140.58" y="-177.95" font-family="DejaVu Sans" font-size="9.00"> copied at start</text>
+<path fill="none" stroke="#666666" d="M57.9,-317.25C-2.33,-317.25 39.55,-238.78 58.9,-181.75 79.59,-120.74 82.6,-65.8 141.82,-61.19"/>
+<polygon fill="#666666" stroke="#666666" points="141.73,-63.64 148.64,-60.93 141.55,-58.75 141.73,-63.64"/>
+<text xml:space="preserve" text-anchor="middle" x="101.58" y="-155.2" font-family="DejaVu Sans" font-size="9.00"> copied at start</text>
 </g>
 <!-- store&#45;&gt;win -->
 <g id="edge2" class="edge">
 <title>store:uq&#45;&gt;win:q</title>
-<path fill="none" stroke="#666666" d="M464.53,-288.12C501.69,-288.12 488.31,-232.2 463.53,-204.5 419.96,-155.82 360.92,-235.44 317.65,-186.5 314.34,-182.75 314.36,-179.02 317.65,-175.25 356.82,-130.41 411,-201.89 450.4,-157.25 476.76,-127.39 491.99,-69.75 459.59,-61.79"/>
-<polygon fill="#666666" stroke="#666666" points="460.13,-59.39 452.9,-61.04 459.59,-64.26 460.13,-59.39"/>
+<path fill="none" stroke="#666666" d="M543.9,-288.12C591.18,-288.12 575.13,-216.34 542.9,-181.75 508.7,-145.05 351.92,-200.61 317.9,-163.75 314.51,-160.08 314.61,-156.27 317.9,-152.5 357.07,-107.66 411.25,-179.14 450.65,-134.5 477,-104.64 492.24,-47 459.83,-39.04"/>
+<polygon fill="#666666" stroke="#666666" points="460.38,-36.64 453.15,-38.29 459.83,-41.51 460.38,-36.64"/>
 </g>
 <!-- store&#45;&gt;win -->
 <g id="edge3" class="edge">
 <title>store:uc&#45;&gt;win:c</title>
-<path fill="none" stroke="#666666" d="M464.53,-265.38C512.24,-265.38 503.27,-63.14 459.63,-40.23"/>
-<polygon fill="#666666" stroke="#666666" points="460.26,-37.86 452.87,-38.5 459.04,-42.61 460.26,-37.86"/>
+<path fill="none" stroke="#666666" d="M543.9,-265.38C581.07,-265.38 563.02,-213 542.9,-181.75 524.35,-152.94 496.37,-131.31 465.94,-115.11"/>
+<polygon fill="#666666" stroke="#666666" points="467.27,-113.04 459.93,-112.02 465.03,-117.4 467.27,-113.04"/>
 </g>
 </g>
 </svg>

@@ -27,6 +27,10 @@
       "value": 64,
       "doc": "SRAM page frames of the TLB (16 x 4 KB frames; reduced for Pico 2 without PSRAM)"
     },
+    "frames_min_kb": {
+      "value": 64,
+      "doc": "the TLB's floor in the arena (Pico 2 lean: same as frames_kb, keeping the configured pool budget)"
+    },
     "max_procs": {
       "value": 3,
       "doc": "processes at once (Pico 2 lean: 3 slots)"
@@ -56,8 +60,8 @@
       "doc": "RISC-V root SRAM process pool (Pico 2 no-PSRAM)"
     },
     "l2_tables": {
-      "value": 32,
-      "doc": "L2 page tables in SRAM for the no-PSRAM Pico 2: 32 x 2 KB = 64 KB, covering a 32 MB virtual window"
+      "value": 48,
+      "doc": "2 KB page tables in SRAM (48 x 2 KB = 96 KB): 32 for the 32 MB window plus room for per-space L1/VMA tables"
     },
     "vram_window_mb": {
       "value": 32,
@@ -73,7 +77,7 @@
   "psram": {
     "app_area_base": {
       "value": "0x11080000",
-      "doc": "PSRAM app area (cached alias): app code; inside the free gap 0x11080000-0x110FFFFF"
+      "doc": "PSRAM app area (cached alias): cached-app globals (Cache Data) + fallback RAM code/temp stream workspace; inside the free gap 0x11080000-0x110FFFFF"
     },
     "app_area_kb": {
       "value": 512,
@@ -85,7 +89,7 @@
     },
     "app_area_blocks": {
       "value": 96,
-      "doc": "app-area blocks in use at once (one per running app, the file while it loads, sdbench)"
+      "doc": "app-area blocks in use at once (one per running app, the fallback file while it loads, stream workspace, sdbench)"
     },
     "lib_window_base": {
       "value": "0x11100000",
@@ -122,8 +126,8 @@
       "doc": "app store size (not used for code cache without PSRAM; flash commands/data files can use it)"
     },
     "flash_app_cache": {
-      "value": 0,
-      "doc": "1: cache linked apps in the flash app store; 0: disabled (pico2 lean profile)"
+      "value": 1,
+      "doc": "1: cache linked apps in the flash app store (streamed relocation; globals in the SRAM cache-globals region)"
     },
     "flash_data_files": {
       "value": 0,
@@ -134,8 +138,8 @@
       "doc": "1: cache raw .lib files in the 1 MB app store as FK_LIBFILE (keeps library files out of the 128 KB SRAM pool)"
     },
     "flash_cache_globals_kb": {
-      "value": 0,
-      "doc": "SRAM globals region for cached apps when no PSRAM is present (0: cache disabled)"
+      "value": 24,
+      "doc": "SRAM globals region for cached apps on Pico 2 without PSRAM (24 KB, same as WeAct)"
     }
   }
 }

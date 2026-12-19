@@ -1,3 +1,4 @@
+#let divider() = line(length: 100%, stroke: 0.5pt + luma(180))
 #show raw.where(block: true): it => block(breakable: false, width: 100%, fill: luma(245), inset: 6pt, radius: 3pt, it)
 // A table may continue on the next page (one taller than a page would
 // otherwise run off its bottom); its header row repeats.

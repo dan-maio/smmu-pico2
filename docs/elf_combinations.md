@@ -1,11 +1,11 @@
-> **Board profiles note:** This tree builds two no-PSRAM profiles from the same source and the selected JSON: **`pico2`** (default; standard Raspberry Pi Pico 2, RP2350A, 520 KB SRAM, 4 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config.json`) and **`weact-rp2350`** (WeAct RP2350B, 520 KB SRAM, 16 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config-weact-rp2350.json`). Both use microSD on **SPI0 GPIO16-19 (12 MHz)**; PSRAM-dependent features (PSRAM app area, PSRAM fast swap tier, PSRAM heap, PSRAM library windows) are **disabled** by `PICO2_NO_PSRAM=1`. The `weact-rp2350` profile enables the **flash app cache** (code/linked libraries in flash, globals in a 24 KB SRAM cache region) and **flash data files** (`flash put`, `sys_flash_map`/`mmap`) in its 12 MB app store at `0x10400000`; `pico2` keeps those disabled but uses its 1 MB app store at `0x10300000` for the **FK_LIBFILE library-file cache** (`flash_libfile_cache=1`), keeping `.lib` files out of the 128 KB SRAM pool. Unless stated otherwise, numbers below are the `pico2` profile: 32 MB VRAM window (32 SRAM L2 tables, 64 KB), 16 SRAM frames (64 KB), `max_procs = 3`, defaults 8 KB main stack / 4 KB heap / 2 KB thread stack, and SRAM pools 160 KB ARM / 128 KB RISC-V. The `weact-rp2350` profile has 24 SRAM frames (96 KB), `max_procs = 5`, defaults 12/6/3 KB, `uos_threads_per_proc = 2`, SRAM pools 160 KB ARM / 120 KB RISC-V, 24 KB SRAM cache globals, 16 MB Flash, and a 12 MB app store at `0x10400000` (the 32 MB window is unchanged). See [`README-PICO2.md`](../README-PICO2.md) for the full profile summary. Build with `cmake --preset weact-arm` / `weact-riscv` or `./shell.sh --board weact-rp2350 --root arm|riscv`.
+> **Board profiles note:** This tree builds two no-PSRAM profiles from the same source and the selected JSON: **`pico2`** (default; standard Raspberry Pi Pico 2, RP2350A, 520 KB SRAM, 4 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config.json`) and **`weact-rp2350`** (WeAct RP2350B, 520 KB SRAM, 16 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config-weact-rp2350.json`). Both use microSD on **SPI0 GPIO16-19 (12 MHz)**; PSRAM-dependent features (PSRAM app area, PSRAM fast swap tier, PSRAM heap, PSRAM library windows) are **disabled** by `PICO2_NO_PSRAM=1`. The `weact-rp2350` profile enables the **flash app cache** (code/linked libraries in flash, globals in a 24 KB SRAM cache region) and **flash data files** (`flash put`, `sys_flash_map`/`mmap`) in its 12 MB app store at `0x10400000`; `pico2` keeps those disabled but uses its 1 MB app store at `0x10300000` for the **FK_LIBFILE library-file cache** (`flash_libfile_cache=1`), keeping `.lib` files out of the 128 KB SRAM pool. Unless stated otherwise, numbers below are the `pico2` profile: 32 MB VRAM window (48 SRAM L2 tables, 64 KB), 16 SRAM frames (64 KB), `max_procs = 3`, defaults 8 KB main stack / 4 KB heap / 2 KB thread stack, and SRAM pools 160 KB ARM / 128 KB RISC-V. The `weact-rp2350` profile has 24 SRAM frames (96 KB), `max_procs = 5`, defaults 12/6/3 KB, `uos_threads_per_proc = 2`, SRAM pools 160 KB ARM / 120 KB RISC-V, 24 KB SRAM cache globals, 16 MB Flash, and a 12 MB app store at `0x10400000` (the 32 MB window is unchanged). See [`README-PICO2.md`](../README-PICO2.md) for the full profile summary. Build with `cmake --preset weact-arm` / `weact-riscv` or `./shell.sh --board weact-rp2350 --root arm|riscv`.
 
 # .ELF apps: the four ARM / RISC-V combinations
 
 This page explains, in plain words, what is special about an `.ELF` app in
 each of the four cases: an app of one ISA (ARM or RISC-V) on a root of
 the same or the other ISA. It describes the current tree (branch
-`micro-os-tlb-smmu-elf-opt`). For a step-by-step guide to writing an app, see
+`micro-os-tlb-smmu-elf-opt-dyn-share-stream_reloc`). For a step-by-step guide to writing an app, see
 `new_app.md`. For the C++ design, see `cpp_apps_design.md`.
 
 ## 1. The words used here
@@ -59,7 +59,7 @@ app's libraries from its undefined symbols (`sa-arm.elf`, `libraries.md`).
 - An ELF file for another machine is refused too, with "for neither ARM
   nor RISC-V".
 - The linker script `apps/app_elf.ld` merges the many small sections of
-  C/C++ into a few. The loader takes at most **48 sections**
+  C/C++ into a few. The loader takes at most **64 sections**
   (`MAX_SECTIONS`).
 - `app_entry` is the entry point. It comes from libunix's `crt0.c`, which
   calls `main (argc, argv)`. The OS refuses a file with no `app_entry`
@@ -67,9 +67,8 @@ app's libraries from its undefined symbols (`sa-arm.elf`, `libraries.md`).
 
 ### 3.2 Loading (always on Core 0)
 
-The loader is SCL's `scl::reloc` (`reloc::load_no_init`), running on
-Core 0. Core 0 loads guests too, before Core 1 runs them. The steps
-(`exec` in `main.cpp`):
+The loader is SCL's `scl::reloc`, running on Core 0. Core 0 loads guests
+too, before Core 1 runs them. The steps (`exec` in `main.cpp`):
 
 On standard Pico 2 **without PSRAM** (the active path):
 
@@ -201,9 +200,10 @@ is slower. `sys_vread` / `sys_vwrite` (one call per block) help most there.
     `crtend-rv.o`) and keeps `.eh_frame` (`apps/app_elf_eh.ld`).
     crtbegin's constructor registers the module's tables, its destructor
     drops them.
-  - The OS keeps the list of each process's tables (up to 18) and drops
-    what is left when the process ends (killed, a fault, an uncaught
-    exception), before its memory is reused.
+  - The OS keeps the list of each process's tables in the process's heap
+    (no fixed 18 cap; was up to 18) and drops what is left when the process
+    ends (killed, a fault, an uncaught exception), before its memory is
+    reused.
   - The kernel registers its own tables at boot; the two cores' lookups
     are serialised (`_Unwind_Find_FDE`, wrapped at link time).
   - An uncaught exception ends the app, not the OS.
@@ -362,7 +362,7 @@ is slower. `sys_vread` / `sys_vwrite` (one call per block) help most there.
 
 - **`./shell.sh --app` / `--all`** put apps on the card at build time.
   On this Pico 2 port `--all` (the default) builds the 52 seeded files:
-  the 14 built-in apps, 6 mat solvers, 12 shared-library test apps and 22
+  the 14 built-in apps, 6 mat solvers, 14 shared-library test apps and 22
   `.lib` fixtures (it does not run the Makefiles of the example folders).
   Use `--app FILE` to add prebuilt example apps such as `oper/` or `tpc/`.
 - **`./shell.sh --push FILE`** sends one file over the serial line. The
@@ -383,8 +383,8 @@ is slower. `sys_vread` / `sys_vwrite` (one call per block) help most there.
 On standard Pico 2 the lean boot (`PICO2_NO_PSRAM=1`) skips the full
 upstream PSRAM/flash self-test and enters the interactive shell after
 initializing clocks/UART/LED, Core 1 SMP, SD/FAT32, the 32 MB VRAM window
-with 32 SRAM L2 tables, and seeding the default 54 files (14 built-in apps,
-6 mat solvers, 12 shared-library test apps, 22 `.lib` fixtures).
+with 48 SRAM L2 tables, and seeding the default 58 files (14 built-in apps,
+6 mat solvers, 14 shared-library test apps, 22 `.lib` fixtures).
 
 Host-driven tests:
 
@@ -549,24 +549,19 @@ globals, heap and stack all live in one block of the SRAM pool.
     their C++ runtime, or from a shared library, would remove them from
     every app.
 
-### 9.11 RISC-V guests: a fixed heap, a linear frame lookup
+### 9.11 RISC-V guests: a linear frame lookup
 
 - **What:**
-  - a RISC-V guest's heap is what it declares (8 KB by default); it
-    doesn't grow, where a native app's grows from the pool;
+  - (its heap now grows: `RV_RPC_HEAP_GROW`, Core 0 gives regions as for
+    native apps)
   - a throw in a RISC-V guest searches the frame tables of all modules
     in turn, not a sorted table.
 - **Why:**
-  - `rv_sup` runs in 8 KB of SRAM and allocates nothing of its own: a
-    growing heap would need Core 0 to hand it pool blocks while the guest
-    runs.
   - libgcc sorts the tables with `malloc` on the first lookup; in `rv_sup`
     that memory would come from the heap of the task that throws first,
     and stay in use by the others. So `rv_sup` makes that `malloc` fail,
     and libgcc falls back to its linear search.
 - **How to relax:**
-  - Heap: declare a bigger one (`UNIX_APP_NEEDS`); or a mailbox call to
-    grow it, Core 0 giving a pool block as for native apps.
   - Lookup: a small static area in `rv_sup` for the sorted tables, or
     each module's table sorted at link time by Core 0 (as SCL does for
     ARM's `.ARM.exidx`). It only matters for code that throws often.
@@ -686,6 +681,38 @@ globals, heap and stack all live in one block of the SRAM pool.
   - Binary or base64 chunks would nearly double the speed, and a faster
     baud rate helps if the probe allows it.
   - A card reader is the fast path today.
+
+### 9.20 Streamed SCL relocation and app-store limits
+
+- **What:** SCL patch 0007 streams code from a random-access
+  `loader::byte_source` into one contiguous final run-address range, in
+  ascending chunk order, with the sorted `.ARM.exidx` appended at the end.
+  Fixed caps remain: `MAX_SECTIONS = 64` per module, `MAX_SET = 16` modules
+  (app + at most 15 libraries), freestanding/no heap in SCL. The caller
+  provides `scratch` (≥32 B), `exidx` scratch (8 B per entry, 4-byte
+  aligned), and the RAM area for writable sections. The loader does not
+  register unwind tables, run constructors, or commit/roll back flash store
+  metadata; the source must remain valid for later symbol/section queries.
+  Non-PIC `ET_REL` and supported ARM/RISC-V relocations only (no GOT/TLS).
+  The OS keeps 12 MB total app store (256 directory entries, 4 KB extents,
+  two 16 KB dir copies), max 48 PSRAM cached-app entries, fixed 256 KB
+  `Cache Data`, 64 KB per-slot library windows; seeded `.lib` ≤1 MB, seeded
+  app ≤12 MB, pushed file ≤216 KB; fallback still needs the whole file in
+  RAM (PSRAM app-area gap or SRAM pool).
+- **Why:** SCL is freestanding and uses fixed arrays for sections/modules;
+  a single ascending sink maps directly to the 4 KB flash sector writer
+  without rewriting flash; sorting exidx in RAM needs caller scratch;
+  scratch/data/FAT cache and globals/heap/stacks remain separate memory
+  users; the store/directory/cache caps are fixed code/board limits.
+- **How to relax:** increasing `MAX_SECTIONS`/`MAX_SET` needs SCL table
+  and ABI changes; scattering code or back-patching needs a random-write
+  store/loader design; exidx could use a smaller/streamed format; store
+  capacity needs a bigger store/directory layout; cache entries/Cache Data
+  need a dynamic manager; push size is bounded by the SRAM `rx` block;
+  fallback needs RAM staging or a streaming fallback. The reduced `huge`
+  fixture passed host and ARM board tests; the normal RISC-V image was
+  confirmed working with the final streaming fix (user report), with a slow
+  boot self-test/test run.
 
 ## 10. Open questions
 

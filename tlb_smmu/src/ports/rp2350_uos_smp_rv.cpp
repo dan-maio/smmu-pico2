@@ -96,6 +96,15 @@ namespace
   volatile bool g_core1_pmp_done = false;
 
   uint32_t         g_swap_bitmap[TLB_MAX_SWAP_SLOTS / 32u];
+  uint32_t g_swap_bitmap_words = sizeof (g_swap_bitmap) / sizeof (g_swap_bitmap[0]);
+  uint32_t
+  swap_bitmap_reserve (uint32_t slots)
+  {
+    if (slots > TLB_MAX_SWAP_SLOTS)
+      slots = TLB_MAX_SWAP_SLOTS;
+    g_swap_bitmap_words = (slots + 31u) / 32u;
+    return 0u;
+  }
 #ifndef TLB_SRAM_L2_TABLES
 #define TLB_SRAM_L2_TABLES 32u
 #endif
@@ -568,13 +577,16 @@ extern "C"
                                              : kPsramSwapBytes;
         if (bytes > kPsramSwapBytes)
           bytes = kPsramSwapBytes;
+        const uint32_t bm = swap_bitmap_reserve (kPsramSwapBytes >> TLB_PAGE_SHIFT);
+        if (bytes > kPsramSwapBytes - bm)
+          bytes = kPsramSwapBytes - bm;
         tlb_backend_memory_init (
             &g_swap_be, &g_psram_ctx,
             reinterpret_cast<void*> (kPsramUncached + kPsramSwapOff), bytes,
             false);
         tc.swap              = &g_swap_be;
         tc.swap_bitmap       = g_swap_bitmap;
-        tc.swap_bitmap_words = sizeof (g_swap_bitmap) / sizeof (g_swap_bitmap[0]);
+        tc.swap_bitmap_words = g_swap_bitmap_words;
       }
     else if (cfg->swap_kind == TLB_SWAP_SDCARD)
       {

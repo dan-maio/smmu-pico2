@@ -1,7 +1,7 @@
 ---
 title: "Pico 2 and WeAct RP2350B: build and test commands"
 subtitle: "All build, flash, automated-test and manual-test commands for both board profiles"
-date: "18 December 2026"
+date: "19 December 2026"
 ---
 
 # Pico 2 / WeAct build and test command reference
@@ -18,9 +18,11 @@ This project builds two profiles from the same source code:
 | UART0 | GPIO0 TX / GPIO1 RX | GPIO0 TX / GPIO1 RX |
 | LED | GPIO25 (`led_pin=25`) | GPIO25 (`led_pin=25`) |
 | microSD | SPI0 GPIO16–19, 12 MHz | SPI0 GPIO16–19, 12 MHz |
-| Flash app cache / data files | disabled | enabled (`flash put`, `sys_flash_map`/`mmap`) |
+| Flash app cache / data files | app cache enabled, data files disabled | app cache and data files enabled (`flash put`, `sys_flash_map`/`mmap`) |
 | Library-file cache | enabled (`FK_LIBFILE`, 1 MB app store) | enabled (`FK_LIBFILE`, 12 MB app store) |
-| SRAM frames | 16 × 4 KB = 64 KB | 24 × 4 KB = 96 KB |
+| SRAM arena (TLB floor + pool) | floor 64 KB; arena 224 KB ARM / 192 KB RV (56 / 48 frames) | floor 64 KB; arena 224 KB ARM / 184 KB RV (56 / 46 frames) |
+| L2 tables / window | 48 × 2 KB = 96 KB / 32 MB | 48 × 2 KB = 96 KB / 32 MB |
+| Cache globals | 24 KB SRAM | 24 KB SRAM |
 | Processes | 3 | 5 |
 | SRAM pools | 160 KB ARM / 128 KB RISC-V | 160 KB ARM / 120 KB RISC-V |
 
@@ -163,15 +165,15 @@ Run the two automated UART tests (`mux.py --test` then `test-shell.py`):
 ./shell.sh --board weact-rp2350 --root riscv --test
 ```
 
-`--test` implies `--all` (all built-in apps, solvers, shared-library test
-apps and `.lib` fixtures are seeded).
+`--test` implies `--all` (58 seeded files: built-in apps, solvers,
+`shm_cpp`, shared-library test apps and `.lib` fixtures).
 
 What is tested:
 
 | Test | Checks |
 |---|---|
-| `mux.py --test` | non-blocking `exec`/`spawn`, live `ps`/`kill`, `cpus=0+1`, dynamic PTY windows, headless app, keyboard input, SHM/IPC, `shm rm`, all SRAM frames free (`16/16` or `24/24`), 0 SD errors |
-| `test-shell.py` | `help`, `uname`, `echo`, FAT32 `write`/`cat`/`rm`, `exec hello`, `kill`, `spawn prod/cons`, `kill all`, 12 shared-library test apps (both ISAs), `vtest`, `ps`, `free`, `shm` at `0x61F00000`, unknown command, line editing/history |
+| `mux.py --test` | non-blocking `exec`/`spawn`, live `ps`/`kill`, `cpus=0+1`, dynamic PTY windows, headless app, keyboard input, SHM/IPC, `shm rm`, all SRAM arena frames free (`56/56` ARM, `48/48` Pico 2 RV, `46/46` WeAct RV), 0 SD errors |
+| `test-shell.py` | `help`, `uname`, `echo`, FAT32 `write`/`cat`/`rm`, `exec hello`, `kill`, `spawn prod/cons`, `kill all`, `shm_cpp`, 14 shared-library test apps (both ISAs, including fixed-VA `shx`), `vtest`, `ps`, `free`, `shm` at `0x61F00000`, unknown command, line editing/history |
 
 ## Run the test scripts alone (running board)
 
@@ -209,16 +211,17 @@ Expected on WeAct:
 - banner starts `WeAct RP2350B`
 - `Flash: JEDEC ..., 16 MB`
 - `Flash store: app cache on, data files on; 24 KB SRAM cache globals`
-- `free` shows `24/24` frames when idle, `Proc Pool` 160 KB ARM / 120 KB
-  RISC-V, `Cache Data : 24 KB`, `App Store : 12288 KB`
+- `free` shows `56/56` frames on ARM or `46/46` on RISC-V when idle,
+  `Proc Pool` 160 KB ARM / 120 KB RISC-V, `Cache Data : 24 KB`,
+  `App Store : 12288 KB`
 
 Expected on Pico 2:
 
 - banner starts `Pico 2`
 - `Flash: JEDEC ..., 4 MB`
-- `free` shows `16/16` frames, pool 160 KB ARM / 128 KB RISC-V, `App Store :
-  1024 KB`
-- no flash app-cache/data-file entries
+- `Flash store: app cache on; 24 KB SRAM cache globals` (data files off)
+- `free` shows `56/56` frames on ARM or `48/48` on RISC-V when idle, pool
+  160 KB ARM / 128 KB RISC-V, `Cache Data : 24 KB`, `App Store : 1024 KB`
 
 ## 5.2 Cross-ISA apps, vtest, processes
 
@@ -247,12 +250,14 @@ exec sa-arm.elf
 exec sb-arm.elf
 exec sh-cppsh-arm.elf
 exec cb-arm.elf
+exec shx-arm.elf
 exec myl-fmif-myl1-myl2-arm.elf
 exec pc-prov-cons-arm.elf
 exec sa-riscv.elf
 exec sb-riscv.elf
 exec sh-cppsh-riscv.elf
 exec cb-riscv.elf
+exec shx-riscv.elf
 exec myl-fmif-myl1-myl2-riscv.elf
 exec pc-prov-cons-riscv.elf
 ```

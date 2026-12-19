@@ -64,6 +64,8 @@
 #include <type_traits>
 #include <optional>
 #include "reloc/reloc-loader.hpp"
+#include "loader/byte-source.hpp"
+#include "loader/sources/memory-byte-source.hpp"
 #include "scl/log.h"
 #include "scl/os-hooks.h"
 #include "scl/unwind-exidx.h"
@@ -310,7 +312,15 @@ shprintf (const char* fmt, ...)
  * Kernel state: 128 KB SRAM frame pool, 16 MB linker VRAM buffer, FAT32 vol
  * ------------------------------------------------------------------------- */
 
-static uint8_t s_frames[FRAMES_KB << 10] __attribute__ ((aligned (4096)));
+/* One SRAM arena for the TLB frames and the process pool
+ * (docs/dynamic_design.md 5.1): the TLB uses every 4 KB frame of it that
+ * no pool block covers, and lends the pool the frames under each block it
+ * takes (evicting their pages first); it always keeps FRAMES_MIN_KB. */
+constexpr uint32_t kArenaBytes  = (FRAMES_KB + SRAM_POOL_KB) * 1024u;
+constexpr uint32_t kArenaFrames = kArenaBytes >> 12;
+constexpr uint32_t kFloorFrames = FRAMES_MIN_KB >> 2;
+static_assert (kArenaFrames <= TLB_MAX_FRAMES, "os_config.json: frames_kb + sram_pool_kb above TLB_MAX_FRAMES x 4 KB");
+static uint8_t s_sram[kArenaBytes] __attribute__ ((aligned (4096)));
 
 /* 16 MB linker-placed kernel VRAM scratch array (.vram_bss, 0 B SRAM at boot). */
 TLB_VRAM_BSS static uint32_t g_kbuf_vram[256u << 10]; /* 1 MB in the lean Pico 2 build */
@@ -410,6 +420,13 @@ struct proc_slot_t
    * (UNIX_APP_NEEDS, or the defaults); freed when the slot is reaped. */
   uint8_t*       blk;
   uint32_t       blk_len;
+  /* Its main stack, a block of its own (docs/dynamic_design.md 10.3: only
+   * the biggest piece must be contiguous); null: the stack is the end of
+   * blk (an app without PSRAM, whose code is in blk too). */
+  uint8_t*       stack_blk;
+  /* Where blk came from: the SRAM pool, or (ARM root, when the pool has no
+   * gap for it) the PSRAM heap area. */
+  struct blk_area_t* blk_area;
   uint8_t*       stack_lo; /* the main stack: [stack_lo, stack_lo + stack_sz) */
   uint32_t       stack_sz;
   /* The second thread's stack (thread_create): a pool block taken then,
@@ -472,6 +489,14 @@ struct proc_slot_t
   uint32_t       ux[LIB_HDR_MAX];
   uint8_t        nux;
   uint8_t        nlibs;
+  /* SMMU-aliased globally shared libraries of this process (FK_LIBSHARE):
+   * refs to their global store entries; their fixed data VAs and metadata
+   * are read from the entry header at launch. */
+  struct proc_share_t
+  {
+    uint32_t extent, generation;
+  } shares[LIB_HDR_MAX];
+  uint8_t        nshares;
   uint8_t*       heap_lo;     /* [heap_lo, heap_hi): the process heap's first region, */
   uint8_t*       heap_hi;     /* in its pool block (between globals and main stack) */
   /* The regions the heap grew by (native ARM apps): blocks taken when a
@@ -483,15 +508,32 @@ struct proc_slot_t
     struct blk_area_t*        area; /* where the block came from */
   }              xheap[kHeapGrowRegions];
   uint8_t        nxheap;
-  struct { void (*fn) (void*); void* arg; } atx[16]; /* __aeabi_atexit & co */
-  uint8_t        natx;
+  /* Measured (memstat, docs/dynamic_design.md 10.5): the heap's bytes in
+   * use (blocks with their headers) and their peak, native .ELF apps; the
+   * most of its second thread's stack used. */
+  uint32_t       heap_used;
+  uint32_t       heap_peak;
+  uint32_t       tstack_hw;
+  /* __aeabi_atexit & co: a list (last registered first) whose nodes come
+   * from the process's own heap: no limit, nothing in SRAM when unused. */
+  struct atx_node
+  {
+    void (*fn) (void*);
+    void*     arg;
+    atx_node* next;
+  }*             atx;
   /* C++ exceptions (step 2): libsupc++'s per-thread state (caught list,
    * uncaught count, propagating list: 12 B), one per thread of the app. */
   uint32_t       eh_globals[kMaxThreadsPerProc][3];
   /* RISC-V: the frame tables its modules registered (crtbegin.o's
-   * constructor), dropped when it ends if their destructor did not. */
-  const void*    eh_frames[LIB_HDR_MAX + 2u];
-  uint8_t        neh;
+   * constructor), dropped when it ends if their destructor did not: a
+   * list whose nodes come from the process's heap (no limit). */
+  struct eh_node
+  {
+    const void* begin;
+    eh_node*    next;
+  }*             eh;
+  uint16_t       neh;
   /* Threads made through the µOS++ API (th[2..]): the stack the OS took
    * for each from the slot heap (null: the app gave one), and the order
    * they were made in. */
@@ -504,6 +546,10 @@ struct proc_slot_t
 };
 
 static proc_slot_t      s_procs[kMaxProcs];
+static void memstat_fill (void* lo, uint32_t len);  /* memstat, below */
+static void memstat_tstack (proc_slot_t* p);
+struct app_needs_t;
+static void memstat_size (const char* name, bool guest, app_needs_t& nd);
 static uint32_t         s_next_pid          = 1u;
 static thread*          g_shell_thread      = nullptr;
 static thread*          g_guest_proxy_thread   = nullptr;
@@ -676,11 +722,13 @@ app_rgn_alloc (uint8_t* lo, uint8_t* hi, uint32_t want)
  * else at least `need`; the SRAM pool first, then the PSRAM heap area.
  * *got: the size taken; *area: where to give it back. Null: no room. */
 static uint8_t* heap_grow_take (uint32_t len, uint32_t need, uint32_t* got, blk_area_t** area);
+static uint32_t g_guest_heap_grows; /* regions given to guests' heaps (RV_RPC_HEAP_GROW) */
 static void     heap_grow_give (blk_area_t* area, void* blk);
+static bool     psram_heap_ok (void);
 
 /* Called with the kernel lock held (app_malloc, the µOS++ resource). */
 static void*
-app_heap_alloc (proc_slot_t* p, size_t n)
+app_heap_alloc_raw (proc_slot_t* p, size_t n)
 {
   if (n > (16u << 20)) /* more than any area */
     return nullptr;
@@ -709,6 +757,22 @@ app_heap_alloc (proc_slot_t* p, size_t n)
   app_rgn_init (blk, blk + len);
   p->xheap[p->nxheap++] = proc_slot_t::heap_rgn_t{ blk, blk + len, area };
   return app_rgn_alloc (blk, blk + len, want);
+}
+
+/* app_heap_alloc_raw, counted: the bytes in use and their peak. */
+static void*
+app_heap_alloc (proc_slot_t* p, size_t n)
+{
+  void* q = app_heap_alloc_raw (p, n);
+  if (q != nullptr)
+    {
+      const app_blk_t* b = reinterpret_cast<const app_blk_t*> (static_cast<uint8_t*> (q)
+                                                               - sizeof (app_blk_t));
+      p->heap_used += b->size + sizeof (app_blk_t);
+      if (p->heap_used > p->heap_peak)
+        p->heap_peak = p->heap_used;
+    }
+  return q;
 }
 
 /* The region of the heap that holds ptr: 0 = the first, i + 1 = xheap[i];
@@ -747,6 +811,8 @@ app_heap_release (proc_slot_t* p, void* ptr)
   app_blk_t* b = app_heap_block (p, ptr);
   if (b == nullptr)
     return;
+  const uint32_t nb = b->size + sizeof (app_blk_t);
+  p->heap_used      = p->heap_used > nb ? p->heap_used - nb : 0u;
   b->used     = 0u;
   const int r = app_heap_rgn (p, ptr);
   if (r <= 0)
@@ -946,7 +1012,9 @@ app_new (size_t n)
 {
   void* q = app_malloc (n);
   if (!q)
-    app_fatal ("out of memory in operator new (the heap cannot grow: the SRAM pool and the PSRAM heap area are full)");
+    app_fatal (psram_heap_ok ()
+                   ? "out of memory in operator new (the heap cannot grow: the SRAM pool and the PSRAM heap area are full)"
+                   : "out of memory in operator new (the heap cannot grow: the SRAM pool is full)");
   return q;
 }
 static void*
@@ -974,15 +1042,25 @@ app_pure_virtual (void)
  * (ARM EABI), __cxa_atexit or atexit (-fno-use-cxa-atexit). They run in
  * reverse order when app_entry returns. */
 static int
+app_atexit_push (proc_slot_t* p, void (*fn) (void*), void* arg)
+{
+  if (!p)
+    return -1;
+  scheduler::kernel_critical_section scs;
+  auto* n = static_cast<proc_slot_t::atx_node*> (app_heap_alloc (p, sizeof (proc_slot_t::atx_node)));
+  if (!n)
+    return -1; /* its heap is full */
+  n->fn   = fn;
+  n->arg  = arg;
+  n->next = p->atx;
+  p->atx  = n;
+  return 0;
+}
+
+static int
 app_atexit_add (void (*fn) (void*), void* arg)
 {
-  proc_slot_t* p = app_self ();
-  if (!p || p->natx >= sizeof (p->atx) / sizeof (p->atx[0]))
-    return -1;
-  p->atx[p->natx].fn  = fn;
-  p->atx[p->natx].arg = arg;
-  p->natx++;
-  return 0;
+  return app_atexit_push (app_self (), fn, arg);
 }
 static int
 app_aeabi_atexit (void* arg, void (*fn) (void*), void*)
@@ -1141,33 +1219,49 @@ __wrap__Unwind_Find_FDE (void* pc, dwarf_eh_bases* bases)
 static void
 app_register_frame_info (const void* begin, void* ob)
 {
-  proc_slot_t* p = app_self ();
-  s_eh_mtx.lock ();
-  if (p && p->neh < sizeof (p->eh_frames) / sizeof (p->eh_frames[0]))
+  proc_slot_t*           p = app_self ();
+  proc_slot_t::eh_node* n = nullptr;
+  if (p)
     {
-      p->eh_frames[p->neh++] = begin;
+      scheduler::kernel_critical_section scs;
+      n = static_cast<proc_slot_t::eh_node*> (app_heap_alloc (p, sizeof (proc_slot_t::eh_node)));
+    }
+  s_eh_mtx.lock ();
+  if (n)
+    {
+      n->begin = begin;
+      n->next  = p->eh;
+      p->eh    = n;
+      p->neh++;
       __register_frame_info (begin, ob);
     }
   else if (p)
-    shprintf ("[%s] too many modules with exceptions: frames of %p not registered\n",
-              p->name, begin);
+    shprintf ("[%s] its heap is full: frames of %p not registered\n", p->name, begin);
   s_eh_mtx.unlock ();
 }
 
 static void*
 app_deregister_frame_info (const void* begin)
 {
-  proc_slot_t* p  = app_self ();
-  void*        ob = nullptr;
+  proc_slot_t*           p    = app_self ();
+  void*                  ob   = nullptr;
+  proc_slot_t::eh_node*  gone = nullptr;
   s_eh_mtx.lock ();
-  for (unsigned i = 0u; p && i < p->neh; ++i)
-    if (p->eh_frames[i] == begin)
+  for (proc_slot_t::eh_node** pp = p ? &p->eh : nullptr; pp && *pp; pp = &(*pp)->next)
+    if ((*pp)->begin == begin)
       {
-        ob                = __deregister_frame_info (begin);
-        p->eh_frames[i]   = p->eh_frames[--p->neh];
+        ob   = __deregister_frame_info (begin);
+        gone = *pp;
+        *pp  = gone->next;
+        p->neh--;
         break;
       }
   s_eh_mtx.unlock ();
+  if (gone)
+    {
+      scheduler::kernel_critical_section scs;
+      app_heap_release (p, gone);
+    }
   return ob;
 }
 
@@ -1176,8 +1270,10 @@ static void
 app_eh_frames_drop (proc_slot_t* p)
 {
   s_eh_mtx.lock ();
-  while (p->neh != 0u)
-    (void)__deregister_frame_info (p->eh_frames[--p->neh]);
+  for (proc_slot_t::eh_node* n = p->eh; n != nullptr; n = n->next)
+    (void)__deregister_frame_info (n->begin); /* the nodes go with the heap */
+  p->eh  = nullptr;
+  p->neh = 0u;
   s_eh_mtx.unlock ();
 }
 
@@ -1523,7 +1619,9 @@ uos_stack_for (thread::attributes& a)
   n       = (n + 7u) & ~static_cast<std::size_t> (7u);
   void* s = app_malloc (n);
   if (!s)
-    app_fatal ("out of memory for a thread stack (the heap cannot grow: the SRAM pool and the PSRAM heap area are full)");
+    app_fatal (psram_heap_ok ()
+                   ? "out of memory for a thread stack (the heap cannot grow: the SRAM pool and the PSRAM heap area are full)"
+                   : "out of memory for a thread stack (the heap cannot grow: the SRAM pool is full)");
   a.th_stack_address    = s;
   a.th_stack_size_bytes = n;
   return s;
@@ -1708,7 +1806,8 @@ uos_proc_end (proc_slot_t* p)
   for (unsigned r = 0u; r <= p->nxheap; ++r)
     {
       const uint8_t* lo = (r == 0u) ? p->blk : p->xheap[r - 1u].lo;
-      const uint8_t* hi = (r == 0u) ? p->stack_lo : p->xheap[r - 1u].hi;
+      const uint8_t* hi = (r == 0u) ? (p->stack_blk ? p->blk + p->blk_len : p->stack_lo)
+                                    : p->xheap[r - 1u].hi;
       uos_clock_sweep (sysclock.steady_list (), lo, hi);
       uos_clock_sweep (hrclock.steady_list (), lo, hi);
       uos_clock_sweep (rtclock.steady_list (), lo, hi);
@@ -1748,7 +1847,6 @@ app_export_resolve (void*, std::string_view name)
  * ------------------------------------------------------------------------- */
 
 constexpr unsigned kMaxLibs     = 16u; /* in one app's group */
-constexpr unsigned kMaxLibFiles = 24u; /* library files of the ISA looked at */
 /* Pool bytes kept free while loading an app when its .lib files live in the
  * flash app store: libfile_get needs a flash_obj_hdr (~1.8 KB), extent_alloc
  * an interval table (~2 KB), the card copy a sector buffer (~4 KB) and the
@@ -1759,6 +1857,16 @@ static_assert (kMaxLibs == static_cast<unsigned> (reloc::MAX_SET),
                "kMaxLibs: one scl::reloc module set");
 static_assert (LIB_WINDOW_BASE == 0x11100000u && kMaxProcs * LIB_WINDOW_KB <= LIB_AREA_KB,
                "the library windows: max_procs x lib_window_kb in lib_area_kb (os_config.json)");
+/* SMMU-aliased globally shared libraries (docs/libraries.md, PIC.md section
+ * 8): fixed virtual data addresses in the 15 MB window 0x6F000000-0x6FEFFFFF
+ * below the top 1 MB named SHM. The first page is the fixed __unix_sys word
+ * each process patches with tlb_write; the rest holds one fixed range per
+ * FK_LIBSHARE unit. */
+constexpr uint32_t kShareSysVa = TLB_LIB_FIXED_BASE;
+constexpr uint32_t kShareVaBase = TLB_LIB_FIXED_BASE + TLB_PAGE_SIZE;
+constexpr uint32_t kShareVaEnd  = TLB_LIB_FIXED_END;
+static_assert (kShareVaEnd == 0x60000000u + VRAM_WINDOW_SIZE - TLB_SHM_REGION_SIZE,
+               "the fixed shared-library data window ends at the named SHM window (posix.h)");
 
 /* The start of the slot's library window: the libraries' __unix_sys and
  * their constructors and destructors (lib_hdr_t, rv_bridge.h: a guest's
@@ -1819,6 +1927,8 @@ struct unit_ref_t
 {
   uint32_t extent, generation;
   uint32_t exp, nexp;
+  uint32_t share_va, share_bytes; /* FK_LIBSHARE fixed data VA, else 0 */
+  bool     share;                 /* SMMU-aliased global unit, not per slot */
 };
 
 /* How an app and its libraries are linked (the symbol_source context). An
@@ -1885,46 +1995,211 @@ link_resolve (void* ctx, std::string_view name)
   return loader::unexpected (loader::error::SYMBOL_NOT_FOUND);
 }
 
-static uint32_t
-elf_rd32 (const uint8_t* f, uint32_t flen, uint32_t o)
+/* A read-only view of an ELF file, either in memory (RAM or flash XIP) or
+ * behind a streaming byte source (an on-card file). */
+struct elf_view
 {
-  uint32_t v = 0u;
-  if (o + 4u <= flen)
-    std::memcpy (&v, f + o, 4u);
-  return v;
+  const uint8_t*           f;
+  uint32_t                 n;
+  loader::byte_source*     s;
+
+  elf_view () : f (nullptr), n (0u), s (nullptr) {}
+  elf_view (const uint8_t* p, uint32_t len) : f (p), n (len), s (nullptr) {}
+  explicit elf_view (loader::byte_source* src)
+      : f (nullptr), n (src ? static_cast<uint32_t> (src->size ()) : 0u), s (src)
+  {
+  }
+  uint32_t
+  size () const
+  {
+    return n;
+  }
+  bool
+  read (uint32_t off, void* dst, uint32_t len) const
+  {
+    if (off > n || len > n - off)
+      return false;
+    if (len == 0u)
+      return true;
+    if (s != nullptr)
+      {
+        auto r = s->read_at (off, std::span<std::byte> (static_cast<std::byte*> (dst), len));
+        return static_cast<bool> (r);
+      }
+    std::memcpy (dst, f + off, len);
+    return true;
+  }
+  uint32_t
+  rd32 (uint32_t o) const
+  {
+    uint32_t v = 0u;
+    if (read (o, &v, 4u))
+      return v;
+    return 0u;
+  }
+  uint32_t
+  rd16 (uint32_t o) const
+  {
+    uint16_t v = 0u;
+    if (read (o, &v, 2u))
+      return v;
+    return 0u;
+  }
+  uint32_t
+  rd8 (uint32_t o) const
+  {
+    uint8_t v = 0u;
+    if (read (o, &v, 1u))
+      return v;
+    return 0u;
+  }
+};
+
+/* A FAT32 root file as a loader::byte_source: random reads through the
+ * cluster map, one FAT sector cache, s_fs_mtx held per read. */
+class fat_byte_source final : public loader::byte_source
+{
+public:
+  fat_byte_source (fat32_file_t* file, const uint32_t* map, uint32_t count)
+      : f_ (file), map_ (map), count_ (count)
+  {
+  }
+  std::size_t
+  size () const noexcept override
+  {
+    return f_->size;
+  }
+  loader::result<void>
+  read_at (std::size_t offset, std::span<std::byte> out) noexcept override
+  {
+    if (offset > f_->size || out.size () > f_->size - offset)
+      return loader::unexpected (loader::error::SHORT_READ);
+    if (out.empty ())
+      return {};
+    s_fs_mtx.lock ();
+    const int r = fat32_file_read_at (f_, map_, count_, static_cast<uint32_t> (offset),
+                                      out.data (), static_cast<uint32_t> (out.size ()));
+    s_fs_mtx.unlock ();
+    if (r != 0)
+      return loader::unexpected (loader::error::SHORT_READ);
+    return {};
+  }
+
+private:
+  fat32_file_t* f_;
+  const uint32_t* map_;
+  uint32_t count_;
+};
+
+static bool
+elf_read_name (const elf_view& v, uint32_t soff, uint32_t ssize, uint32_t no, char* out,
+               uint32_t cap)
+{
+  if (cap == 0u || no >= ssize)
+    return false;
+  const uint32_t take = (ssize - no < cap) ? ssize - no : cap;
+  if (!v.read (soff + no, out, take))
+    return false;
+  for (uint32_t i = 0u; i < take; ++i)
+    if (out[i] == '\0')
+      return true;
+  return false;
 }
 
-static uint32_t
-elf_rd16 (const uint8_t* f, uint32_t flen, uint32_t o)
+static bool
+elf_name_equals (const elf_view& v, uint32_t soff, uint32_t ssize, uint32_t no,
+                 const char* want)
 {
-  return (o + 2u <= flen) ? static_cast<uint32_t> (f[o] | (f[o + 1u] << 8)) : 0u;
+  const size_t wlen = std::strlen (want);
+  if (no >= ssize || wlen >= ssize - no)
+    return false;
+  char b[64];
+  size_t at = 0u;
+  while (at <= wlen)
+    {
+      uint32_t need = static_cast<uint32_t> (wlen + 1u - at);
+      if (need > sizeof b)
+        need = sizeof b;
+      if (!v.read (soff + no + static_cast<uint32_t> (at), b, need))
+        return false;
+      for (uint32_t i = 0u; i < need; ++i)
+        {
+          const size_t k = at + i;
+          if (k == wlen)
+            return b[i] == '\0';
+          if (b[i] != want[k])
+            return false;
+        }
+      at += need;
+    }
+  return false;
 }
 
-/* Calls fn (name, defined) for each global or weak symbol of the ELF
- * relocatable file f (flen bytes); fn returns false to stop. */
-template <class F>
-static void
-elf_each_global (const uint8_t* f, uint32_t flen, F fn)
+/* Whether the ELF relocatable file has a non-empty named section (for the
+ * .unix_share marker of a fixed-VA shared library). */
+static bool
+elf_has_section (const elf_view& f, const char* want)
 {
-  const uint32_t shoff = elf_rd32 (f, flen, 32u), shentsize = elf_rd16 (f, flen, 46u),
-                 shnum = elf_rd16 (f, flen, 48u);
+  if (f.size () < 52u)
+    return false;
+  const uint32_t shoff = f.rd32 (32u), shentsize = f.rd16 (46u), shnum = f.rd16 (48u),
+                 shstrndx = f.rd16 (50u);
+  if (shentsize < 40u || shstrndx >= shnum || shnum == 0u)
+    return false;
+  const uint32_t str_sh = shoff + shstrndx * shentsize;
+  if (str_sh + 40u > f.size ())
+    return false;
+  const uint32_t stroff = f.rd32 (str_sh + 16u);
+  const uint32_t strsz  = f.rd32 (str_sh + 20u);
+  if (stroff + strsz > f.size ())
+    return false;
   for (uint32_t i = 0u; i < shnum; ++i)
     {
       const uint32_t sh = shoff + i * shentsize;
-      if (elf_rd32 (f, flen, sh + 4u) != 2u) /* SHT_SYMTAB */
+      if (sh + 40u > f.size ())
+        return false;
+      const uint32_t no = f.rd32 (sh);
+      if (no >= strsz || f.rd32 (sh + 20u) == 0u)
         continue;
-      const uint32_t off = elf_rd32 (f, flen, sh + 16u), size = elf_rd32 (f, flen, sh + 20u);
-      const uint32_t ssh  = shoff + elf_rd32 (f, flen, sh + 24u) * shentsize;
-      const uint32_t soff = elf_rd32 (f, flen, ssh + 16u), ssize = elf_rd32 (f, flen, ssh + 20u);
-      if (off + size > flen || soff + ssize > flen || ssize == 0u || f[soff + ssize - 1u] != 0u)
+      if (elf_name_equals (f, stroff, strsz, no, want))
+        return true;
+    }
+  return false;
+}
+
+/* Calls fn (name, defined) for each global or weak symbol of the ELF
+ * relocatable file f; fn returns false to stop. */
+template <class F>
+static void
+elf_each_global (const elf_view& f, F fn)
+{
+  const uint32_t shoff = f.rd32 (32u), shentsize = f.rd16 (46u), shnum = f.rd16 (48u);
+  for (uint32_t i = 0u; i < shnum; ++i)
+    {
+      const uint32_t sh = shoff + i * shentsize;
+      if (f.rd32 (sh + 4u) != 2u) /* SHT_SYMTAB */
+        continue;
+      const uint32_t off = f.rd32 (sh + 16u), size = f.rd32 (sh + 20u);
+      const uint32_t ssh  = shoff + f.rd32 (sh + 24u) * shentsize;
+      const uint32_t soff = f.rd32 (ssh + 16u), ssize = f.rd32 (ssh + 20u);
+      if (off + size > f.size () || soff + ssize > f.size () || ssize == 0u
+          || f.rd8 (soff + ssize - 1u) != 0u)
         return;
       for (uint32_t o = 16u; o + 16u <= size; o += 16u)
         {
-          const uint32_t sy = off + o;
-          const uint32_t nm = elf_rd32 (f, flen, sy);
-          if ((f[sy + 12u] >> 4) == 0u || nm == 0u || nm >= ssize) /* STB_LOCAL */
+          uint8_t        sy[16];
+          if (!f.read (off + o, sy, 16u))
+            return;
+          const uint32_t nm = static_cast<uint32_t> (sy[0]) | (static_cast<uint32_t> (sy[1]) << 8)
+                              | (static_cast<uint32_t> (sy[2]) << 16)
+                              | (static_cast<uint32_t> (sy[3]) << 24);
+          if ((sy[12] >> 4) == 0u || nm == 0u || nm >= ssize) /* STB_LOCAL */
             continue;
-          if (!fn (reinterpret_cast<const char*> (f + soff + nm), elf_rd16 (f, flen, sy + 14u) != 0u))
+          char nb[256];
+          if (!elf_read_name (f, soff, ssize, nm, nb, sizeof nb))
+            continue;
+          const uint32_t shndx = static_cast<uint32_t> (sy[14]) | (sy[15] << 8);
+          if (!fn (nb, shndx != 0u))
             return;
         }
       return;
@@ -1932,10 +2207,10 @@ elf_each_global (const uint8_t* f, uint32_t flen, F fn)
 }
 
 static bool
-elf_defines (const uint8_t* f, uint32_t flen, const char* name)
+elf_defines (const elf_view& f, const char* name)
 {
   bool found = false;
-  elf_each_global (f, flen, [&] (const char* n, bool def) {
+  elf_each_global (f, [&] (const char* n, bool def) {
     found = def && std::strcmp (n, name) == 0;
     return !found;
   });
@@ -1947,13 +2222,15 @@ struct lib_file_t
   char           name[FAT32_NAME_MAX];
   uint32_t       size;
   const uint8_t* f; /* read, and of the ISA; else null */
+  bool           taken; /* in the app's group */
+  bool           share; /* carries the .unix_share fixed-VA marker */
 };
 
 struct lib_list_t
 {
-  lib_file_t* v;
+  lib_file_t* v;   /* null: only count them */
   unsigned    n;
-  unsigned    more; /* past kMaxLibFiles */
+  unsigned    cap;  /* entries of v */
   const char* suf;  /* "-arm.lib" or "-riscv.lib" */
 };
 
@@ -1967,14 +2244,18 @@ lib_list_cb (const fat32_dirent_info_t* e, void* ctx)
   const size_t n = std::strlen (e->name), ns = std::strlen (suf);
   if ((e->attr & 0x10u) != 0u || n <= ns || strcasecmp (e->name + n - ns, suf) != 0)
     return;
-  if (l->n == kMaxLibFiles)
+  if (l->v == nullptr)
     {
-      l->more++;
+      l->n++;
       return;
     }
+  if (l->n == l->cap) /* a file added between the two passes */
+    return;
   std::snprintf (l->v[l->n].name, sizeof l->v[l->n].name, "%s", e->name);
   l->v[l->n].size = e->size;
-  l->v[l->n].f    = nullptr;
+  l->v[l->n].f     = nullptr;
+  l->v[l->n].taken = false;
+  l->v[l->n].share = false;
   l->n++;
 }
 
@@ -1982,16 +2263,15 @@ static const char* scl_error_name (loader::error e);
 
 /* The bytes of the SHT_ARM_EXIDX sections of one relocatable file. */
 static uint32_t
-elf_exidx_bytes (const uint8_t* f, uint32_t flen)
+elf_exidx_bytes (const elf_view& f)
 {
-  const uint32_t shoff = elf_rd32 (f, flen, 32u), shentsize = elf_rd16 (f, flen, 46u),
-                 shnum = elf_rd16 (f, flen, 48u);
+  const uint32_t shoff = f.rd32 (32u), shentsize = f.rd16 (46u), shnum = f.rd16 (48u);
   uint32_t       n     = 0u;
   for (uint32_t i = 0u; i < shnum; ++i)
     {
       const uint32_t sh = shoff + i * shentsize;
-      if (elf_rd32 (f, flen, sh + 4u) == 0x70000001u) /* SHT_ARM_EXIDX */
-        n += elf_rd32 (f, flen, sh + 20u);
+      if (f.rd32 (sh + 4u) == 0x70000001u) /* SHT_ARM_EXIDX */
+        n += f.rd32 (sh + 20u);
     }
   return n;
 }
@@ -2018,6 +2298,8 @@ struct lib_scan_t
   bool               reach[kMaxLibs][kMaxLibs]; /* q depends on d, through others too */
   bool               app_dep[kMaxLibs];         /* q imports from the app */
   bool               shared[kMaxLibs];
+  bool               share[kMaxLibs]; /* the .unix_share fixed-VA marker */
+  bool               unit_share[kMaxLibs]; /* unit uses fixed-VA shared data */
   uint8_t            unit[kMaxLibs]; /* q's unit */
   unsigned           nunits;
   uint8_t            uorder[kMaxLibs]; /* units, one after those it imports from */
@@ -2031,14 +2313,16 @@ static lib_scan_t s_scan;
 static bool           libfile_store_ok (void);
 static const uint8_t* libfile_get (const char* name, uint32_t size);
 static void           pins_clear (void);
+static void           pins_use (uint32_t* at, unsigned cap);
 
-/* For the app file `app` (alen bytes; `guest`: of the other ISA, run on
- * Core 1): find the libraries it needs, of its ISA. `area` holds the app
- * file at `top`; below it go two module sets, then the library files
- * (code_at: the lowest offset they may use). -1: an error, printed. */
+/* For the app file `app` (`guest`: of the other ISA, run on Core 1): find
+ * the libraries it needs, of its ISA. `area` is a workspace of `top` bytes
+ * (below `top` go two module sets, then the library list and pins; without
+ * the app store the library files themselves are read down to code_at).
+ * -1: an error, printed. */
 static int
-lib_scan (const char* filename, const uint8_t* app, uint32_t alen, uint8_t* area,
-          uint32_t code_at, uint32_t top, bool guest, lib_scan_t* s)
+lib_scan (const char* filename, const elf_view& app, uint8_t* area, uint32_t code_at,
+          uint32_t top, bool guest, lib_scan_t* s)
 {
   s->n        = 0u;
   s->nunits   = 0u;
@@ -2048,7 +2332,7 @@ lib_scan (const char* filename, const uint8_t* app, uint32_t alen, uint8_t* area
   const bool     rv_app  = guest != (ROOT_RV != 0);
   const uint16_t machine = rv_app ? 243u : 40u;
   unsigned       need    = 0u;
-  elf_each_global (app, alen, [&] (const char* n, bool def) {
+  elf_each_global (app, [&] (const char* n, bool def) {
     need += (!def && !lib_os_has (guest, n)) ? 1u : 0u;
     return true;
   });
@@ -2064,12 +2348,29 @@ lib_scan (const char* filename, const uint8_t* app, uint32_t alen, uint8_t* area
   const uint32_t set_at = (top - 2u * set_bytes) & ~7u;
   s->set[0]             = new (area + set_at) reloc::module_set{};
   s->set[1]             = new (area + set_at + set_bytes) reloc::module_set{};
-  static lib_file_t files[kMaxLibFiles];
-  lib_list_t        ll{ files, 0u, 0u, rv_app ? "-riscv.lib" : "-arm.lib" };
-  uint32_t          lo = set_at;
+  /* The root folder's library files: counted, then listed in the area
+   * below the module sets (no fixed number, no SRAM), with the store
+   * entries the exec pins next to them. */
+  lib_list_t ll{ nullptr, 0u, 0u, rv_app ? "-riscv.lib" : "-arm.lib" };
+  s_fs_mtx.lock ();
+  (void)fat32_list_root (&g_fs, lib_list_cb, &ll);
+  s_fs_mtx.unlock ();
+  const unsigned nfiles   = ll.n;
+  const uint32_t pins_at  = (set_at - (nfiles + kMaxLibs) * 4u) & ~7u;
+  const uint32_t list_at  = (pins_at - nfiles * sizeof (lib_file_t)) & ~7u;
+  if (set_at < (nfiles + kMaxLibs) * 4u + nfiles * sizeof (lib_file_t) + 16u
+      || list_at < code_at + 4096u)
+    {
+      shprintf ("exec: '%s': no room in the app area to list its %u library files\n", filename,
+                nfiles);
+      return -1;
+    }
+  lib_file_t* const files = reinterpret_cast<lib_file_t*> (area + list_at);
+  ll                      = { files, 0u, nfiles, ll.suf };
+  uint32_t lo             = list_at;
   /* With the app store: each file from its copy in flash (made the first
    * time); else read into the app area, below the module sets. */
-  pins_clear ();
+  pins_use (reinterpret_cast<uint32_t*> (area + pins_at), nfiles + kMaxLibs);
   const bool in_flash = libfile_store_ok ();
   s_fs_mtx.lock ();
   (void)fat32_list_root (&g_fs, lib_list_cb, &ll);
@@ -2116,48 +2417,46 @@ lib_scan (const char* filename, const uint8_t* app, uint32_t alen, uint8_t* area
           f  = area + at;
           lo = at;
         }
+      const elf_view lv (f, sz);
       if (f[0] != 0x7Fu || f[1] != 'E' || f[2] != 'L' || f[3] != 'F'
-          || elf_rd16 (f, sz, 16u) != 1u /* ET_REL */
-          || elf_rd16 (f, sz, 18u) != machine)
+          || lv.rd16 (16u) != 1u /* ET_REL */
+          || lv.rd16 (18u) != machine)
         {
           shprintf ("exec: '%s' is not a library of this ISA: not used\n", files[i].name);
           continue;
         }
-      files[i].f = f;
+      files[i].f     = f;
+      files[i].share = elf_has_section (lv, ".unix_share");
     }
-  if (ll.more)
-    shprintf ("exec: more than %u library files: %u not looked at\n", kMaxLibFiles, ll.more);
   s->files_lo = lo;
 
   /* The closure: the app's imports, then those of each library taken. */
-  static uint8_t order[kMaxLibs];
-  static bool    taken[kMaxLibFiles];
+  static uint16_t order[kMaxLibs];
   std::memset (s->dep, 0, sizeof (s->dep));
-  std::memset (taken, 0, sizeof (taken));
   unsigned n    = 0u;
   bool     full = false;
   for (int k = -1; k < static_cast<int> (n) && !full; ++k)
     {
       const lib_file_t* m  = k < 0 ? nullptr : &files[order[k]];
-      const uint8_t*    mf = m ? m->f : app;
-      const uint32_t    ml = m ? m->size : alen;
-      elf_each_global (mf, ml, [&] (const char* sy, bool def) {
+      const elf_view    mv = m ? elf_view (m->f, m->size) : app;
+      elf_each_global (mv, [&] (const char* sy, bool def) {
         if (def || lib_os_has (guest, sy))
           return true;
         int j = -1;
         for (unsigned q = 0u; q < n && j < 0; ++q)
-          if (elf_defines (files[order[q]].f, files[order[q]].size, sy))
+          if (elf_defines (elf_view (files[order[q]].f, files[order[q]].size), sy))
             j = static_cast<int> (q);
         for (unsigned i = 0u; i < ll.n && j < 0; ++i)
-          if (files[i].f && !taken[i] && elf_defines (files[i].f, files[i].size, sy))
+          if (files[i].f && !files[i].taken
+              && elf_defines (elf_view (files[i].f, files[i].size), sy))
             {
               if (n == kMaxLibs - 1u) /* the app takes one place of a group */
                 {
                   full = true;
                   return false;
                 }
-              taken[i] = true;
-              order[n] = static_cast<uint8_t> (i);
+              files[i].taken = true;
+              order[n]       = static_cast<uint16_t> (i);
               j        = static_cast<int> (n++);
             }
         if (j >= 0 && k >= 0)
@@ -2176,23 +2475,28 @@ lib_scan (const char* filename, const uint8_t* app, uint32_t alen, uint8_t* area
       s->f[q]    = files[order[q]].f;
       s->size[q] = files[order[q]].size;
       std::snprintf (s->name[q], sizeof s->name[q], "%s", files[order[q]].name);
-      s->crc[q] = crc32_ieee (s->f[q], s->size[q]);
+      s->crc[q]     = crc32_ieee (s->f[q], s->size[q]);
+      s->share[q]   = files[order[q]].share;
+      s->unit_share[q] = false;
     }
   if (n == 0u)
-    return 0;
+    {
+      pins_clear (); /* nothing to keep: the app's code may cover the table */
+      return 0;
+    }
 
   /* What a library imports from the app: neither the OS nor a library of
    * the closure has it, the app defines it. */
   for (unsigned q = 0u; q < n; ++q)
     {
       s->app_dep[q] = false;
-      elf_each_global (s->f[q], s->size[q], [&] (const char* sy, bool def) {
+      elf_each_global (elf_view (s->f[q], s->size[q]), [&] (const char* sy, bool def) {
         if (def || lib_os_has (guest, sy))
           return true;
         for (unsigned d = 0u; d < n; ++d)
-          if (elf_defines (s->f[d], s->size[d], sy))
+          if (elf_defines (elf_view (s->f[d], s->size[d]), sy))
             return true;
-        if (elf_defines (app, alen, sy))
+        if (elf_defines (app, sy))
           {
             s->app_dep[q] = true;
             return false;
@@ -2249,6 +2553,32 @@ lib_scan (const char* filename, const uint8_t* app, uint32_t alen, uint8_t* area
             break;
           }
       }
+  /* Which units can use the SMMU-aliased fixed-VA path: every member is
+   * shared and marked .unix_share, and every unit it imports from is too
+   * (an import from a per-slot unit has a slot-specific address). */
+  for (unsigned u = 0u; u < s->nunits; ++u)
+    {
+      bool sh = true, any = false;
+      for (unsigned q = 0u; q < n; ++q)
+        if (s->unit[q] == u)
+          {
+            any = true;
+            sh  = sh && s->shared[q] && s->share[q];
+          }
+      s->unit_share[u] = any && sh;
+    }
+  for (bool changed = true; changed;)
+    {
+      changed = false;
+      for (unsigned q = 0u; q < n; ++q)
+        if (s->unit_share[s->unit[q]])
+          for (unsigned d = 0u; d < n; ++d)
+            if (s->dep[q][d] && s->unit[d] != s->unit[q] && !s->unit_share[s->unit[d]])
+              {
+                s->unit_share[s->unit[q]] = false;
+                changed                   = true;
+              }
+    }
   return 0;
 }
 
@@ -2291,7 +2621,7 @@ module_rt (const reloc::module& m, uint32_t* ib, uint32_t* ic, uint32_t* fb, uin
 /* What a split load of these files needs at most: the code area (their
  * sections that are not writable, the sorted .ARM.exidx table) and the
  * data area, a module's start aligned too. */
-static void elf_split_bytes (const uint8_t* f, uint32_t flen, uint32_t* code, uint32_t* data);
+static void elf_split_bytes (const elf_view& f, uint32_t* code, uint32_t* data);
 static void
 lib_split_bound (const lib_scan_t& s, bool shared, uint32_t* code, uint32_t* data,
                  uint32_t* exidx)
@@ -2301,10 +2631,11 @@ lib_split_bound (const lib_scan_t& s, bool shared, uint32_t* code, uint32_t* dat
     if (s.shared[q] == shared)
       {
         uint32_t c = 0u, d = 0u;
-        elf_split_bytes (s.f[q], s.size[q], &c, &d);
+        const elf_view v (s.f[q], s.size[q]);
+        elf_split_bytes (v, &c, &d);
         *code += c + 64u;
         *data += d + 64u;
-        *exidx += elf_exidx_bytes (s.f[q], s.size[q]);
+        *exidx += elf_exidx_bytes (v);
       }
 }
 
@@ -2332,7 +2663,7 @@ lib_link_shared (const char* filename, lib_scan_t& s, uint8_t* area, uint32_t co
         mod_of[q] = static_cast<uint8_t> (k);
         imgs[k++] = std::span<const std::byte> (reinterpret_cast<const std::byte*> (s.f[q]),
                                                 s.size[q]);
-        exidx += elf_exidx_bytes (s.f[q], s.size[q]);
+        exidx += elf_exidx_bytes (elf_view (s.f[q], s.size[q]));
       }
   if (k == 0u)
     return 0;
@@ -2510,7 +2841,17 @@ struct blk_area_t
   blk_t*   v; /* used blocks, sorted by off */
   unsigned n;
   mutex*   mtx; /* null: the µOS++ kernel lock (the pool on the ARM root) */
+  bool     lends = false; /* its 4 KB pages are TLB frames, lent per block */
 };
+
+/* The TLB frames under [off, off + len) of an area that lends (the pool:
+ * its offset 0 is the arena's frame 0). */
+static void
+blk_pages (uint32_t off, uint32_t len, uint32_t* first, uint32_t* n)
+{
+  *first = off >> 12;
+  *n     = ((off + len - 1u) >> 12) - *first + 1u;
+}
 
 /* Holds the area's lock for a scope: its mutex, or the kernel lock (which
  * nests, and may be taken inside the app heaps' kernel lock). */
@@ -2567,6 +2908,13 @@ blk_take_l (blk_area_t& a, uint32_t off, uint32_t len)
 {
   if (a.n >= a.max || len == 0u)
     return nullptr;
+  if (a.lends)
+    {
+      uint32_t f, nf;
+      blk_pages (off, len, &f, &nf);
+      if (tlb_frames_lend (f, nf) != TLB_OK)
+        return nullptr; /* pinned, or the TLB at its floor */
+    }
   unsigned i = 0u;
   while (i < a.n && a.v[i].off < off)
     ++i;
@@ -2608,6 +2956,16 @@ blk_take_largest (blk_area_t& a, uint32_t min, uint32_t* len)
     blk_guard g{ a };
     uint32_t  at = 0u;
     n            = blk_largest_l (a, &at) & ~(a.align - 1u);
+    if (a.lends)
+      {
+        /* No more than the TLB can lend above its floor. */
+        tlb_stats_t st;
+        tlb_stats_get (&st);
+        const uint32_t room = (kArenaFrames - st.lent_frames > kFloorFrames)
+                                  ? (kArenaFrames - st.lent_frames - kFloorFrames) << 12
+                                  : 0u;
+        n = n < room ? n : room;
+      }
     r            = (n >= min && n > 0u) ? blk_take_l (a, at, n) : nullptr;
   }
   *len = r ? n : 0u;
@@ -2656,6 +3014,43 @@ blk_alloc (blk_area_t& a, uint32_t len)
   return r;
 }
 
+/* The highest gap that fits: `len` bytes (rounded up to `align`) at its
+ * end, or null. */
+static uint8_t*
+blk_alloc_top (blk_area_t& a, uint32_t len)
+{
+  len = (len + a.align - 1u) & ~(a.align - 1u);
+  blk_guard g{ a };
+  uint32_t  best  = 0u;
+  bool      found = false;
+  uint32_t  cur   = 0u;
+  for (unsigned i = 0u; i <= a.n; ++i)
+    {
+      const uint32_t end = (i < a.n) ? a.v[i].off : a.bytes;
+      if (end - cur >= len)
+        {
+          best  = end - len;
+          found = true;
+        }
+      if (i < a.n)
+        cur = a.v[i].off + a.v[i].len;
+    }
+  return found ? blk_take_l (a, best, len) : nullptr;
+}
+
+/* Diagnosis (TLB_POISON_FREE): the pid freeing pool blocks now (0: the
+ * OS). Frames a block gives back carry pid << 16 | first page << 8 | pages
+ * of that block, for the written-while-free report. */
+static uint16_t s_free_pid;
+
+static void
+frames_tag (uint32_t off, uint32_t len)
+{
+  tlb_frames_free_tag ((static_cast<uint32_t> (s_free_pid) << 16)
+                       | ((off / TLB_PAGE_SIZE) & 0xFFu) << 8
+                       | (((len + TLB_PAGE_SIZE - 1u) / TLB_PAGE_SIZE) & 0xFFu));
+}
+
 static void
 blk_free (blk_area_t& a, const void* blk)
 {
@@ -2666,6 +3061,13 @@ blk_free (blk_area_t& a, const void* blk)
   for (unsigned i = 0u; i < a.n; ++i)
     if (a.v[i].off == off)
       {
+        if (a.lends)
+          {
+            uint32_t f, nf;
+            blk_pages (off, a.v[i].len, &f, &nf);
+            frames_tag (off, a.v[i].len);
+            tlb_frames_return (f, nf);
+          }
         for (unsigned j = i + 1u; j < a.n; ++j)
           a.v[j - 1u] = a.v[j];
         a.n--;
@@ -2682,7 +3084,20 @@ blk_shrink (blk_area_t& a, const void* blk, uint32_t len)
   blk_guard      g{ a };
   for (unsigned i = 0u; i < a.n; ++i)
     if (a.v[i].off == off && len <= a.v[i].len)
-      a.v[i].len = len;
+      {
+        if (a.lends && len != 0u)
+          {
+            /* The frames the block no longer covers go back. */
+            const uint32_t keep = (off + len - 1u) >> 12;
+            const uint32_t last = (off + a.v[i].len - 1u) >> 12;
+            if (last > keep)
+              {
+                frames_tag (off, a.v[i].len);
+                tlb_frames_return (keep + 1u, last - keep);
+              }
+          }
+        a.v[i].len = len;
+      }
 }
 
 static uint32_t
@@ -2783,28 +3198,60 @@ cache_data_addr (uint32_t off)
  * second block for its second thread's stack when it calls thread_create.
  * rx / tx borrow a block too. 32-byte blocks (16-byte aligned stacks).
  * ------------------------------------------------------------------------- */
-constexpr uint32_t kPoolBytes  = SRAM_POOL_KB * 1024u;
+/* The most the pool can hold: the arena less the TLB's floor. */
+constexpr uint32_t kPoolBytes  = kArenaBytes - kFloorFrames * 4096u;
 constexpr uint32_t kPoolAlign  = 32u;
 /* Per process: its block, its second thread's stack, the regions its heap
  * grew by; then rx / tx. */
-constexpr unsigned kPoolBlocks = kMaxProcs * (2u + kHeapGrowRegions) + 4u;
+constexpr unsigned kPoolBlocks = kMaxProcs * (3u + kHeapGrowRegions) + 4u; /* blk, stack, thread stack, heap regions */
 constexpr uint32_t kStackMax   = 64u * 1024u;          /* the loader's cap on a stack */
-static uint8_t     s_pool[kPoolBytes] __attribute__ ((aligned (32)));
 static blk_t       s_pool_v[kPoolBlocks];
 #if ELF_NATIVE_RT
 /* The kernel lock: the app heaps grow from the pool inside it. */
-static blk_area_t s_pool_area{ 0u, kPoolBytes, kPoolAlign, kPoolBlocks, s_pool_v, 0u, nullptr };
+static blk_area_t s_pool_area{ 0u, kArenaBytes, kPoolAlign, kPoolBlocks, s_pool_v, 0u, nullptr, true };
 #else
 static mutex      s_pool_mtx{ "sram-pool" };
-static blk_area_t s_pool_area{ 0u, kPoolBytes, kPoolAlign, kPoolBlocks, s_pool_v, 0u, &s_pool_mtx };
+static blk_area_t s_pool_area{ 0u, kArenaBytes, kPoolAlign, kPoolBlocks, s_pool_v, 0u, &s_pool_mtx, true };
 #endif
 
 static blk_area_t&
 pool (void)
 {
-  s_pool_area.base = static_cast<uint32_t> (reinterpret_cast<uintptr_t> (s_pool));
+  s_pool_area.base = static_cast<uint32_t> (reinterpret_cast<uintptr_t> (s_sram));
   return s_pool_area;
 }
+
+/* A temporary buffer for a streaming link (the app-area code region first,
+ * so it does not take SRAM from the process pool; fall back to the pool). */
+struct tmp_mem
+{
+  uint8_t* p = nullptr;
+  bool     in_area = false;
+  tmp_mem () = default;
+  explicit tmp_mem (uint32_t bytes)
+  {
+    if (bytes == 0u)
+      return;
+    if (app_area_ok ())
+      {
+        p = blk_alloc (s_area, bytes);
+        if (p != nullptr)
+          {
+            in_area = true;
+            return;
+          }
+      }
+    p = blk_alloc (pool (), bytes);
+  }
+  ~tmp_mem ()
+  {
+    if (p != nullptr)
+      blk_free (in_area ? s_area : pool (), p);
+  }
+  tmp_mem (const tmp_mem&) = delete;
+  tmp_mem& operator= (const tmp_mem&) = delete;
+  explicit operator bool () const { return p != nullptr; }
+};
 
 /* A big temporary (a flash object header, a library link result) in a
  * pool block while it is in scope, not in .bss nor on the shell's stack:
@@ -2836,7 +3283,7 @@ struct pool_tmp
  * VRAM. */
 constexpr uint32_t kPsramHeapBase   = PSRAM_HEAP_BASE;
 constexpr uint32_t kPsramHeapBytes  = PSRAM_HEAP_ROOT_KB * 1024u;
-constexpr unsigned kPsramHeapBlocks = kMaxProcs * kHeapGrowRegions;
+constexpr unsigned kPsramHeapBlocks = kMaxProcs * (kHeapGrowRegions + 1u); /* heap regions, blk */
 static_assert (kPsramHeapBase - 0x11000000u + kPsramHeapBytes == TLB_PSRAM_SWAP_OFF,
                "the PSRAM heap area ends where the swap tier starts");
 static blk_t      s_pheap_v[kPsramHeapBlocks];
@@ -2847,6 +3294,72 @@ static bool
 psram_heap_ok (void)
 {
   return kPsramHeapBytes != 0u && tlb_uos_psram_ok ();
+}
+
+/* A process's piece of the SRAM pool, placed by size so big holes stay
+ * big (docs/dynamic_design.md 10.3): a small one (below kSmallBlk) in the
+ * highest gap that fits, packed at the top with the other small ones; a
+ * big one first fit from the bottom. */
+constexpr uint32_t kSmallBlk = 8u * 1024u;
+static uint8_t*
+pool_take (uint32_t len)
+{
+  return len < kSmallBlk ? blk_alloc_top (pool (), len) : blk_alloc (pool (), len);
+}
+
+/* The globals + heap block: the pool, else (ARM root) the PSRAM heap
+ * area, as the heap's grown regions (docs/dynamic_design.md 10.3, 5). A
+ * stack never goes to PSRAM: the flash writer runs on its caller's stack
+ * (an app may exec) while PSRAM cannot be reached. */
+static uint8_t*
+proc_take_data (proc_slot_t* p, uint32_t len)
+{
+  p->blk_area = &pool ();
+  if (uint8_t* b = pool_take (len))
+    return b;
+  if (!psram_heap_ok ())
+    return nullptr;
+  p->blk_area = &s_pheap;
+  return blk_alloc (s_pheap, len);
+}
+
+/* A process's globals + heap block and its stack block (both null on
+ * failure: nothing kept). The bigger first, while the pool is least cut. */
+static bool
+proc_take_sram (proc_slot_t* p, uint32_t data_len, uint32_t stack_len)
+{
+  const uint32_t d = data_len ? data_len : 32u;
+  if (d >= stack_len)
+    {
+      p->blk       = proc_take_data (p, d);
+      p->stack_blk = p->blk ? pool_take (stack_len) : nullptr;
+    }
+  else
+    {
+      p->stack_blk = pool_take (stack_len);
+      p->blk       = p->stack_blk ? proc_take_data (p, d) : nullptr;
+    }
+  if (p->blk == nullptr || p->stack_blk == nullptr)
+    {
+      if (p->blk != nullptr)
+        blk_free (*p->blk_area, p->blk);
+      blk_free (pool (), p->stack_blk);
+      p->blk = p->stack_blk = nullptr;
+      p->blk_area           = nullptr;
+      return false;
+    }
+  p->blk_len = data_len;
+  return true;
+}
+
+static void
+proc_free_sram (proc_slot_t* p)
+{
+  if (p->blk != nullptr)
+    blk_free (p->blk_area ? *p->blk_area : pool (), p->blk);
+  blk_free (pool (), p->stack_blk);
+  p->blk = p->stack_blk = nullptr;
+  p->blk_area           = nullptr;
 }
 
 /* A native app's heap grows from the SRAM pool, then from PSRAM: `len`
@@ -2933,8 +3446,18 @@ constexpr uint32_t kObjMagic = 0x314A424Fu; /* "OBJ1" */
  * slot's library window (data_blk/data_bytes: that range), reserved[0]:
  * the slot + 1. An FK_APP linked against such units has the same
  * reserved[0]; 0: any slot. FK_LIBFILE: a library file of the card, as
- * it is (exec links from it). */
-enum flash_kind_t : uint32_t { FK_APP = 1u, FK_DATA = 2u, FK_LIBUNIT = 3u, FK_LIBFILE = 4u };
+ * it is (exec links from it). FK_LIBSHARE: a globally shared library
+ * (SMMU-aliased fixed-VA data): one code copy and one data template in
+ * the extent for every slot, fixed data VA recorded in the header,
+ * reserved[0] = 0. */
+enum flash_kind_t : uint32_t
+{
+  FK_APP      = 1u,
+  FK_DATA     = 2u,
+  FK_LIBUNIT  = 3u,
+  FK_LIBFILE  = 4u,
+  FK_LIBSHARE = 5u
+};
 
 struct flash_dir_ent
 {
@@ -2999,7 +3522,7 @@ struct flash_obj_hdr
   uint32_t nlibfiles;
   flash_libfile_disk libfiles[kMaxLibs];
   /* Shared libraries: FK_APP, the units it is linked against (constructor
-   * order); FK_LIBUNIT, those it imports from. */
+   * order); FK_LIBUNIT/FK_LIBSHARE, those it imports from. */
   uint32_t slot; /* + 1: the slot it is linked for; 0: any */
   uint32_t nunits;
   struct
@@ -3008,9 +3531,14 @@ struct flash_obj_hdr
   } units[kMaxLibs];
   /* FK_LIBUNIT: its globals in the slot's window (the initial image is
    * data_off/data_bytes), its export table ({ hash, address, name
-   * offset } x nexports, then the names); libs[]: from the window base. */
+   * offset } x nexports, then the names); libs[]: from the window base.
+   * FK_LIBSHARE: data_off/data_bytes hold a page-aligned initial data
+   * template in flash, mapped copy-on-write at share_va/share_bytes in
+   * every process; libs[] are absolute fixed VAs. */
   uint32_t win_off, win_bytes;
   uint32_t exports_off, nexports, exports_bytes;
+  uint32_t share_va, share_bytes;
+  uint32_t has_lib_hdr; /* FK_APP: lib_hdr_off is valid in its globals block */
   uint32_t crc;
 };
 static_assert (sizeof (flash_obj_hdr) <= MU_FLASH_SECTOR,
@@ -3453,6 +3981,81 @@ store_rel (uint32_t offset) /* an app-store offset -> a flash offset */
   return kAppStoreBase - kFlashBase + offset;
 }
 
+/* A code sink for SCL's streamed split loader: it assembles 4 KB sectors
+ * in a caller buffer and writes each complete sector to the new extent in
+ * one flash transaction (no sector is rewritten). */
+struct flash_code_sink
+{
+  uint32_t extent;
+  uint32_t code_off;
+  uint32_t run_base;
+  uint32_t flushed;
+  uint32_t fill;
+  uint8_t* sector;
+  bool     failed;
+};
+
+static loader::error
+flash_code_sink_write (void* ctx, uint32_t run, std::span<const std::byte> bytes) noexcept
+{
+  flash_code_sink* s = static_cast<flash_code_sink*> (ctx);
+  if (s->failed || run < s->run_base)
+    {
+      s->failed = true;
+      return loader::error::BAD_SECTION;
+    }
+  const uint32_t rel = run - s->run_base;
+  if (rel != s->flushed + s->fill)
+    {
+      s->failed = true;
+      return loader::error::BAD_SECTION;
+    }
+  const uint8_t* p    = reinterpret_cast<const uint8_t*> (bytes.data ());
+  uint32_t       left = static_cast<uint32_t> (bytes.size ());
+  while (left != 0u)
+    {
+      uint32_t n = MU_FLASH_SECTOR - s->fill;
+      if (n > left)
+        n = left;
+      std::memcpy (s->sector + s->fill, p, n);
+      s->fill += n;
+      p += n;
+      left -= n;
+      if (s->fill == MU_FLASH_SECTOR)
+        {
+          flash_write_bytes (store_rel (s->extent + s->code_off + s->flushed), s->sector,
+                             MU_FLASH_SECTOR);
+          if (s_txn_failed)
+            {
+              s->failed = true;
+              return loader::error::OUT_OF_MEMORY;
+            }
+          s->flushed += MU_FLASH_SECTOR;
+          s->fill = 0u;
+        }
+    }
+  return loader::error::OK;
+}
+
+static bool
+flash_code_sink_finish (flash_code_sink* s)
+{
+  if (s->failed)
+    return false;
+  if (s->fill != 0u)
+    {
+      flash_write_bytes (store_rel (s->extent + s->code_off + s->flushed), s->sector, s->fill);
+      if (s_txn_failed)
+        {
+          s->failed = true;
+          return false;
+        }
+      s->flushed += s->fill;
+      s->fill = 0u;
+    }
+  return true;
+}
+
 /* Write a new directory copy with `add` (one entry, or null) and `drop`
  * (indices). The superblock (entry 0, the first page of sector 0) goes
  * last: sectors 1..3 first, then sector 0 with its first page programmed
@@ -3821,6 +4424,10 @@ build_id_compute (void)
       h = fnv1a (h, &g_uos_exports[i].addr, sizeof (g_uos_exports[i].addr));
     }
 #endif
+  /* Store object-header format version: a firmware whose flash_obj_hdr
+   * layout changes must not reuse older app/unit entries. */
+  static const char kStoreFmt[] = "dyn-share-objhdr-v2";
+  h = fnv1a (h, kStoreFmt, sizeof (kStoreFmt));
   h = fnv1a (h, GUEST_SUP_BIN, sizeof (GUEST_SUP_BIN));
 #if !ROOT_RV
   h = fnv1a (h, g_seed_rv_sup_xip_bin, sizeof (g_seed_rv_sup_xip_bin)); /* guests link to it */
@@ -3828,14 +4435,60 @@ build_id_compute (void)
   g_build_id = h;
 }
 
+/* Drop directory entries whose object header is unreadable with this
+ * firmware's flash_obj_hdr layout (for example entries left by an older
+ * build of the OS), or whose kind is unknown. Run once at boot before the
+ * cached apps are counted/reserved; a clean store does no flash write. */
+static void
+store_drop_stale (void)
+{
+  if (s_dir_copy < 0)
+    return;
+  struct idx_t
+  {
+    unsigned v[kFlashDirEntries];
+  };
+  pool_tmp<idx_t>          it;
+  pool_tmp<flash_obj_hdr>  ht;
+  if (it.p == nullptr || ht.p == nullptr)
+    return;
+  unsigned n = 0u;
+  for (unsigned i = 1u; i < kFlashDirEntries; ++i)
+    {
+      flash_dir_ent e;
+      std::memcpy (&e, dir_ent_at (s_dir_copy, i), sizeof (e));
+      if (!ent_valid (e))
+        continue;
+      const bool known = e.kind == FK_APP || e.kind == FK_DATA || e.kind == FK_LIBUNIT
+                         || e.kind == FK_LIBFILE || e.kind == FK_LIBSHARE;
+      if (!known || !obj_read (e, ht.p))
+        it.p->v[n++] = i;
+    }
+  if (n == 0u)
+    return;
+  if (!flash_txn_begin ())
+    return;
+  const int r = dir_commit (nullptr, 0u, it.p->v, n);
+  flash_txn_end ();
+  if (r == 0)
+    aprintf ("Flash: dropped %u stale app-store entr%s (older object header)\n", n,
+             n == 1u ? "y" : "ies");
+  else
+    aprintf ("Flash: could not drop %u stale app-store entries\n", n);
+}
+
 /* At boot: choose the directory copy and reserve the globals block of
  * every cached app, so the app area does not reuse it. */
 static void
-flash_store_init (void)
+flash_store_init (bool clean_stale = false)
 {
   build_id_compute ();
   dir_load ();
-  if (!cache_enabled () || s_dir_copy < 0)
+  if (s_dir_copy < 0)
+    return;
+  if (clean_stale)
+    store_drop_stale ();
+  if (!cache_enabled ())
     return;
   /* Reserve the globals blocks of the cached apps, but never more than the
    * app area can hold beside the running apps. Above kMaxCachedApps the
@@ -3926,8 +4579,10 @@ libfiles_same (const flash_obj_hdr& h)
  * off, or this app runs from flash already: load it the usual way). An
  * entry linked against shared libraries is for one slot: it is used there
  * only, and only while those units and their files are the same. */
-static int
-cache_lookup (unsigned slot, const char* filename, const uint8_t* file, uint32_t flen,
+/* Out of line: called on the shell thread before cache_build; keeping its
+ * frame out of proc_spawn matters on the RISC-V 8 KB main stack. */
+static int __attribute__ ((noinline))
+cache_lookup (unsigned slot, const char* filename, uint32_t flen, uint32_t crc,
               uint16_t machine, cache_hit_t* hit)
 {
   if (!s_flash_ready || !cache_enabled () || s_cache_disabled)
@@ -3937,8 +4592,7 @@ cache_lookup (unsigned slot, const char* filename, const uint8_t* file, uint32_t
       g_cache_misses++;
       return 0; /* empty store: the first exec creates the directory */
     }
-  const uint32_t crc = crc32_ieee (file, flen);
-  const uint32_t nh  = name_hash_ci (filename);
+  const uint32_t nh = name_hash_ci (filename);
   for (unsigned i = 1u; i < kFlashDirEntries; ++i)
     {
       flash_dir_ent e;
@@ -4079,30 +4733,21 @@ flash_selftest (void)
  * of .ARM.exidx that SCL builds after them. The file sits at the end of
  * its pool block while it loads, so this must stay below it. */
 static uint32_t
-elf_placed_bytes (const uint8_t* f, uint32_t flen)
+elf_placed_bytes (const elf_view& f)
 {
-  auto rd16 = [&] (uint32_t o) -> uint32_t {
-    return (o + 2u <= flen) ? static_cast<uint32_t> (f[o] | (f[o + 1u] << 8)) : 0u;
-  };
-  auto rd32 = [&] (uint32_t o) -> uint32_t {
-    uint32_t v = 0u;
-    if (o + 4u <= flen)
-      std::memcpy (&v, f + o, 4u);
-    return v;
-  };
-  const uint32_t shoff = rd32 (32u), shentsize = rd16 (46u), shnum = rd16 (48u);
+  const uint32_t shoff = f.rd32 (32u), shentsize = f.rd16 (46u), shnum = f.rd16 (48u);
   uint32_t       used = 0u, exidx = 0u;
   for (uint32_t i = 0u; i < shnum; ++i)
     {
       const uint32_t sh = shoff + i * shentsize;
-      if ((rd32 (sh + 8u) & 2u) == 0u) /* SHF_ALLOC */
+      if ((f.rd32 (sh + 8u) & 2u) == 0u) /* SHF_ALLOC */
         continue;
-      uint32_t al = rd32 (sh + 32u);
+      uint32_t al = f.rd32 (sh + 32u);
       al          = al ? al : 4u;
       used        = (used + al - 1u) & ~(al - 1u);
-      used += rd32 (sh + 20u);
-      if (rd32 (sh + 4u) == 0x70000001u) /* SHT_ARM_EXIDX */
-        exidx += rd32 (sh + 20u);
+      used += f.rd32 (sh + 20u);
+      if (f.rd32 (sh + 4u) == 0x70000001u) /* SHT_ARM_EXIDX */
+        exidx += f.rd32 (sh + 20u);
     }
   used = (used + 7u) & ~7u;
   if (exidx)
@@ -4114,30 +4759,21 @@ elf_placed_bytes (const uint8_t* f, uint32_t flen)
  * are not writable, then the sorted .ARM.exidx) and to the data area (the
  * writable ones), aligned as SCL aligns them. */
 static void
-elf_split_bytes (const uint8_t* f, uint32_t flen, uint32_t* code, uint32_t* data)
+elf_split_bytes (const elf_view& f, uint32_t* code, uint32_t* data)
 {
-  auto rd16 = [&] (uint32_t o) -> uint32_t {
-    return (o + 2u <= flen) ? static_cast<uint32_t> (f[o] | (f[o + 1u] << 8)) : 0u;
-  };
-  auto rd32 = [&] (uint32_t o) -> uint32_t {
-    uint32_t v = 0u;
-    if (o + 4u <= flen)
-      std::memcpy (&v, f + o, 4u);
-    return v;
-  };
-  const uint32_t shoff = rd32 (32u), shentsize = rd16 (46u), shnum = rd16 (48u);
+  const uint32_t shoff = f.rd32 (32u), shentsize = f.rd16 (46u), shnum = f.rd16 (48u);
   uint32_t       c = 0u, d = 0u, exidx = 0u;
   for (uint32_t i = 0u; i < shnum; ++i)
     {
-      const uint32_t sh = shoff + i * shentsize, flags = rd32 (sh + 8u);
+      const uint32_t sh = shoff + i * shentsize, flags = f.rd32 (sh + 8u);
       if ((flags & 2u) == 0u) /* SHF_ALLOC */
         continue;
-      uint32_t  al = rd32 (sh + 32u);
+      uint32_t  al = f.rd32 (sh + 32u);
       al           = al ? al : 4u;
       uint32_t& u  = (flags & 1u) ? d : c; /* SHF_WRITE: data */
-      u            = ((u + al - 1u) & ~(al - 1u)) + rd32 (sh + 20u);
-      if (rd32 (sh + 4u) == 0x70000001u) /* SHT_ARM_EXIDX */
-        exidx += rd32 (sh + 20u);
+      u            = ((u + al - 1u) & ~(al - 1u)) + f.rd32 (sh + 20u);
+      if (f.rd32 (sh + 4u) == 0x70000001u) /* SHT_ARM_EXIDX */
+        exidx += f.rd32 (sh + 20u);
     }
   c = (c + 7u) & ~7u;
   if (exidx)
@@ -4158,34 +4794,29 @@ struct app_needs_t
 };
 
 static app_needs_t
-elf_needs (const uint8_t* f, uint32_t flen)
+elf_needs (const elf_view& f)
 {
   app_needs_t n{ DEFAULT_STACK_KB * 1024u, DEFAULT_HEAP_KB * 1024u, THREAD_STACK_KB * 1024u, false,
                  false };
-  auto rd16 = [&] (uint32_t o) -> uint32_t {
-    return (o + 2u <= flen) ? static_cast<uint32_t> (f[o] | (f[o + 1u] << 8)) : 0u;
-  };
-  auto rd32 = [&] (uint32_t o) -> uint32_t {
-    uint32_t v = 0u;
-    if (o + 4u <= flen)
-      std::memcpy (&v, f + o, 4u);
-    return v;
-  };
-  const uint32_t shoff = rd32 (32u), shentsize = rd16 (46u), shnum = rd16 (48u),
-                 shstrndx = rd16 (50u);
-  const uint32_t strtab = (shstrndx < shnum) ? rd32 (shoff + shstrndx * shentsize + 16u) : 0u;
+  const uint32_t shoff = f.rd32 (32u), shentsize = f.rd16 (46u), shnum = f.rd16 (48u),
+                 shstrndx = f.rd16 (50u);
+  const uint32_t strtab = (shstrndx < shnum) ? f.rd32 (shoff + shstrndx * shentsize + 16u) : 0u;
   static const char kName[] = ".unix_needs";
+  const size_t      klen    = sizeof kName;
   for (uint32_t i = 0u; strtab != 0u && i < shnum; ++i)
     {
       const uint32_t sh = shoff + i * shentsize;
-      const uint32_t no = strtab + rd32 (sh);
-      if (no + sizeof kName > flen || std::memcmp (f + no, kName, sizeof kName) != 0)
+      const uint32_t no = strtab + f.rd32 (sh);
+      char           nb[sizeof kName];
+      if (no + klen > f.size () || !f.read (no, nb, static_cast<uint32_t> (klen))
+          || std::memcmp (nb, kName, klen) != 0)
         continue;
-      const uint32_t off = rd32 (sh + 16u), sz = rd32 (sh + 20u);
+      const uint32_t off = f.rd32 (sh + 16u), sz = f.rd32 (sh + 20u);
       unix_needs_t   r{};
-      if (sz < sizeof r || off + sizeof r > flen)
+      if (sz < sizeof r || off + sizeof r > f.size ())
         break;
-      std::memcpy (&r, f + off, sizeof r);
+      if (!f.read (off, &r, sizeof r))
+        break;
       if (r.magic != UNIX_NEEDS_MAGIC || r.version != UNIX_NEEDS_VERSION)
         break;
       n.declared = true;
@@ -4260,14 +4891,14 @@ app_link (const char* filename, const uint8_t* file, uint32_t flen, lib_scan_t* 
       static std::span<const std::byte> imgs[kMaxLibs];
       uint8_t                           mod_of[kMaxLibs];
       unsigned                          k     = 0u;
-      uint32_t                          exidx = elf_exidx_bytes (file, flen);
+      uint32_t                          exidx = elf_exidx_bytes (elf_view (file, flen));
       for (unsigned q = 0u; q < s->n; ++q)
         if (!s->shared[q])
           {
             mod_of[q] = static_cast<uint8_t> (k);
             imgs[k++] = std::span<const std::byte> (reinterpret_cast<const std::byte*> (s->f[q]),
                                                     s->size[q]);
-            exidx += elf_exidx_bytes (s->f[q], s->size[q]);
+            exidx += elf_exidx_bytes (elf_view (s->f[q], s->size[q]));
           }
       imgs[k++]              = img; /* the app last */
       reloc::module_set&  gs = *s->set[1];
@@ -4339,7 +4970,9 @@ app_link (const char* filename, const uint8_t* file, uint32_t flen, lib_scan_t* 
  * arrays to `hdr`; *entry_off = offset of app_entry from the code.
  * `guest`: an app of the other ISA, run on Core 1 (its supervisor runs
  * the constructors); `sys`: the table libunix's __unix_sys gets. */
-static int
+/* Out of line: proc_spawn's cache path runs with the 8 KB RISC-V main/shell
+ * stack; inlining the fallback loader there pushed the streamed link over it. */
+static int __attribute__ ((noinline))
 elf_load (proc_slot_t* p, const char* filename, const uint8_t* file, uint32_t flen,
           uint32_t* entry_off, const unix_api_t* sys, bool guest, uint8_t* code_blk,
           uint32_t code_sz, const lib_link_t& link, lib_scan_t* libs, lib_hdr_t* hdr,
@@ -4451,6 +5084,128 @@ cache_register_exidx (uint32_t code_run, uint32_t code_used, uint32_t extent,
                        static_cast<int> (exidx_count));
 }
 
+/* SCL's unwind registry keeps one entry per code base; a globally shared
+ * library's code is registered once while at least one native process uses
+ * it (refcounted here), not once per process. */
+struct share_exidx_reg_t
+{
+  uint32_t code, code_bytes, tab, count, refs;
+  bool     used;
+};
+static share_exidx_reg_t s_share_exidx[2u * kMaxLibs];
+
+static bool
+share_exidx_ref (uint32_t code, uint32_t code_bytes, uint32_t tab, uint32_t count)
+{
+  for (unsigned i = 0u; i < 2u * kMaxLibs; ++i)
+    if (s_share_exidx[i].used && s_share_exidx[i].code == code)
+      {
+        s_share_exidx[i].refs++;
+        return true;
+      }
+  for (unsigned i = 0u; i < 2u * kMaxLibs; ++i)
+    if (!s_share_exidx[i].used)
+      {
+        s_share_exidx[i] = { code, code_bytes, tab, count, 1u, true };
+        dl_exidx_register (code, code_bytes, tab, static_cast<int> (count));
+        return true;
+      }
+  return false;
+}
+
+static void
+share_exidx_unref (uint32_t code)
+{
+  for (unsigned i = 0u; i < 2u * kMaxLibs; ++i)
+    if (s_share_exidx[i].used && s_share_exidx[i].code == code)
+      {
+        if (--s_share_exidx[i].refs == 0u)
+          {
+            dl_exidx_unregister (code);
+            s_share_exidx[i].used = false;
+          }
+        return;
+      }
+}
+
+/* Read the live header of a fixed-VA shared unit ref. */
+static bool
+share_ref_header (const proc_slot_t::proc_share_t& r, flash_dir_ent* e, flash_obj_hdr* h)
+{
+  const unsigned ui = unit_find_ref (r.extent, r.generation);
+  if (ui == 0u)
+    return false;
+  std::memcpy (e, dir_ent_at (s_dir_copy, ui), sizeof (*e));
+  return e->kind == FK_LIBSHARE && obj_read (*e, h) && h->kind == FK_LIBSHARE;
+}
+
+/* Release a process's fixed-VA library refs (exidx registry refs; its VMA/
+ * frames/PTEs go with tlb_space_destroy). */
+static void
+share_unref_all (proc_slot_t* p)
+{
+  if (!p->is_guest)
+    for (unsigned i = 0u; i < p->nshares && i < kMaxLibs; ++i)
+      {
+        flash_dir_ent  e;
+        pool_tmp<flash_obj_hdr> ht;
+        if (ht.p != nullptr && share_ref_header (p->shares[i], &e, ht.p)
+            && ht.p->lib_exidx_count != 0u)
+          share_exidx_unref (kAppStoreBase + e.extent + ht.p->code_off);
+      }
+  p->nshares = 0u;
+}
+
+/* Map the fixed data VAs of the process's SMMU-aliased shared libraries
+ * (FK_LIBSHARE) into its fresh tlb_space_t, plus the fixed __unix_sys word
+ * page, and patch that word with the API table for this process. Called
+ * once after tlb_space_init, before the process/guest starts. */
+static bool
+share_map_process (proc_slot_t* p, bool guest)
+{
+  if (p->nshares == 0u)
+    return true;
+  pool_tmp<flash_obj_hdr> ht;
+  if (ht.p == nullptr)
+    return false;
+  for (unsigned i = 0u; i < p->nshares && i < kMaxLibs; ++i)
+    {
+      flash_dir_ent e;
+      if (!share_ref_header (p->shares[i], &e, ht.p))
+        return false;
+      const flash_obj_hdr& h = *ht.p;
+      void* r = tlb_mmap_in (&p->space,
+                             reinterpret_cast<void*> (static_cast<uintptr_t> (h.share_va)),
+                             h.share_bytes, TLB_PROT_RW,
+                             TLB_MAP_FIXED | TLB_MAP_PRIVATE | TLB_MAP_DIRECT | TLB_MAP_LIB,
+                             reinterpret_cast<const void*> (
+                                 static_cast<uintptr_t> (kAppStoreBase + e.extent + h.data_off)),
+                             0u);
+      if (r == TLB_MAP_FAILED)
+        {
+          shprintf ("exec: '%s': mapping shared library data at 0x%08lx failed\n", p->name,
+                    static_cast<unsigned long> (h.share_va));
+          return false;
+        }
+    }
+  if (tlb_mmap_in (&p->space, reinterpret_cast<void*> (static_cast<uintptr_t> (kShareSysVa)),
+                   TLB_PAGE_SIZE, TLB_PROT_RW,
+                   TLB_MAP_FIXED | TLB_MAP_PRIVATE | TLB_MAP_ANON | TLB_MAP_LIB, nullptr, 0u)
+      == TLB_MAP_FAILED)
+    {
+      shprintf ("exec: '%s': mapping the shared __unix_sys page failed\n", p->name);
+      return false;
+    }
+  const uint32_t sys = guest ? guest_sup_word (GUEST_SUP_API_PTR)
+                             : static_cast<uint32_t> (reinterpret_cast<uintptr_t> (&g_unix_api));
+  if (tlb_write (&p->space, kShareSysVa, &sys, 4u) != TLB_OK)
+    {
+      shprintf ("exec: '%s': writing the shared __unix_sys word failed\n", p->name);
+      return false;
+    }
+  return true;
+}
+
 char g_cache_debug[160];
 static void
 cache_note (const char* what)
@@ -4462,9 +5217,10 @@ cache_note (const char* what)
 
 /* The store entries an exec is using (library files, units): never
  * evicted while it links. lib_scan starts the list. */
-constexpr unsigned kMaxPins = kMaxLibFiles + kMaxLibs;
-static uint32_t    s_pin[kMaxPins];
-static unsigned    s_npin;
+static uint32_t  s_pin0[2u * kMaxLibs]; /* outside lib_scan's */
+static uint32_t* s_pin     = s_pin0;
+static unsigned  s_pin_cap = 2u * kMaxLibs;
+static unsigned  s_npin;
 
 static bool
 unit_pinned (uint32_t extent)
@@ -4484,7 +5240,20 @@ slot_busy (const flash_dir_ent& e)
   return s != 0u && s <= kMaxProcs && s_procs[s - 1u].active;
 }
 
-/* The live unit entry with this extent and generation: its index, else 0. */
+/* An SMMU-aliased globally shared unit (FK_LIBSHARE) with this extent is
+ * mapped in a live process: in use. */
+static bool
+share_busy (uint32_t extent)
+{
+  for (unsigned i = 0u; i < kMaxProcs; ++i)
+    for (unsigned j = 0u; j < s_procs[i].nshares; ++j)
+      if (s_procs[i].shares[j].extent == extent)
+        return true;
+  return false;
+}
+
+/* The live unit entry (per-slot FK_LIBUNIT or global FK_LIBSHARE) with this
+ * extent and generation: its index, else 0. */
 static unsigned
 unit_find_ref (uint32_t extent, uint32_t generation)
 {
@@ -4494,8 +5263,8 @@ unit_find_ref (uint32_t extent, uint32_t generation)
     {
       flash_dir_ent e;
       std::memcpy (&e, dir_ent_at (s_dir_copy, i), sizeof (e));
-      if (ent_valid (e) && e.kind == FK_LIBUNIT && e.extent == extent
-          && e.generation == generation)
+      if (ent_valid (e) && (e.kind == FK_LIBUNIT || e.kind == FK_LIBSHARE)
+          && e.extent == extent && e.generation == generation)
         return i;
     }
   return 0u;
@@ -4508,6 +5277,45 @@ unit_ref_fill (const flash_dir_ent& e, const flash_obj_hdr& h, unit_ref_t* r)
   r->generation = e.generation;
   r->exp        = kAppStoreBase + e.extent + h.exports_off;
   r->nexp       = h.nexports;
+  r->share      = (e.kind == FK_LIBSHARE);
+  r->share_va   = r->share ? h.share_va : 0u;
+  r->share_bytes = r->share ? h.share_bytes : 0u;
+}
+
+/* A free page-aligned range in the fixed shared-library data window
+ * (kShareVaBase..kShareVaEnd), avoiding every live FK_LIBSHARE unit. */
+static bool
+share_va_alloc (uint32_t bytes, uint32_t* va_out)
+{
+  if (bytes == 0u || (bytes & TLB_PAGE_MASK) != 0u)
+    return false;
+  uint32_t cur = kShareVaBase;
+  pool_tmp<flash_obj_hdr> ht;
+  if (ht.p == nullptr)
+    return false;
+  for (bool moved = true; moved && s_dir_copy >= 0;)
+    {
+      moved = false;
+      for (unsigned i = 1u; i < kFlashDirEntries; ++i)
+        {
+          flash_dir_ent e;
+          std::memcpy (&e, dir_ent_at (s_dir_copy, i), sizeof (e));
+          if (!ent_valid (e) || e.kind != FK_LIBSHARE || !obj_read (e, ht.p))
+            continue;
+          const flash_obj_hdr& h = *ht.p;
+          if (h.share_bytes == 0u)
+            continue;
+          if (cur < h.share_va + h.share_bytes && h.share_va < cur + bytes)
+            {
+              cur   = (h.share_va + h.share_bytes + TLB_PAGE_MASK) & ~TLB_PAGE_MASK;
+              moved = true;
+            }
+        }
+    }
+  if (cur + bytes > kShareVaEnd || cur + bytes < cur)
+    return false;
+  *va_out = cur;
+  return true;
 }
 
 /* Drop entry `idx` and every entry linked against it (units that import
@@ -4544,8 +5352,8 @@ store_drop_cascade (unsigned idx)
         {
           flash_dir_ent e;
           std::memcpy (&e, dir_ent_at (s_dir_copy, i), sizeof (e));
-          if (!ent_valid (e) || e.reserved[0] == 0u
-              || (e.kind != FK_APP && e.kind != FK_LIBUNIT))
+          if (!ent_valid (e)
+              || (e.kind != FK_APP && e.kind != FK_LIBUNIT && e.kind != FK_LIBSHARE))
             continue;
           bool have = false;
           for (unsigned k = 0u; k < n && !have; ++k)
@@ -4570,7 +5378,10 @@ store_drop_cascade (unsigned idx)
     {
       flash_dir_ent e;
       std::memcpy (&e, dir_ent_at (s_dir_copy, d.v[k]), sizeof (e));
-      if (slot_busy (e) || extent_running (e) || (e.kind == FK_LIBUNIT && unit_pinned (e.extent)))
+      if (slot_busy (e) || extent_running (e)
+          || ((e.kind == FK_LIBUNIT || e.kind == FK_LIBSHARE)
+              && (unit_pinned (e.extent)
+                  || (e.kind == FK_LIBSHARE && share_busy (e.extent)))))
         return false;
     }
   /* The app entries' globals blocks are freed after the write. */
@@ -4622,7 +5433,9 @@ unit_evict_one (void)
         {
           flash_dir_ent x;
           std::memcpy (&x, dir_ent_at (s_dir_copy, i), sizeof (x));
-          if (ent_valid (x) && x.kind == FK_LIBUNIT && !slot_busy (x) && !unit_pinned (x.extent)
+          if (ent_valid (x) && (x.kind == FK_LIBUNIT || x.kind == FK_LIBSHARE)
+              && !slot_busy (x) && !unit_pinned (x.extent)
+              && !(x.kind == FK_LIBSHARE && share_busy (x.extent))
               && x.generation < old)
             {
               old    = x.generation;
@@ -4675,13 +5488,24 @@ libfile_evict_one (void)
 static void
 pins_clear (void)
 {
-  s_npin = 0u;
+  s_npin    = 0u;
+  s_pin     = s_pin0;
+  s_pin_cap = 2u * kMaxLibs;
+}
+
+/* lib_scan: a table for every library file and unit of this exec. */
+static void
+pins_use (uint32_t* at, unsigned cap)
+{
+  s_npin    = 0u;
+  s_pin     = at;
+  s_pin_cap = cap;
 }
 
 static void
 pin_extent (uint32_t extent)
 {
-  if (!unit_pinned (extent) && s_npin < kMaxPins)
+  if (!unit_pinned (extent) && s_npin < s_pin_cap)
     s_pin[s_npin++] = extent;
 }
 
@@ -4877,188 +5701,353 @@ win_alloc (unsigned slot, uint32_t bytes, uint32_t* off)
 
 /* The shared unit `u` of the scan for this slot: found in the store, or
  * linked for it and written. `deps`: the refs of the units, by unit id
- * (those it imports from are filled). 0: *out filled. */
+ * (those it imports from are filled). 0: *out filled.
+ *
+ * A unit whose members carry the .unix_share marker (and whose imported
+ * units are shared the same way) is an FK_LIBSHARE global unit: linked
+ * once at a fixed flash code address and fixed VRAM data VAs, with one
+ * page-aligned initial data template in the extent. It is not bound to a
+ * slot: every process maps its share_va range with TLB_MAP_FIXED from the
+ * same template (Copy-on-Write / demand-zero), giving one code copy and
+ * private state per process. Other units stay per-slot FK_LIBUNIT. */
 static int
 unit_get (unsigned slot, const char* filename, lib_scan_t& s, unsigned u, bool guest,
-          uint16_t machine, uint8_t* area, const unit_ref_t* deps, unit_ref_t* out)
+          uint16_t machine, const unit_ref_t* deps, unit_ref_t* out)
 {
-  uint8_t  mq[kMaxLibs];
-  unsigned nm = 0u;
+  /* Scratch lives in tmp_mem (PSRAM app area / SRAM pool), not on the
+   * caller's stack: the RISC-V root's main/shell stack is 8 KB. */
+  struct scratch_t
+  {
+    uint8_t              mq[kMaxLibs];
+    unit_ref_t           du[kMaxLibs];
+    uint8_t              dids[kMaxLibs];
+    uint32_t             keyw[3u * kMaxLibs + 2u * kMaxLibs + 1u];
+    char                 uname[FAT32_NAME_MAX];
+    unsigned             stale[16];
+    loader::byte_source* srcs[kMaxLibs];
+    bool                 in[kMaxLibs];
+    uint8_t              ctor[kMaxLibs];
+  };
+  tmp_mem scratch_mem (sizeof (scratch_t));
+  if (scratch_mem.p == nullptr)
+    return -1;
+  scratch_t& sc = *new (scratch_mem.p) scratch_t{};
+  unsigned   nm = 0u;
   for (unsigned q = 0u; q < s.n; ++q)
     if (s.unit[q] == u)
-      mq[nm++] = static_cast<uint8_t> (q);
+      sc.mq[nm++] = static_cast<uint8_t> (q);
   /* The units it imports from, in the order met. */
-  unit_ref_t du[kMaxLibs];
-  uint8_t    dids[kMaxLibs];
-  unsigned   nd = 0u;
+  unsigned nd = 0u;
   for (unsigned k = 0u; k < nm; ++k)
     for (unsigned d = 0u; d < s.n; ++d)
-      if (s.dep[mq[k]][d] && s.unit[d] != u)
+      if (s.dep[sc.mq[k]][d] && s.unit[d] != u)
         {
           bool have = false;
           for (unsigned j = 0u; j < nd && !have; ++j)
-            have = dids[j] == s.unit[d];
+            have = sc.dids[j] == s.unit[d];
           if (!have)
             {
-              dids[nd] = s.unit[d];
-              du[nd++] = deps[s.unit[d]];
+              sc.dids[nd] = s.unit[d];
+              sc.du[nd++] = deps[s.unit[d]];
             }
         }
+  const bool     is_share  = s.unit_share[u];
+  const uint32_t want_kind = is_share ? FK_LIBSHARE : FK_LIBUNIT;
   /* The key: the members (name, size, CRC), the units it imports from,
-   * the slot. */
-  struct key_t
-  {
-    uint32_t w[3u * kMaxLibs + 2u * kMaxLibs + 1u];
-  } key{};
-  unsigned kw = 0u;
+   * the slot (or the fixed-VA share flavor). */
+  uint32_t* const keyw = sc.keyw;
+  unsigned        kw   = 0u;
   uint32_t ksize = 0u;
   for (unsigned k = 0u; k < nm; ++k)
     {
-      key.w[kw++] = name_hash_ci (s.name[mq[k]]);
-      key.w[kw++] = s.size[mq[k]];
-      key.w[kw++] = s.crc[mq[k]];
-      ksize += s.size[mq[k]];
+      keyw[kw++] = name_hash_ci (s.name[sc.mq[k]]);
+      keyw[kw++] = s.size[sc.mq[k]];
+      keyw[kw++] = s.crc[sc.mq[k]];
+      ksize += s.size[sc.mq[k]];
     }
   for (unsigned j = 0u; j < nd; ++j)
     {
-      key.w[kw++] = du[j].extent;
-      key.w[kw++] = du[j].generation;
+      keyw[kw++] = sc.du[j].extent;
+      keyw[kw++] = sc.du[j].generation;
     }
-  key.w[kw++]        = slot;
-  const uint32_t kcrc = crc32_ieee (reinterpret_cast<const uint8_t*> (key.w), kw * 4u);
-  char           uname[FAT32_NAME_MAX];
-  std::snprintf (uname, sizeof uname, "%.56s@%u", s.name[mq[0]], slot);
-  const uint32_t nh = name_hash_ci (uname);
+  keyw[kw++]        = is_share ? 0x53484152u /* "SHAR" */ : slot;
+  const uint32_t kcrc = crc32_ieee (reinterpret_cast<const uint8_t*> (keyw), kw * 4u);
+  if (is_share)
+    std::snprintf (sc.uname, sizeof sc.uname, "%.50s@share", s.name[sc.mq[0]]);
+  else
+    std::snprintf (sc.uname, sizeof sc.uname, "%.56s@%u", s.name[sc.mq[0]], slot);
+  const uint32_t nh = name_hash_ci (sc.uname);
 
   pool_tmp<flash_obj_hdr> ht;
   if (ht.p == nullptr)
     return -1;
   flash_obj_hdr& h = *ht.p;
-  /* Older copies of it for this slot (another build, changed files or
-   * libraries it imports from): dropped once the new one is in. */
-  unsigned stale[8];
+  /* Older copies of it (another build, changed files or libraries it
+   * imports from): dropped once the new one is in. */
   unsigned nstale = 0u;
   for (unsigned i = 1u; i < kFlashDirEntries; ++i)
     {
       flash_dir_ent e;
       std::memcpy (&e, dir_ent_at (s_dir_copy, i), sizeof (e));
-      if (ent_valid (e) && e.kind == FK_LIBUNIT && e.name_hash == nh
-          && e.reserved[0] == slot + 1u && nstale < 8u)
-        stale[nstale++] = i;
-      if (!ent_valid (e) || e.kind != FK_LIBUNIT || e.isa != machine || e.key_crc != kcrc
-          || e.key_size != ksize || e.key_build != g_build_id || e.reserved[0] != slot + 1u
-          || e.name_hash != nh || !obj_read (e, &h) || h.kind != FK_LIBUNIT
-          || h.nlibfiles != nm)
+      if (ent_valid (e) && e.kind == want_kind && e.name_hash == nh
+          && (is_share || e.reserved[0] == slot + 1u) && nstale < 16u)
+        sc.stale[nstale++] = i;
+      if (!ent_valid (e) || e.kind != want_kind || e.isa != machine || e.key_crc != kcrc
+          || e.key_size != ksize || e.key_build != g_build_id
+          || e.reserved[0] != (is_share ? 0u : slot + 1u) || e.name_hash != nh
+          || !obj_read (e, &h) || h.kind != want_kind || h.nlibfiles != nm)
         continue;
       bool same = true;
       for (unsigned k = 0u; k < nm && same; ++k)
-        same = strcasecmp (h.libfiles[k].name, s.name[mq[k]]) == 0;
+        same = strcasecmp (h.libfiles[k].name, s.name[sc.mq[k]]) == 0;
       if (!same)
         continue;
       unit_ref_fill (e, h, out);
       return 0;
     }
 
-  /* Not there: link it for this slot. */
-  uint32_t code_b = 0u, data_b = 0u, exidx = 0u, nexp = 0u, strb = 0u;
+  /* Not there: link it. The sources are flash-XIP memory views (no copy);
+   * code is streamed straight into the new extent, writable sections into
+   * the slot's library window (or the fixed-VA staged template). */
+  loader::memory_byte_source        mem_src[kMaxLibs];
   for (unsigned k = 0u; k < nm; ++k)
     {
-      uint32_t c = 0u, d = 0u;
-      elf_split_bytes (s.f[mq[k]], s.size[mq[k]], &c, &d);
-      code_b += c + 64u;
-      data_b += d + 64u;
-      exidx += elf_exidx_bytes (s.f[mq[k]], s.size[mq[k]]);
-      elf_each_global (s.f[mq[k]], s.size[mq[k]], [&] (const char* sy, bool def) {
-        if (def)
-          {
-            nexp++;
-            strb += static_cast<uint32_t> (std::strlen (sy)) + 1u;
-          }
-        return true;
-      });
+      mem_src[k] = loader::memory_byte_source (
+          std::span<const std::byte> (reinterpret_cast<const std::byte*> (s.f[sc.mq[k]]),
+                                      s.size[sc.mq[k]]));
+      sc.srcs[k] = &mem_src[k];
     }
-  const uint32_t exp_bytes = ((nexp * 12u + strb) + 7u) & ~7u;
-  if (code_b + 8u + exp_bytes > s.files_lo)
+  reloc::stream_layout layout{};
+  if (auto me = reloc::measure_split_set_no_init (
+          std::span<loader::byte_source* const> (sc.srcs, nm), layout);
+      me != loader::error::OK)
     {
-      shprintf ("cache: '%s': no room in the app area to link %s\n", filename, s.name[mq[0]]);
+      shprintf ("exec: '%s': measuring %s: %s\n", filename, s.name[sc.mq[0]],
+                scl_error_name (me));
       return -1;
     }
-  uint32_t woff = 0u;
-  if (!win_alloc (slot, data_b, &woff))
+  const uint32_t code_b = layout.code_bytes, data_b = layout.data_bytes;
+  const uint32_t exidx  = layout.exidx_entries * 8u;
+  uint32_t       nexp = 0u, strb = 0u;
+  for (unsigned k = 0u; k < nm; ++k)
+    elf_each_global (elf_view (s.f[sc.mq[k]], s.size[sc.mq[k]]), [&] (const char* sy, bool def) {
+      if (def)
+        {
+          nexp++;
+          strb += static_cast<uint32_t> (std::strlen (sy)) + 1u;
+        }
+      return true;
+    });
+  const uint32_t exp_max = nexp * 12u + strb;
+  if (nexp != 0u && exp_max < nexp * 12u)
+    return -1;
+  const uint32_t share_pages = (data_b + TLB_PAGE_MASK) & ~TLB_PAGE_MASK;
+  const uint32_t share_bytes = is_share ? (share_pages ? share_pages : TLB_PAGE_SIZE) : 0u;
+  uint32_t       woff = 0u, share_va = 0u;
+  if (is_share)
+    {
+      if (!share_va_alloc (share_bytes, &share_va))
+        {
+          shprintf ("cache: '%s': %s: no room in the fixed shared-library data window\n",
+                    filename, s.name[sc.mq[0]]);
+          return -1;
+        }
+    }
+  else if (!win_alloc (slot, data_b, &woff))
     {
       shprintf ("cache: '%s': %s: its globals (%lu B) do not fit in slot %u's library window\n",
-                filename, s.name[mq[0]], static_cast<unsigned long> (data_b), slot);
+                filename, s.name[sc.mq[0]], static_cast<unsigned long> (data_b), slot);
       return -1;
     }
-  const uint32_t code_off = MU_FLASH_SECTOR;
-  /* The globals image starts a sector: a flash write erases the sectors
-   * it touches (flash_write_bytes), it must not take the export table. */
-  const uint32_t ext_need = ((code_off + code_b + 8u + exp_bytes + MU_FLASH_SECTOR - 1u)
-                             & ~(MU_FLASH_SECTOR - 1u))
-                            + data_b + 8u;
-  uint32_t       extent   = 0u;
-  if (extent_alloc (ext_need, &extent) != 0)
+  const uint32_t code_off    = MU_FLASH_SECTOR;
+  /* The export table starts at a sector boundary (the streamed code's last
+   * sector is padded; it is never rewritten), then the data image. */
+  const uint32_t export_abs  = (code_off + code_b + MU_FLASH_SECTOR - 1u)
+                               & ~(MU_FLASH_SECTOR - 1u);
+  const uint32_t data_off    = (export_abs + exp_max + MU_FLASH_SECTOR - 1u)
+                               & ~(MU_FLASH_SECTOR - 1u);
+  const uint32_t data_store  = is_share ? share_bytes : data_b;
+  const uint32_t exp_need    = data_off + data_store;
+  const uint32_t extent_bytes
+      = (exp_need + MU_FLASH_SECTOR - 1u) & ~(MU_FLASH_SECTOR - 1u);
+  uint32_t extent = 0u;
+  if (extent_alloc (extent_bytes, &extent) != 0)
     {
-      shprintf ("cache: no extent for %s (%lu bytes)\n", s.name[mq[0]],
-                static_cast<unsigned long> (ext_need));
+      shprintf ("cache: no extent for %s (%lu bytes)\n", s.name[sc.mq[0]],
+                static_cast<unsigned long> (extent_bytes));
       return -1;
     }
   uint8_t* const   win      = lib_window_of (slot);
   const uint32_t   win_base = static_cast<uint32_t> (reinterpret_cast<uintptr_t> (win));
   lib_hdr_t* const whdr     = reinterpret_cast<lib_hdr_t*> (win);
-  static std::span<const std::byte> imgs[kMaxLibs];
-  for (unsigned k = 0u; k < nm; ++k)
-    imgs[k] = std::span<const std::byte> (reinterpret_cast<const std::byte*> (s.f[mq[k]]),
-                                          s.size[mq[k]]);
-  lib_link_t          link{ guest, static_cast<uint32_t> (reinterpret_cast<uintptr_t> (&whdr->sys)),
-                   nullptr, du, nd };
-  reloc::module_set&  ls      = *s.set[0];
-  const uint32_t      run     = kAppStoreBase + extent + code_off;
-  std::memset (win + woff, 0, data_b);
-  const loader::error le = reloc::load_split_set_no_init (
-      std::span<const std::span<const std::byte>> (imgs, nm),
-      reloc::area{ std::span<std::byte> (reinterpret_cast<std::byte*> (area), code_b), run },
-      reloc::area{ std::span<std::byte> (reinterpret_cast<std::byte*> (win + woff), data_b),
-                   win_base + woff },
+  /* Shared units stage their initial data in the window after the header
+   * (transient: written to flash at once), or in a temporary block when the
+   * data is larger than the slot window. */
+  std::optional<tmp_mem> share_extra;
+  uint8_t*               dbuf = nullptr;
+  const uint32_t         dbuf_cap = is_share ? share_bytes : data_b;
+  if (is_share && (!app_area_ok () || share_bytes > kLibWindow - kLibHdrBytes))
+    {
+      share_extra.emplace (share_bytes);
+      if (!share_extra->p)
+        {
+          shprintf ("cache: '%s': %s: no temporary block for its %lu B data\n", filename,
+                    s.name[sc.mq[0]], static_cast<unsigned long> (share_bytes));
+          return -1;
+        }
+      dbuf = share_extra->p;
+    }
+  else
+    dbuf = is_share ? win + kLibHdrBytes : win + woff;
+  const uint32_t data_run = is_share ? share_va : win_base + woff;
+  /* Workspace: the flash sink's sector, SCL's chunk scratch, and the exidx
+   * entry buffer (only proportional to the number of unwind entries). */
+  const uint32_t scratch_bytes = 4096u + 8u;
+  const uint64_t exidx_bytes64 = uint64_t (layout.exidx_entries) * 8u;
+  if (exidx_bytes64 > 0xffffffffu || layout.exidx_entries > 0xffffffffu / 8u)
+    return -1;
+  const uint32_t exidx_bytes = static_cast<uint32_t> (exidx_bytes64);
+  if (4096u > 0xffffffffu - scratch_bytes)
+    return -1;
+  const uint32_t work_bytes = 4096u + scratch_bytes + exidx_bytes + 8u;
+  tmp_mem        work (work_bytes);
+  if (!work.p)
+    {
+      shprintf ("cache: '%s': %s: no temporary block for the streaming link\n", filename,
+                s.name[sc.mq[0]]);
+      return -1;
+    }
+  uint8_t* const sink_sector = work.p;
+  uint8_t* const scratch     = work.p + 4096u;
+  std::byte* const exidx_buf =
+      reinterpret_cast<std::byte*> (work.p + 4096u + scratch_bytes);
+  lib_link_t link{ guest,
+                   is_share ? kShareSysVa
+                            : static_cast<uint32_t> (reinterpret_cast<uintptr_t> (&whdr->sys)),
+                   nullptr, sc.du, nd };
+  reloc::module_set& ls  = *s.set[0];
+  const uint32_t     run = kAppStoreBase + extent + code_off;
+  std::memset (dbuf, 0, dbuf_cap);
+  if (!flash_txn_begin ())
+    return -1;
+  flash_code_sink sink{ extent, code_off, run, 0u, 0u, sink_sector, false };
+  reloc::stream_options opt{};
+  opt.code_run = run;
+  opt.sink     = reloc::stream_sink{ flash_code_sink_write, &sink };
+  opt.scratch  = std::span<std::byte> (reinterpret_cast<std::byte*> (scratch), scratch_bytes);
+  opt.exidx    = std::span<std::byte> (exidx_buf, exidx_bytes);
+  const loader::error le = reloc::load_split_set_stream_no_init (
+      std::span<loader::byte_source* const> (sc.srcs, nm), opt,
+      reloc::area{ std::span<std::byte> (reinterpret_cast<std::byte*> (dbuf), dbuf_cap),
+                   data_run },
       loader::symbol_source{ link_resolve, &link }, ls, true);
   if (le != loader::error::OK)
     {
-      shprintf ("exec: '%s': linking %s for slot %u: %s\n", filename, s.name[mq[0]], slot,
-                scl_error_name (le));
+      if (is_share)
+        shprintf ("exec: '%s': linking %s as a shared fixed-VA library: %s\n", filename,
+                  s.name[sc.mq[0]], scl_error_name (le));
+      else
+        shprintf ("exec: '%s': linking %s for slot %u: %s\n", filename, s.name[sc.mq[0]], slot,
+                  scl_error_name (le));
+      flash_txn_end ();
       return -1;
     }
-  const uint32_t code_used = ls.mods[0].used, data_used = ls.mods[0].data_used;
-  /* The export table, after the code. */
-  const uint32_t exp_at = (code_used + 7u) & ~7u;
-  uint32_t*      et     = reinterpret_cast<uint32_t*> (area + exp_at);
-  char*          es     = reinterpret_cast<char*> (area + exp_at + nexp * 12u);
-  uint32_t       ne = 0u, so = nexp * 12u;
-  for (unsigned k = 0u; k < nm; ++k)
-    elf_each_global (s.f[mq[k]], s.size[mq[k]], [&] (const char* sy, bool def) {
+  if (!flash_code_sink_finish (&sink) || sink.flushed != layout.code_bytes)
+    {
+      flash_txn_end ();
+      shprintf ("exec: '%s': linking %s: code stream incomplete\n", filename, s.name[sc.mq[0]]);
+      return -1;
+    }
+  const uint32_t code_used = layout.code_bytes, data_used = layout.data_bytes;
+  /* The export table, streamed after the code (entries, then names; no RAM
+   * copy of the table). */
+  auto blob_append = [&] (flash_code_sink* w, const void* data, uint32_t len) -> bool {
+    const uint8_t* p = static_cast<const uint8_t*> (data);
+    while (len != 0u)
+      {
+        uint32_t n = MU_FLASH_SECTOR - w->fill;
+        if (n > len)
+          n = len;
+        std::memcpy (w->sector + w->fill, p, n);
+        w->fill += n;
+        p += n;
+        len -= n;
+        if (w->fill == MU_FLASH_SECTOR)
+          {
+            flash_write_bytes (store_rel (w->extent + w->code_off + w->flushed), w->sector,
+                               MU_FLASH_SECTOR);
+            if (s_txn_failed)
+              return false;
+            w->flushed += MU_FLASH_SECTOR;
+            w->fill = 0u;
+          }
+      }
+    return true;
+  };
+  flash_code_sink exp_w{ extent, export_abs, 0u, 0u, 0u, sink_sector, false };
+  uint32_t        ne = 0u, so = nexp * 12u;
+  bool            exp_ok = true;
+  for (unsigned k = 0u; k < nm && exp_ok; ++k)
+    elf_each_global (elf_view (s.f[sc.mq[k]], s.size[sc.mq[k]]), [&] (const char* sy, bool def) {
+      if (!exp_ok)
+        return false;
       if (!def || ne == nexp)
         return true;
       const uint32_t a = reloc::sym (ls.mods[k], sy);
       if (a == 0u)
         return true;
-      const size_t l = std::strlen (sy) + 1u;
-      et[3u * ne]      = sym_hash (sy);
-      et[3u * ne + 1u] = a;
-      et[3u * ne + 2u] = so;
-      std::memcpy (es + (so - nexp * 12u), sy, l);
-      so += static_cast<uint32_t> (l);
+      const uint32_t l = static_cast<uint32_t> (std::strlen (sy)) + 1u;
+      uint32_t       ent[3] = { sym_hash (sy), a, so };
+      exp_ok = blob_append (&exp_w, ent, 12u);
+      so += l;
       ne++;
-      return true;
+      return exp_ok;
     });
-  /* ne <= nexp: the names start after nexp entries (unused ones stay). */
+  /* Pad unused entry slots up to nexp * 12 (the names start there). */
+  uint32_t pad = nexp * 12u - ne * 12u;
+  uint8_t  zeros[64] = {};
+  while (exp_ok && pad != 0u)
+    {
+      const uint32_t n = pad < sizeof zeros ? pad : static_cast<uint32_t> (sizeof zeros);
+      exp_ok = blob_append (&exp_w, zeros, n);
+      pad -= n;
+    }
+  const uint32_t names_start = nexp * 12u;
+  (void)names_start;
+  for (unsigned k = 0u; k < nm && exp_ok; ++k)
+    elf_each_global (elf_view (s.f[sc.mq[k]], s.size[sc.mq[k]]), [&] (const char* sy, bool def) {
+      if (!exp_ok)
+        return false;
+      if (!def)
+        return true;
+      const uint32_t a = reloc::sym (ls.mods[k], sy);
+      if (a == 0u)
+        return true;
+      exp_ok = blob_append (&exp_w, sy, static_cast<uint32_t> (std::strlen (sy)) + 1u);
+      return exp_ok;
+    });
+  if (exp_ok && exp_w.fill != 0u)
+    {
+      flash_write_bytes (store_rel (extent + export_abs + exp_w.flushed), exp_w.sector,
+                         exp_w.fill);
+      if (s_txn_failed)
+        exp_ok = false;
+      exp_w.flushed += exp_w.fill;
+      exp_w.fill = 0u;
+    }
+  if (!exp_ok || so > data_off - export_abs)
+    {
+      flash_txn_end ();
+      shprintf ("exec: '%s': linking %s: export table failed\n", filename, s.name[sc.mq[0]]);
+      return -1;
+    }
   const uint32_t exp_len = so;
-  const uint32_t data_off
-      = (code_off + exp_at + exp_len + MU_FLASH_SECTOR - 1u) & ~(MU_FLASH_SECTOR - 1u);
 
   h = flash_obj_hdr{};
   h.magic        = kObjMagic;
   h.header_bytes = sizeof (h);
-  std::snprintf (h.name, sizeof h.name, "%s", uname);
-  h.kind       = FK_LIBUNIT;
+  std::snprintf (h.name, sizeof h.name, "%s", sc.uname);
+  h.kind       = want_kind;
   h.isa        = machine;
   h.file_size  = ksize;
   h.file_crc   = kcrc;
@@ -5066,60 +6055,61 @@ unit_get (unsigned slot, const char* filename, lib_scan_t& s, unsigned u, bool g
   h.code_off   = code_off;
   h.code_bytes = code_used;
   h.data_off   = data_off;
-  h.data_bytes = data_used;
-  h.lib_exidx_off   = exidx ? code_off + code_used - exidx : 0u;
-  h.lib_exidx_count = exidx / 8u;
-  bool in[kMaxLibs] = {};
+  h.data_bytes = is_share ? share_bytes : data_used;
+  h.lib_exidx_off   = exidx ? code_off + layout.exidx_offset : 0u;
+  h.lib_exidx_count = layout.exidx_entries;
   for (unsigned k = 0u; k < nm; ++k)
-    in[mq[k]] = true;
-  uint8_t        ctor[kMaxLibs];
-  const unsigned nc = lib_ctor_order (s, in, ctor);
+    sc.in[sc.mq[k]] = true;
+  const unsigned nc = lib_ctor_order (s, sc.in, sc.ctor);
   for (unsigned c = 0u; c < nc; ++c)
     {
       unsigned k = 0u;
-      while (k < nm && mq[k] != ctor[c])
+      while (k < nm && sc.mq[k] != sc.ctor[c])
         k++;
       uint32_t ib, ic, fb, fc;
       if (k == nm || !module_rt (ls.mods[k], &ib, &ic, &fb, &fc))
         {
-          shprintf ("exec: '%s': more than one .init_array/.fini_array section\n", s.name[ctor[c]]);
+          shprintf ("exec: '%s': more than one .init_array/.fini_array section\n", s.name[sc.ctor[c]]);
+          flash_txn_end ();
           return -1;
         }
-      h.libs[c] = { ic ? ib - win_base : 0u, ic, fc ? fb - win_base : 0u, fc };
+      if (is_share)
+        h.libs[c] = { ic ? ib : 0u, ic, fc ? fb : 0u, fc }; /* absolute fixed VAs */
+      else
+        h.libs[c] = { ic ? ib - win_base : 0u, ic, fc ? fb - win_base : 0u, fc };
     }
   h.nlibs     = nc;
   h.nlibfiles = nm;
   for (unsigned k = 0u; k < nm; ++k)
     {
-      std::snprintf (h.libfiles[k].name, sizeof h.libfiles[k].name, "%s", s.name[mq[k]]);
-      h.libfiles[k].size = s.size[mq[k]];
-      h.libfiles[k].crc  = s.crc[mq[k]];
+      std::snprintf (h.libfiles[k].name, sizeof h.libfiles[k].name, "%s", s.name[sc.mq[k]]);
+      h.libfiles[k].size = s.size[sc.mq[k]];
+      h.libfiles[k].crc  = s.crc[sc.mq[k]];
     }
-  h.slot   = slot + 1u;
+  h.slot   = is_share ? 0u : slot + 1u;
   h.nunits = nd;
   for (unsigned j = 0u; j < nd; ++j)
-    h.units[j] = { du[j].extent, du[j].generation };
-  h.win_off       = woff;
-  h.win_bytes     = data_b;
-  h.exports_off   = code_off + exp_at;
+    h.units[j] = { sc.du[j].extent, sc.du[j].generation };
+  h.win_off       = is_share ? 0u : woff;
+  h.win_bytes     = is_share ? 0u : data_b;
+  h.share_va      = share_va;
+  h.share_bytes   = share_bytes;
+  h.exports_off   = export_abs;
   h.nexports      = ne;
   h.exports_bytes = exp_len;
   h.crc           = obj_crc (h);
-  const uint32_t extent_bytes = (data_off + data_used + MU_FLASH_SECTOR - 1u)
-                                & ~(MU_FLASH_SECTOR - 1u);
-  if (!flash_txn_begin ())
-    return -1;
   flash_write_bytes (store_rel (extent), &h, sizeof (h));
-  flash_write_bytes (store_rel (extent + code_off), area, exp_at + exp_len);
-  if (data_used != 0u)
-    flash_write_bytes (store_rel (extent + data_off), win + woff, data_used);
+  if (is_share)
+    flash_write_bytes (store_rel (extent + data_off), dbuf, share_bytes);
+  else if (data_used != 0u)
+    flash_write_bytes (store_rel (extent + data_off), dbuf, data_used);
   if (!flash_txn_end ())
     return -1;
 
   flash_dir_ent e{};
   e.magic        = kEntMagic;
   e.state        = 0xFFFFFFFFu;
-  e.kind         = FK_LIBUNIT;
+  e.kind         = want_kind;
   e.isa          = machine;
   e.name_hash    = nh;
   e.key_size     = ksize;
@@ -5127,10 +6117,10 @@ unit_get (unsigned slot, const char* filename, lib_scan_t& s, unsigned u, bool g
   e.key_build    = g_build_id;
   e.extent       = extent;
   e.extent_bytes = extent_bytes;
-  e.data_blk     = woff;
-  e.data_bytes   = data_b;
+  e.data_blk     = is_share ? 0u : woff;
+  e.data_bytes   = is_share ? 0u : data_b;
   e.generation   = s_dir_gen + 1u;
-  e.reserved[0]  = slot + 1u;
+  e.reserved[0]  = is_share ? 0u : slot + 1u;
   e.crc          = ent_crc (e);
   while (!dir_has_free () && (cache_evict_one () || libfile_evict_one () || unit_evict_one ()))
     {
@@ -5139,21 +6129,26 @@ unit_get (unsigned slot, const char* filename, lib_scan_t& s, unsigned u, bool g
   e.crc        = ent_crc (e);
   if (dir_add (e) != 0)
     {
-      shprintf ("cache: directory add failed (%s)\n", uname);
+      shprintf ("cache: directory add failed (%s)\n", sc.uname);
       return -1;
     }
-  shprintf ("  linking %s for slot %u in flash (%lu KB code, %lu B globals at +%lu)\n",
-            s.name[mq[0]], slot, static_cast<unsigned long> ((code_used + 1023u) >> 10),
-            static_cast<unsigned long> (data_used), static_cast<unsigned long> (woff));
+  if (is_share)
+    shprintf ("  linking %s as a shared fixed-VA library in flash (%lu KB code, %lu B data at 0x%08lx)\n",
+              s.name[sc.mq[0]], static_cast<unsigned long> ((code_used + 1023u) >> 10),
+              static_cast<unsigned long> (data_used), static_cast<unsigned long> (share_va));
+  else
+    shprintf ("  linking %s for slot %u in flash (%lu KB code, %lu B globals at +%lu)\n",
+              s.name[sc.mq[0]], slot, static_cast<unsigned long> ((code_used + 1023u) >> 10),
+              static_cast<unsigned long> (data_used), static_cast<unsigned long> (woff));
   unit_ref_fill (e, h, out);
   /* The older copies, with what was linked against them (the next exec
    * of those apps links them again); one in use stays until next time. */
   for (unsigned k = 0u; k < nstale; ++k)
     {
       flash_dir_ent x;
-      std::memcpy (&x, dir_ent_at (s_dir_copy, stale[k]), sizeof (x));
-      if (ent_valid (x) && x.kind == FK_LIBUNIT && x.name_hash == nh && x.extent != e.extent)
-        (void)store_drop_cascade (stale[k]);
+      std::memcpy (&x, dir_ent_at (s_dir_copy, sc.stale[k]), sizeof (x));
+      if (ent_valid (x) && x.kind == e.kind && x.name_hash == nh && x.extent != e.extent)
+        (void)store_drop_cascade (sc.stale[k]);
     }
   return 0;
 }
@@ -5166,14 +6161,16 @@ cache_setup (unsigned slot, const flash_dir_ent& e, const flash_obj_hdr& h, uint
              const app_needs_t& nd, bool guest)
 {
   proc_slot_t*   p             = &s_procs[slot];
+  p->is_guest                  = guest;
   const uint32_t data_blk_addr = static_cast<uint32_t> (reinterpret_cast<uintptr_t> (data_blk));
   lib_hdr_t*     hdr           = nullptr;
   if (h.slot != 0u)
     hdr = reinterpret_cast<lib_hdr_t*> (lib_window_of (slot));
-  else if (h.nlibs != 0u)
+  else if (h.has_lib_hdr != 0u)
     hdr = reinterpret_cast<lib_hdr_t*> (data_blk + h.lib_hdr_off);
   p->nux    = 0u;
   p->nlibs  = 0u;
+  p->nshares = 0u;
   p->lib_hdr = hdr;
   if (hdr != nullptr)
     {
@@ -5193,7 +6190,41 @@ cache_setup (unsigned slot, const flash_dir_ent& e, const flash_obj_hdr& h, uint
           if (ui == 0u)
             return 1;
           std::memcpy (&ue, dir_ent_at (s_dir_copy, ui), sizeof (ue));
-          if (!obj_read (ue, &uh) || uh.win_off + uh.win_bytes > kLibWindow
+          if (!obj_read (ue, &uh))
+            return 1;
+          if (ue.kind == FK_LIBSHARE)
+            {
+              if (uh.kind != FK_LIBSHARE || uh.share_bytes == 0u
+                  || (uh.share_bytes & TLB_PAGE_MASK) != 0u
+                  || uh.share_va < kShareVaBase
+                  || uh.share_va + uh.share_bytes > kShareVaEnd
+                  || p->nshares >= kMaxLibs)
+                return 1;
+              proc_slot_t::proc_share_t& ps = p->shares[p->nshares];
+              ps.extent                     = ue.extent;
+              ps.generation                 = ue.generation;
+              p->nshares++;
+              for (unsigned c = 0u; c < uh.nlibs && hdr->nlibs < kMaxLibs; ++c)
+                hdr->rt[hdr->nlibs++] = { uh.libs[c].init_count ? uh.libs[c].init_off : 0u,
+                                          uh.libs[c].init_count,
+                                          uh.libs[c].fini_count ? uh.libs[c].fini_off : 0u,
+                                          uh.libs[c].fini_count };
+              if (uh.lib_exidx_count != 0u)
+                {
+                  const uint32_t code = kAppStoreBase + ue.extent + uh.code_off;
+                  const uint32_t tab  = kAppStoreBase + ue.extent + uh.lib_exidx_off;
+                  if (hdr->nx >= LIB_HDR_MAX)
+                    return 1;
+                  hdr->x[hdr->nx++] = { code, uh.code_bytes, tab, uh.lib_exidx_count };
+                  if (!guest)
+                    {
+                      if (!share_exidx_ref (code, uh.code_bytes, tab, uh.lib_exidx_count))
+                        return 1;
+                    }
+                }
+              continue;
+            }
+          if (ue.kind != FK_LIBUNIT || uh.win_off + uh.win_bytes > kLibWindow
               || uh.data_bytes > uh.win_bytes)
             return 1;
           std::memcpy (win + uh.win_off,
@@ -5209,12 +6240,15 @@ cache_setup (unsigned slot, const flash_dir_ent& e, const flash_obj_hdr& h, uint
             {
               const uint32_t code = kAppStoreBase + ue.extent + uh.code_off;
               const uint32_t tab  = kAppStoreBase + ue.extent + uh.lib_exidx_off;
-              hdr->x[hdr->nx++]   = { code, uh.code_bytes, tab, uh.lib_exidx_count };
+              if (hdr->nx >= LIB_HDR_MAX)
+                return 1;
+              hdr->x[hdr->nx++] = { code, uh.code_bytes, tab, uh.lib_exidx_count };
               if (!guest)
                 {
                   dl_exidx_register (code, uh.code_bytes, tab,
                                      static_cast<int> (uh.lib_exidx_count));
-                  p->ux[p->nux++] = code;
+                  if (p->nux < LIB_HDR_MAX)
+                    p->ux[p->nux++] = code;
                 }
             }
         }
@@ -5239,9 +6273,8 @@ cache_setup (unsigned slot, const flash_dir_ent& e, const flash_obj_hdr& h, uint
   p->init_count    = h.app_init_count;
   p->fini_base     = data_blk_addr + h.app_fini_off;
   p->fini_count    = h.app_fini_count;
-  p->blk_len       = nd.heap + nd.stack;
   p->stack_sz      = nd.stack;
-  p->stack_lo      = p->blk + nd.heap;
+  p->stack_lo      = p->stack_blk ? p->stack_blk : p->blk + nd.heap;
   p->tstack_sz     = nd.thread_stack;
   p->is_elf        = true;
   if (!guest)
@@ -5271,6 +6304,7 @@ cache_unsetup (proc_slot_t* p)
   dl_exidx_unregister (p->code_base);
   for (unsigned k = 0u; k < p->nux; ++k)
     dl_exidx_unregister (p->ux[k]);
+  share_unref_all (p);
   p->nux     = 0u;
   p->nlibs   = 0u;
   p->lib_hdr = nullptr;
@@ -5279,33 +6313,168 @@ cache_unsetup (proc_slot_t* p)
 static unsigned cache_same_name (const char* filename, unsigned slot, const flash_dir_ent& ne,
                                  unsigned* idx, flash_dir_ent* ents, unsigned max);
 
-/* Fill a cache entry for the app file at area[file_at...] (its code buffer
- * is `area`), then set the slot up to run from flash. 0: cached and ready;
- * 1: not cached (the caller loads it the usual way); -1: an error. */
+/* Streamed version of app_link for the flash cache: the app's per-app
+ * libraries and the app itself are measured and linked directly into the
+ * sink (the new flash extent); writable sections go to the RAM data area.
+ * `srcs` is in the same order as the old image list (per-app libs, app last). */
 static int
-cache_build (unsigned slot, const char* filename, const uint8_t* file, uint32_t flen,
-             uint16_t machine, const app_needs_t& nd, bool guest, uint8_t* area,
-             uint32_t area_sz, uint32_t file_at)
+app_link_stream (const char* filename, std::span<loader::byte_source* const> srcs,
+                 lib_scan_t* s, reloc::stream_options& opt, reloc::area data,
+                 const lib_link_t& link, const reloc::stream_layout& layout,
+                 app_link_out_t* out)
+{
+  std::memset (out, 0, sizeof (*out));
+  const loader::symbol_source src{ link_resolve, const_cast<lib_link_t*> (&link) };
+  reloc::module_set* const    gs = s != nullptr ? s->set[1] : nullptr;
+  if (gs == nullptr)
+    {
+      shprintf ("exec: '%s': no module set for its libraries\n", filename);
+      return -1;
+    }
+  const loader::error e = reloc::load_split_set_stream_no_init (srcs, opt, data, src, *gs, true);
+  if (e != loader::error::OK)
+    {
+      if (s != nullptr && s->napp != 0u)
+        {
+          shprintf ("exec: '%s' with its libraries:", filename);
+          for (unsigned q = 0u; q < s->n; ++q)
+            if (!s->shared[q])
+              shprintf (" %s", s->name[q]);
+          shprintf (": %s\n", scl_error_name (e));
+        }
+      else
+        shprintf ("exec: '%s': %s\n", filename, scl_error_name (e));
+      return -1;
+    }
+  reloc::module* const m = &gs->mods[srcs.size () - 1u];
+  out->code_run   = m->code_run;
+  out->code_used  = m->used;
+  out->data_run   = m->data_run;
+  out->data_used  = m->data_used;
+  out->exidx_base = layout.exidx_entries ? m->code_run + layout.exidx_offset : 0u;
+  out->exidx_count = layout.exidx_entries;
+  const uint32_t entry = reloc::sym (*m, "app_entry");
+  if (entry == 0u)
+    {
+      shprintf ("exec: '%s': no app_entry symbol (extern \"C\" int app_entry (const unix_api_t*, uint32_t))\n",
+                filename);
+      return -1;
+    }
+  out->entry_off = (entry & ~1u) - m->code_run;
+  if (!module_rt (*m, &out->init_base, &out->init_count, &out->fini_base, &out->fini_count))
+    {
+      shprintf ("exec: '%s': more than one .init_array/.fini_array section\n", filename);
+      return -1;
+    }
+  out->unix_sys = reloc::sym (*m, "__unix_sys");
+  if (s != nullptr && s->napp != 0u)
+    {
+      uint8_t mod_of[kMaxLibs];
+      unsigned k = 0u;
+      for (unsigned q = 0u; q < s->n; ++q)
+        if (!s->shared[q])
+          mod_of[q] = static_cast<uint8_t> (k++);
+      bool in[kMaxLibs] = {};
+      for (unsigned q = 0u; q < s->n; ++q)
+        in[q] = !s->shared[q];
+      uint8_t        ctor[kMaxLibs];
+      const unsigned nc = lib_ctor_order (*s, in, ctor);
+      for (unsigned c = 0u; c < nc; ++c)
+        {
+          uint32_t ib, ic, fb, fc;
+          if (!module_rt (gs->mods[mod_of[ctor[c]]], &ib, &ic, &fb, &fc))
+            {
+              shprintf ("exec: '%s': more than one .init_array/.fini_array section\n",
+                        s->name[ctor[c]]);
+              return -1;
+            }
+          out->rt[c] = { ib, ic, fb, fc };
+        }
+      out->nrt = nc;
+    }
+  return 0;
+}
+
+/* Fill a cache entry for the app `app` (flen bytes, CRC crc), then set the
+ * slot up to run from flash. Code is streamed into the extent (no RAM copy
+ * of the code, no whole-file RAM copy); globals go to the fixed PSRAM cache
+ * data block. 0: cached and ready; 1: not cached (fall back); -1: error. */
+static int
+cache_build (unsigned slot, const char* filename, const elf_view& app, uint32_t flen,
+             uint32_t crc, uint16_t machine, const app_needs_t& nd, bool guest)
 {
   proc_slot_t* p = &s_procs[slot];
-  (void)area_sz;
   if (!s_flash_ready || !cache_enabled () || s_cache_disabled || flen < 52u)
     return 1;
   lib_scan_t& s = s_scan;
-  if (lib_scan (filename, file, flen, area, 0u, file_at, guest, &s) != 0)
+  struct pins_guard_t
+  {
+    ~pins_guard_t () { pins_clear (); }
+  } pins_guard;
+
+  /* Workspace for the library scan: module sets, the file list and pins. */
+  const bool rv_app = guest != (ROOT_RV != 0);
+  lib_list_t ll{ nullptr, 0u, 0u, rv_app ? "-riscv.lib" : "-arm.lib" };
+  s_fs_mtx.lock ();
+  (void)fat32_list_root (&g_fs, lib_list_cb, &ll);
+  s_fs_mtx.unlock ();
+  const unsigned nfiles = ll.n;
+  const uint32_t set_bytes = (sizeof (reloc::module_set) + 7u) & ~7u;
+  const uint64_t ws64 = uint64_t (2u) * set_bytes + uint64_t (nfiles + kMaxLibs) * 4u
+                        + uint64_t (nfiles) * sizeof (lib_file_t) + 16u + 8192u;
+  if (ws64 > 0xffffffffu)
+    return 1;
+  tmp_mem ws (static_cast<uint32_t> (ws64));
+  if (!ws.p)
+    {
+      cache_note ("no workspace");
+      return 1;
+    }
+  if (lib_scan (filename, app, ws.p, 0u, static_cast<uint32_t> (ws64), guest, &s) != 0)
     {
       cache_note ("library scan failed");
       return 1;
     }
-  const uint32_t code_top = s.n ? s.files_lo : file_at;
+  if (s.set[1] == nullptr)
+    {
+      /* No library imports: lib_scan returned before placing the sets. */
+      s.set[0] = new (ws.p) reloc::module_set{};
+      s.set[1] = new (ws.p + set_bytes) reloc::module_set{};
+    }
+
+  /* Without PSRAM there is no per-slot library window: libraries that are
+   * not globally fixed-VA (.unix_share) are linked with the app; a global
+   * fixed-VA unit still has its code in flash and its data mapped from the
+   * flash template into per-process VRAM, so it keeps using unit_get(). */
+  if (!app_area_ok ())
+    {
+      for (unsigned q = 0u; q < s.n; ++q)
+        if (!s.unit_share[s.unit[q]])
+          s.shared[q] = false;
+      s.napp = 0u;
+      for (unsigned q = 0u; q < s.n; ++q)
+        if (!s.shared[q])
+          s.napp++;
+    }
 
   /* Its shared libraries: the units of this slot, dependencies first. */
+  struct scratch_t
+  {
+    unit_ref_t           refs[kMaxLibs];
+    loader::byte_source* srcs[kMaxLibs + 1u];
+  };
+  tmp_mem scratch_mem (sizeof (scratch_t));
+  if (scratch_mem.p == nullptr)
+    {
+      cache_note ("no workspace");
+      return 1;
+    }
+  scratch_t& sc = *new (scratch_mem.p) scratch_t{};
   static unit_ref_t by_unit[kMaxLibs];
-  unit_ref_t        refs[kMaxLibs];
   unsigned          nu = 0u;
   struct unpin_t
   {
-    ~unpin_t () { s_npin = 0u; }
+    ~unpin_t () { pins_clear (); }
   } unpin;
   for (unsigned k = 0u; k < s.nunits; ++k)
     {
@@ -5315,42 +6484,59 @@ cache_build (unsigned slot, const char* filename, const uint8_t* file, uint32_t 
         q++;
       if (q == s.n || !s.shared[q])
         continue;
-      if (unit_get (slot, filename, s, u, guest, machine, area, by_unit, &by_unit[u]) != 0)
+      if (unit_get (slot, filename, s, u, guest, machine, by_unit, &by_unit[u]) != 0)
         {
           cache_note ("shared library failed");
           return 1;
         }
-      refs[nu++] = by_unit[u];
+      sc.refs[nu++] = by_unit[u];
       pin_extent (by_unit[u].extent);
     }
-  const bool bound = nu != 0u;
+  bool bound = false;
+  for (unsigned k = 0u; k < nu; ++k)
+    bound = bound || !sc.refs[k].share;
 
-  /* The app and the libraries linked with it: what they need at most. */
-  uint32_t code_b = 0u, data_b = 0u;
-  elf_split_bytes (file, flen, &code_b, &data_b);
-  code_b += 64u;
-  data_b += 64u;
-  if (s.napp != 0u)
+  /* The app and the per-app libraries linked with it: sources, measure. */
+  loader::memory_byte_source app_mem;
+  loader::byte_source*       app_src = app.s;
+  if (app_src == nullptr)
     {
-      uint32_t c = 0u, d = 0u, x = 0u;
-      lib_split_bound (s, false, &c, &d, &x);
-      code_b += c;
-      data_b += d;
+      app_mem = loader::memory_byte_source (std::span<const std::byte> (
+          reinterpret_cast<const std::byte*> (app.f), app.n));
+      app_src = &app_mem;
     }
-  const bool     hdr_in_blk = !bound && s.napp != 0u;
-  const uint32_t grp_off    = hdr_in_blk ? kLibHdrBytes : 0u;
-  const uint32_t data_mem   = (grp_off + data_b + 7u) & ~7u;
-  if (code_b > code_top)
+  loader::memory_byte_source        lib_src[kMaxLibs];
+  unsigned                          ksrc = 0u;
+  for (unsigned q = 0u; q < s.n; ++q)
+    if (!s.shared[q])
+      {
+        lib_src[ksrc] = loader::memory_byte_source (
+            std::span<const std::byte> (reinterpret_cast<const std::byte*> (s.f[q]),
+                                        s.size[q]));
+        sc.srcs[ksrc] = &lib_src[ksrc];
+        ksrc++;
+      }
+  sc.srcs[ksrc++] = app_src;
+  reloc::stream_layout layout{};
+  if (auto me = reloc::measure_split_set_no_init (
+          std::span<loader::byte_source* const> (sc.srcs, ksrc), layout);
+      me != loader::error::OK)
     {
-      cache_note ("no room for the code");
+      shprintf ("exec: '%s': measuring: %s\n", filename, scl_error_name (me));
+      cache_note ("measure failed");
       return 1;
     }
+  const uint32_t data_b = layout.data_bytes;
+  const bool     hdr_in_blk = !bound && (s.napp != 0u || nu != 0u);
+  const uint32_t grp_off    = hdr_in_blk ? kLibHdrBytes : 0u;
+  uint32_t       data_mem   = (grp_off + data_b + 7u) & ~7u;
+  if (data_mem == 0u)
+    data_mem = kAppAreaAlign;
 
-  /* The process's SRAM: heap + main stack (its globals are in PSRAM). */
-  p->blk = blk_alloc (pool (), nd.heap + nd.stack);
-  if (p->blk == nullptr)
+  if (!proc_take_sram (p, nd.heap, nd.stack))
     {
-      cache_note ("no SRAM pool block"); shprintf ("cache: no SRAM pool block\n");
+      cache_note ("no SRAM pool block");
+      shprintf ("cache: no SRAM pool block\n");
       return 1;
     }
   blk_area_t& cdata = cache_data_area ();
@@ -5362,8 +6548,7 @@ cache_build (unsigned slot, const char* filename, const uint8_t* file, uint32_t 
     shprintf ("cache: %s\n", what);
     if (data_blk != nullptr)
       blk_free (cdata, data_blk);
-    blk_free (pool (), p->blk);
-    p->blk = nullptr;
+    proc_free_sram (p);
     return 1;
   };
   if (data_blk == nullptr)
@@ -5372,28 +6557,69 @@ cache_build (unsigned slot, const char* filename, const uint8_t* file, uint32_t 
   const uint32_t data_blk_addr = static_cast<uint32_t> (reinterpret_cast<uintptr_t> (data_blk));
 
   const uint32_t code_off = MU_FLASH_SECTOR;
-  const uint32_t data_off = (code_off + code_b + MU_FLASH_SECTOR - 1u) & ~(MU_FLASH_SECTOR - 1u);
+  const uint32_t data_off
+      = (code_off + layout.code_bytes + MU_FLASH_SECTOR - 1u) & ~(MU_FLASH_SECTOR - 1u);
   const uint32_t extent_bytes
       = data_off + ((data_mem + MU_FLASH_SECTOR - 1u) & ~(MU_FLASH_SECTOR - 1u));
   uint32_t extent = 0u;
   if (extent_alloc (extent_bytes, &extent) != 0)
     return fail ("no extent");
 
+  const uint32_t scratch_bytes = 4096u + 8u;
+  const uint64_t exidx64       = uint64_t (layout.exidx_entries) * 8u;
+  if (exidx64 > 0xffffffffu || layout.exidx_entries > 0xffffffffu / 8u)
+    return fail ("bad exidx count");
+  const uint32_t exidx_bytes = static_cast<uint32_t> (exidx64);
+  if (4096u > 0xffffffffu - scratch_bytes)
+    return fail ("bad workspace");
+  const uint32_t work_bytes = 4096u + scratch_bytes + exidx_bytes + 8u;
+  tmp_mem        work (work_bytes);
+  if (!work.p)
+    return fail ("no temporary block for the streaming link");
+  uint8_t* const sink_sector = work.p;
+  uint8_t* const scratch     = work.p + 4096u;
+  std::byte* const exidx_buf =
+      reinterpret_cast<std::byte*> (work.p + 4096u + scratch_bytes);
+
   lib_hdr_t* hdr = bound ? reinterpret_cast<lib_hdr_t*> (lib_window_of (slot))
                          : (hdr_in_blk ? reinterpret_cast<lib_hdr_t*> (data_blk) : nullptr);
   lib_link_t link{ guest,
                    hdr ? static_cast<uint32_t> (reinterpret_cast<uintptr_t> (&hdr->sys)) : 0u,
-                   nullptr, refs, nu };
+                   nullptr, sc.refs, nu };
   static app_link_out_t s_link_out;
   app_link_out_t&        a = s_link_out;
-  if (app_link (filename, file, flen, &s, area, code_b, kAppStoreBase + extent + code_off,
-                data_blk + grp_off, data_mem - grp_off, data_blk_addr + grp_off, link, &a)
+  const uint32_t         run = kAppStoreBase + extent + code_off;
+  if (!flash_txn_begin ())
+    return fail ("flash transaction failed");
+  flash_code_sink sink{ extent, code_off, run, 0u, 0u, sink_sector, false };
+  reloc::stream_options opt{};
+  opt.code_run = run;
+  opt.sink     = reloc::stream_sink{ flash_code_sink_write, &sink };
+  opt.scratch  = std::span<std::byte> (reinterpret_cast<std::byte*> (scratch), scratch_bytes);
+  opt.exidx    = std::span<std::byte> (exidx_buf, exidx_bytes);
+  if (app_link_stream (filename, std::span<loader::byte_source* const> (sc.srcs, ksrc), &s, opt,
+                       reloc::area{ std::span<std::byte> (
+                                        reinterpret_cast<std::byte*> (data_blk + grp_off),
+                                        data_mem - grp_off),
+                                    data_blk_addr + grp_off },
+                       link, layout, &a)
       != 0)
-    return fail ("app link failed");
+    {
+      flash_txn_end ();
+      return fail ("app link failed");
+    }
+  if (!flash_code_sink_finish (&sink) || sink.flushed != layout.code_bytes)
+    {
+      flash_txn_end ();
+      return fail ("code stream incomplete");
+    }
 
   pool_tmp<flash_obj_hdr> ht;
   if (ht.p == nullptr)
-    return fail ("no pool block for the object header");
+    {
+      flash_txn_end ();
+      return fail ("no pool block for the object header");
+    }
   flash_obj_hdr& h = *ht.p;
   h                = flash_obj_hdr{};
   h.magic          = kObjMagic;
@@ -5402,7 +6628,7 @@ cache_build (unsigned slot, const char* filename, const uint8_t* file, uint32_t 
   h.kind           = FK_APP;
   h.isa            = machine;
   h.file_size      = flen;
-  h.file_crc       = crc32_ieee (file, flen);
+  h.file_crc       = crc;
   h.build_id       = g_build_id;
   h.code_off       = code_off;
   h.code_bytes     = a.code_used;
@@ -5414,6 +6640,7 @@ cache_build (unsigned slot, const char* filename, const uint8_t* file, uint32_t 
   h.app_data_bytes = a.data_used;
   h.lib_data_off   = grp_off;
   h.lib_hdr_off    = 0u;
+  h.has_lib_hdr    = hdr != nullptr ? 1u : 0u;
   h.app_init_off   = a.init_count ? a.init_base - data_blk_addr : 0u;
   h.app_init_count = a.init_count;
   h.app_fini_off   = a.fini_count ? a.fini_base - data_blk_addr : 0u;
@@ -5441,13 +6668,10 @@ cache_build (unsigned slot, const char* filename, const uint8_t* file, uint32_t 
   h.slot   = bound ? slot + 1u : 0u;
   h.nunits = nu;
   for (unsigned k = 0u; k < nu; ++k)
-    h.units[k] = { refs[k].extent, refs[k].generation };
+    h.units[k] = { sc.refs[k].extent, sc.refs[k].generation };
   h.crc = obj_crc (h);
 
-  if (!flash_txn_begin ())
-    return fail ("flash transaction failed");
   flash_write_bytes (store_rel (extent), &h, sizeof (h));
-  flash_write_bytes (store_rel (extent + code_off), area, a.code_used);
   flash_write_bytes (store_rel (extent + data_off), data_blk, data_mem);
   if (!flash_txn_end ())
     return fail ("flash write abandoned");
@@ -5459,16 +6683,13 @@ cache_build (unsigned slot, const char* filename, const uint8_t* file, uint32_t 
   e.isa          = machine;
   e.name_hash    = name_hash_ci (filename);
   e.key_size     = flen;
-  e.key_crc      = h.file_crc;
+  e.key_crc      = crc;
   e.key_build    = g_build_id;
   e.extent       = extent;
   e.extent_bytes = extent_bytes;
   e.data_blk     = h.data_blk;
   e.data_bytes   = data_mem;
   e.reserved[0]  = h.slot;
-  /* The older entries of this file go in the same directory write; their
-   * extents are free after it, their globals blocks freed here. A full
-   * directory (data files take entries too): drop old apps, then units. */
   unsigned      old_idx[4];
   flash_dir_ent old_ent[4];
   while (!dir_has_free () && (cache_evict_one () || libfile_evict_one () || unit_evict_one ()))
@@ -5488,13 +6709,10 @@ cache_build (unsigned slot, const char* filename, const uint8_t* file, uint32_t 
             static_cast<unsigned long> ((data_mem + 1023u) >> 10),
             bound ? ", shared libraries of this slot" : "");
 
-  /* The slot runs from the new entry. */
   if (cache_setup (slot, e, h, data_blk, nd, guest) != 0)
     {
-      /* A unit went (cannot happen: they are pinned): load it the usual way. */
       cache_unsetup (p);
-      blk_free (pool (), p->blk);
-      p->blk = nullptr;
+      proc_free_sram (p);
       return 1;
     }
   return 0;
@@ -5502,7 +6720,7 @@ cache_build (unsigned slot, const char* filename, const uint8_t* file, uint32_t 
 
 /* Start an app from its cache entry (cache_lookup reserved its globals
  * block). 0: ready; 1: fall back to the normal loader. */
-static int
+static int __attribute__ ((noinline))
 cache_start (unsigned slot, const char* filename, const cache_hit_t& hit,
              const app_needs_t& nd, bool guest)
 {
@@ -5513,8 +6731,7 @@ cache_start (unsigned slot, const char* filename, const cache_hit_t& hit,
   if (data_blk == nullptr || hit.ent.data_blk == 0u)
     return 1;
 
-  p->blk = blk_alloc (pool (), nd.heap + nd.stack);
-  if (p->blk == nullptr)
+  if (!proc_take_sram (p, nd.heap, nd.stack))
     return 1; /* the globals block stays its entry's */
   /* The initial globals (the rest of the block is .bss). */
   if (h.data_bytes != 0u)
@@ -5526,223 +6743,7 @@ cache_start (unsigned slot, const char* filename, const cache_hit_t& hit,
   if (cache_setup (slot, hit.ent, h, data_blk, nd, guest) != 0)
     {
       cache_unsetup (p);
-      blk_free (pool (), p->blk);
-      p->blk = nullptr;
-      return 1;
-    }
-  return 0;
-}
-
-/* Cache an app in flash without PSRAM: its code and linked libraries are
- * written to the app store and run in place; its globals live in a block
- * of the SRAM cache-globals region (FLASH_CACHE_GLOBALS_KB). All the
- * app's libraries are linked with it (no per-slot PSRAM library window),
- * so the entry is reusable in any process slot. 0: cached and ready;
- * 1: fall back to the normal SRAM loader. */
-static int
-cache_build_sram (unsigned slot, const char* filename, const uint8_t* file,
-                  uint32_t flen, uint16_t machine, const app_needs_t& nd,
-                  bool guest, uint8_t* area, uint32_t area_sz, uint32_t file_at)
-{
-  (void)area_sz;
-  proc_slot_t* p = &s_procs[slot];
-  if (!s_flash_ready || !cache_enabled () || s_cache_disabled || flen < 52u)
-    return 1;
-  lib_scan_t& s = s_scan;
-  if (lib_scan (filename, file, flen, area, 0u, file_at, guest, &s) != 0)
-    {
-      cache_note ("library scan failed");
-      return 1;
-    }
-  for (unsigned q = 0u; q < s.n; ++q)
-    s.shared[q] = false;
-  s.napp   = s.n;
-  s.nunits = 0u;
-  struct unpin_t
-  {
-    ~unpin_t () { s_npin = 0u; }
-  } unpin;
-
-  uint32_t code_b = 0u, data_b = 0u;
-  elf_split_bytes (file, flen, &code_b, &data_b);
-  code_b += 64u;
-  data_b += 64u;
-  if (s.napp != 0u)
-    {
-      uint32_t c = 0u, d = 0u, x = 0u;
-      lib_split_bound (s, false, &c, &d, &x);
-      code_b += c;
-      data_b += d;
-    }
-  const bool     hdr_in_blk = s.napp != 0u;
-  const uint32_t grp_off    = hdr_in_blk ? kLibHdrBytes : 0u;
-  const uint32_t data_mem   = (grp_off + data_b + 7u) & ~7u;
-
-  uint8_t* code_buf = blk_alloc (pool (), code_b);
-  if (code_buf == nullptr)
-    {
-      cache_note ("no SRAM for the code");
-      return 1;
-    }
-  blk_area_t& cdata    = cache_data_area ();
-  uint8_t*    data_blk = blk_alloc (cdata, data_mem);
-  while (data_blk == nullptr && cache_evict_one ())
-    data_blk = blk_alloc (cdata, data_mem);
-  if (data_blk == nullptr)
-    {
-      blk_free (pool (), code_buf);
-      cache_note ("no globals block");
-      shprintf ("cache: no globals block\n");
-      return 1;
-    }
-  std::memset (data_blk, 0, data_mem);
-  const uint32_t data_blk_addr
-      = static_cast<uint32_t> (reinterpret_cast<uintptr_t> (data_blk));
-  auto fail_pre = [&] (const char* what) {
-    cache_note (what);
-    shprintf ("cache: %s\n", what);
-    blk_free (cdata, data_blk);
-    blk_free (pool (), code_buf);
-    return 1;
-  };
-
-  const uint32_t code_off = MU_FLASH_SECTOR;
-  const uint32_t data_off
-      = (code_off + code_b + MU_FLASH_SECTOR - 1u) & ~(MU_FLASH_SECTOR - 1u);
-  const uint32_t extent_bytes
-      = data_off + ((data_mem + MU_FLASH_SECTOR - 1u) & ~(MU_FLASH_SECTOR - 1u));
-  uint32_t extent = 0u;
-  if (extent_alloc (extent_bytes, &extent) != 0)
-    return fail_pre ("no extent");
-
-  lib_hdr_t* hdr = hdr_in_blk ? reinterpret_cast<lib_hdr_t*> (data_blk) : nullptr;
-  lib_link_t link{ guest,
-                   hdr ? static_cast<uint32_t> (reinterpret_cast<uintptr_t> (&hdr->sys)) : 0u,
-                   nullptr, nullptr, 0u };
-  static app_link_out_t s_link_out;
-  app_link_out_t&        a = s_link_out;
-  if (app_link (filename, file, flen, &s, code_buf, code_b,
-                kAppStoreBase + extent + code_off, data_blk + grp_off,
-                data_mem - grp_off, data_blk_addr + grp_off, link, &a)
-      != 0)
-    return fail_pre ("app link failed");
-
-  pool_tmp<flash_obj_hdr> ht;
-  if (ht.p == nullptr)
-    return fail_pre ("no pool block for the object header");
-  flash_obj_hdr& h = *ht.p;
-  h                = flash_obj_hdr{};
-  h.magic          = kObjMagic;
-  h.header_bytes   = sizeof (h);
-  std::snprintf (h.name, sizeof h.name, "%s", filename);
-  h.kind               = FK_APP;
-  h.isa                = machine;
-  h.file_size          = flen;
-  h.file_crc           = crc32_ieee (file, flen);
-  h.build_id           = g_build_id;
-  h.code_off           = code_off;
-  h.code_bytes         = a.code_used;
-  h.data_off           = data_off;
-  h.data_bytes         = data_mem;
-  h.data_blk           = cache_data_off (data_blk);
-  h.data_bytes_mem     = data_mem;
-  h.entry_off          = a.entry_off;
-  h.app_data_bytes     = a.data_used;
-  h.lib_data_off       = grp_off;
-  h.lib_hdr_off        = 0u;
-  h.app_init_off       = a.init_count ? a.init_base - data_blk_addr : 0u;
-  h.app_init_count     = a.init_count;
-  h.app_fini_off       = a.fini_count ? a.fini_base - data_blk_addr : 0u;
-  h.app_fini_count     = a.fini_count;
-  h.app_exidx_off      = a.exidx_count ? a.exidx_base - kAppStoreBase - extent : 0u;
-  h.app_exidx_count    = a.exidx_count;
-  h.unix_sys_off       = a.unix_sys ? a.unix_sys - data_blk_addr : 0u;
-  h.has_unix_sys       = a.unix_sys ? 1u : 0u;
-  h.needs_stack        = nd.stack;
-  h.needs_heap         = nd.heap;
-  h.needs_thread_stack = nd.thread_stack;
-  h.nlibs              = a.nrt;
-  for (unsigned i = 0u; i < a.nrt; ++i)
-    h.libs[i] = { a.rt[i].init_count ? a.rt[i].init_base - data_blk_addr : 0u,
-                  a.rt[i].init_count,
-                  a.rt[i].fini_count ? a.rt[i].fini_base - data_blk_addr : 0u,
-                  a.rt[i].fini_count };
-  h.nlibfiles = 0u;
-  for (unsigned q = 0u; q < s.n; ++q)
-    {
-      flash_libfile_disk& lf = h.libfiles[h.nlibfiles++];
-      std::snprintf (lf.name, sizeof lf.name, "%s", s.name[q]);
-      lf.size = s.size[q];
-      lf.crc  = s.crc[q];
-    }
-  h.slot   = 0u;
-  h.nunits = 0u;
-  h.crc    = obj_crc (h);
-
-  if (!flash_txn_begin ())
-    return fail_pre ("flash transaction failed");
-  flash_write_bytes (store_rel (extent), &h, sizeof (h));
-  flash_write_bytes (store_rel (extent + code_off), code_buf, a.code_used);
-  flash_write_bytes (store_rel (extent + data_off), data_blk, data_mem);
-  if (!flash_txn_end ())
-    return fail_pre ("flash write abandoned");
-  blk_free (pool (), code_buf);
-  code_buf = nullptr;
-
-  p->blk = blk_alloc (pool (), nd.heap + nd.stack);
-  if (p->blk == nullptr)
-    {
-      cache_note ("no SRAM pool block");
-      shprintf ("cache: no SRAM pool block\n");
-      blk_free (cdata, data_blk);
-      return 1;
-    }
-
-  flash_dir_ent e{};
-  e.magic        = kEntMagic;
-  e.state        = 0xFFFFFFFFu;
-  e.kind         = FK_APP;
-  e.isa          = machine;
-  e.name_hash    = name_hash_ci (filename);
-  e.key_size     = flen;
-  e.key_crc      = h.file_crc;
-  e.key_build    = g_build_id;
-  e.extent       = extent;
-  e.extent_bytes = extent_bytes;
-  e.data_blk     = h.data_blk;
-  e.data_bytes   = data_mem;
-  e.reserved[0]  = 0u;
-  unsigned      old_idx[4];
-  flash_dir_ent old_ent[4];
-  while (!dir_has_free ()
-         && (cache_evict_one () || libfile_evict_one () || unit_evict_one ()))
-    {
-    }
-  const unsigned nold    = cache_same_name (filename, slot, e, old_idx, old_ent, 4u);
-  unsigned       new_idx = 0u;
-  e.generation           = s_dir_gen + 1u;
-  e.crc                  = ent_crc (e);
-  if (dir_add (e, old_idx, nold, &new_idx) != 0)
-    {
-      cache_note ("directory add failed");
-      shprintf ("cache: directory add failed\n");
-      blk_free (pool (), p->blk);
-      p->blk = nullptr;
-      blk_free (cdata, data_blk);
-      return 1;
-    }
-  for (unsigned k = 0u; k < nold; ++k)
-    cache_data_block_free (old_idx[k], old_ent[k]);
-  s_blk_owned[new_idx] = true;
-  shprintf ("  caching %s in flash (%lu KB code, %lu KB globals, libraries linked in)\n",
-            filename, static_cast<unsigned long> ((a.code_used + 1023u) >> 10),
-            static_cast<unsigned long> ((data_mem + 1023u) >> 10));
-
-  if (cache_setup (slot, e, h, data_blk, nd, guest) != 0)
-    {
-      cache_unsetup (p);
-      blk_free (pool (), p->blk);
-      p->blk = nullptr;
+      proc_free_sram (p);
       return 1;
     }
   return 0;
@@ -5753,12 +6754,14 @@ cache_build_sram (unsigned slot, const char* filename, const uint8_t* file,
 static void
 elf_release (proc_slot_t* p)
 {
+  s_free_pid = static_cast<uint16_t> (p->pid);
   if (p->is_elf || p->code_blk)
     dl_exidx_unregister (p->code_base);
   if (p->lib_code_base != 0u)
     dl_exidx_unregister (p->lib_code_base);
   for (unsigned k = 0u; k < p->nux; ++k)
     dl_exidx_unregister (p->ux[k]);
+  share_unref_all (p);
   p->nux           = 0u;
   p->lib_code_base = 0u;
   p->nlibs         = 0u;
@@ -5781,14 +6784,14 @@ elf_release (proc_slot_t* p)
   }
 #endif
   blk_free (pool (), p->tstack);
-  blk_free (pool (), p->blk);
+  proc_free_sram (p);
   p->tstack   = nullptr;
-  p->blk      = nullptr;
   p->blk_len  = 0u;
   p->stack_lo = nullptr;
   p->stack_sz = 0u;
   p->heap_lo  = nullptr;
   p->heap_hi  = nullptr;
+  s_free_pid  = 0u;
 }
 
 static void
@@ -5841,10 +6844,12 @@ elf_run_init (proc_slot_t* p)
 static void
 elf_run_fini (proc_slot_t* p)
 {
-  while (p->natx > 0u)
+  /* The nodes stay: the heap goes with the process. */
+  while (p->atx != nullptr)
     {
-      p->natx--;
-      p->atx[p->natx].fn (p->atx[p->natx].arg);
+      proc_slot_t::atx_node* const n = p->atx;
+      p->atx                         = n->next;
+      n->fn (n->arg);
     }
   const uint32_t* a = reinterpret_cast<const uint32_t*> (p->fini_base);
   for (uint32_t i = p->fini_count; i > 0u; --i)
@@ -6371,7 +7376,7 @@ sys_thread_create (upic_thread_fn fn, uint32_t arg)
     return -1;
   /* Its stack: a pool block of what the app declared (or the default). */
   if (p->tstack == nullptr)
-    p->tstack = blk_alloc (pool (), p->tstack_sz);
+    p->tstack = pool_take (p->tstack_sz); /* placed by size */
   if (p->tstack == nullptr)
     return -1;
 
@@ -6415,7 +7420,10 @@ sys_thread_join (int tid)
   delete p->th[1];
   p->th[1]         = nullptr;
   p->worker_active = false;
+  memstat_tstack (p);
+  s_free_pid = static_cast<uint16_t> (p->pid);
   blk_free (pool (), p->tstack);
+  s_free_pid = 0u;
   p->tstack = nullptr;
   return rc;
 }
@@ -6842,7 +7850,7 @@ guest_proxy_func (void*)
                   {
                     uint32_t va = b->rpc_a0;
                     ret         = 0;
-                    for (unsigned v = 0u; v < TLB_MAX_VMAS; ++v)
+                    for (unsigned v = 0u; v < p->space.vma_hw; ++v)
                       {
                         if (p->space.vmas[v].in_use
                             && p->space.vmas[v].start == va)
@@ -6853,6 +7861,34 @@ guest_proxy_func (void*)
                                     static_cast<uintptr_t> (va)),
                                 p->space.vmas[v].end - p->space.vmas[v].start);
                             break;
+                          }
+                      }
+                    break;
+                  }
+                case RV_RPC_HEAP_GROW:
+                  {
+                    /* The guest's heap is full: one more region, as a
+                     * native app's heap grows (twice the previous one, at
+                     * least what it needs; the pool, then the PSRAM heap
+                     * area). Kept until the process ends (app_heap_drop). */
+                    out = 0u;
+                    ret = -1;
+                    scheduler::kernel_critical_section scs;
+                    const uint32_t need = (b->rpc_a0 + 7u) & ~7u;
+                    if (p->nxheap < kHeapGrowRegions && b->rpc_a0 <= (16u << 20))
+                      {
+                        uint32_t len = kHeapGrowMin << p->nxheap;
+                        if (len < need)
+                          len = need;
+                        blk_area_t* area = nullptr;
+                        uint8_t*    blk  = heap_grow_take (len, need, &len, &area);
+                        if (blk != nullptr)
+                          {
+                            len                   = len & ~7u;
+                            p->xheap[p->nxheap++] = proc_slot_t::heap_rgn_t{ blk, blk + len, area };
+                            out = static_cast<uint32_t> (reinterpret_cast<uintptr_t> (blk));
+                            ret = static_cast<int32_t> (len);
+                            g_guest_heap_grows++;
                           }
                       }
                     break;
@@ -7012,93 +8048,24 @@ static int proc_launch (unsigned slot, const char* filename, int nargs,
                         char* const* args, bool is_guest_app, uint32_t flen);
 static bool fat_file_size (const char* name, uint32_t* size);
 
-constexpr int kProcCacheFallback = -123456;
-
-/* No-PSRAM flash cache path: try to run/fill a cache entry before the normal
- * SRAM loader. The file is read into a pool workspace (with room for the
- * library scan's module sets), and the cache build links into a separate
- * pool code buffer and the SRAM cache-globals area, so the process's own
- * heap/stack block remains available. Returns kProcCacheFallback when the
- * normal loader should run instead (e.g. UNIX_CODE_IN_SRAM, cache off, or
- * no room in the cache area). */
-static int
-proc_spawn_cached_nopsram (unsigned slot, const char* filename, int nargs,
-                           char* const* args)
+static bool __attribute__ ((noinline))
+crc32_view (const elf_view& v, uint32_t* out)
 {
-  proc_slot_t* p   = &s_procs[slot];
-  uint32_t     fsz = 0u;
-  if (!fat_file_size (filename, &fsz) || fsz < 52u)
-    return kProcCacheFallback;
-  const uint32_t set_bytes = (sizeof (reloc::module_set) + 7u) & ~7u;
-  uint32_t       ws_sz     = fsz + 2u * set_bytes + 4096u + 16u;
-  ws_sz                    = (ws_sz + kPoolAlign - 1u) & ~(kPoolAlign - 1u);
-  uint8_t* ws              = blk_alloc (pool (), ws_sz);
-  if (ws == nullptr)
-    return kProcCacheFallback;
-  auto fallback = [&] () {
-    if (ws != nullptr)
-      blk_free (pool (), ws);
-    p->code_blk      = nullptr;
-    p->lib_code_base = 0u;
-    p->nux           = 0u;
-    p->nlibs         = 0u;
-    p->blk           = nullptr;
-    p->blk_len       = 0u;
-    p->stack_lo      = nullptr;
-    p->stack_sz      = 0u;
-    p->tstack        = nullptr;
-    p->tstack_sz     = 0u;
-    p->heap_lo       = nullptr;
-    p->heap_hi       = nullptr;
-    p->nxheap        = 0u;
-    p->globals_blk   = nullptr;
-    p->globals_len   = 0u;
-    p->lib_hdr       = nullptr;
-    p->from_flash    = false;
-    p->flash_extent  = 0u;
-    return kProcCacheFallback;
-  };
-  const uint32_t file_at = (ws_sz - fsz) & ~3u;
-  uint32_t       got     = 0u;
-  s_fs_mtx.lock ();
-  const int fr = fat32_read_file (&g_fs, filename, ws + file_at, ws_sz - file_at, &got);
-  s_fs_mtx.unlock ();
-  if (fr != 0 || got != fsz)
-    return fallback ();
-  const uint8_t* f = ws + file_at;
-  if (!(f[0] == 0x7Fu && f[1] == 'E' && f[2] == 'L' && f[3] == 'F'))
-    return fallback ();
-  const uint16_t machine = static_cast<uint16_t> (f[18] | (f[19] << 8));
-  if (machine != 40u && machine != 243u)
-    return fallback ();
-  const bool       is_guest_app = (machine == 243u) != (ROOT_RV != 0);
-  const app_needs_t nd          = elf_needs (f, fsz);
-  if (nd.code_in_sram)
-    return fallback ();
-
-  pool_tmp<cache_hit_t> ht;
-  if (ht.p == nullptr)
-    return fallback ();
-  const int lk = cache_lookup (slot, filename, f, fsz, machine, ht.p);
-  if (lk > 0)
+  uint32_t c   = 0xFFFFFFFFu;
+  uint32_t off = 0u;
+  uint8_t  buf[512];
+  while (off < v.size ())
     {
-      blk_free (pool (), ws);
-      ws = nullptr;
-      if (cache_start (slot, filename, *ht.p, nd, is_guest_app) == 0)
-        return proc_launch (slot, filename, nargs, args, is_guest_app, fsz);
-      p->blk = nullptr;
-      return fallback ();
+      uint32_t n = v.size () - off;
+      if (n > sizeof buf)
+        n = sizeof buf;
+      if (!v.read (off, buf, n))
+        return false;
+      c = crc32_more (c, buf, n);
+      off += n;
     }
-  if (lk == 0)
-    {
-      const int br = cache_build_sram (slot, filename, f, fsz, machine, nd,
-                                       is_guest_app, ws, ws_sz, file_at);
-      blk_free (pool (), ws);
-      ws = nullptr;
-      if (br == 0)
-        return proc_launch (slot, filename, nargs, args, is_guest_app, fsz);
-    }
-  return fallback ();
+  *out = ~c;
+  return true;
 }
 
 /* bench only: 0 as usual (the flash cache), 1 code in PSRAM (no cache),
@@ -7112,6 +8079,8 @@ proc_spawn (unsigned slot, const char* filename, int nargs, char* const* args)
     return -1;
 
   proc_slot_t* p = &s_procs[slot];
+  share_unref_all (p);
+  p->nshares = 0u;
 
   /* Where the file is read. With PSRAM: the largest free gap of the app
    * area, reserved while the app loads; the loader places the code from the
@@ -7128,6 +8097,8 @@ proc_spawn (unsigned slot, const char* filename, int nargs, char* const* args)
   p->nux           = 0u;
   p->nlibs         = 0u;
   p->blk           = nullptr;
+  p->stack_blk     = nullptr;
+  p->blk_area      = nullptr;
   p->blk_len       = 0u;
   p->stack_lo      = nullptr;
   p->stack_sz      = 0u;
@@ -7141,12 +8112,104 @@ proc_spawn (unsigned slot, const char* filename, int nargs, char* const* args)
   p->lib_hdr       = nullptr;
   p->from_flash    = false;
   p->flash_extent  = 0u;
-  if (!app_area_ok () && cache_enabled () && s_force_place == 0u)
+  p->is_elf        = false;
+  p->init_count    = 0u;
+  p->fini_count    = 0u;
+  p->atx           = nullptr;
+  std::memset (p->eh_globals, 0, sizeof (p->eh_globals));
+  for (unsigned t = 2u; t < kMaxThreadsPerProc; ++t)
+    p->th[t] = nullptr;
+  std::memset (p->ustack, 0, sizeof (p->ustack));
+  p->useq_next = 0u;
+  p->kalloc    = false;
+
+  /* The flash code cache: open the app as a streaming FAT source and look
+   * for a cache entry before allocating a RAM gap for the whole file. A hit
+   * starts at once; a miss links and writes it to flash directly. This is
+   * what lets an app bigger than the PSRAM app area run from XIP. */
+  if (s_flash_ready && cache_enabled () && s_force_place == 0u)
     {
-      const int cr = proc_spawn_cached_nopsram (slot, filename, nargs, args);
-      if (cr != kProcCacheFallback)
-        return cr;
+      pool_tmp<fat32_file_t> ft;
+      if (ft.p != nullptr)
+        {
+          s_fs_mtx.lock ();
+          const int orr = fat32_file_open (&g_fs, filename, ft.p);
+          s_fs_mtx.unlock ();
+          if (orr == 0 && ft.p->size >= 52u && ft.p->cluster_bytes != 0u
+              && ft.p->size <= 0xffffffffu - 1u)
+            {
+              const uint32_t flen_f = ft.p->size;
+              const uint32_t nclus
+                  = (flen_f + ft.p->cluster_bytes - 1u) / ft.p->cluster_bytes;
+              std::optional<tmp_mem> map_mem;
+              bool                   map_ok = nclus <= 0xffffffffu / 4u;
+              uint32_t               map_n  = 0u;
+              if (map_ok && nclus != 0u)
+                {
+                  map_mem.emplace (nclus * 4u);
+                  map_ok = map_mem->p != nullptr;
+                }
+              if (map_ok && nclus != 0u)
+                {
+                  s_fs_mtx.lock ();
+                  const int cr = fat32_file_chain (ft.p,
+                                                   reinterpret_cast<uint32_t*> (map_mem->p),
+                                                   nclus, &map_n);
+                  s_fs_mtx.unlock ();
+                  map_ok = cr == 0 && map_n == nclus;
+                }
+              if (map_ok)
+                {
+                  fat_byte_source app_src (
+                      ft.p, nclus ? reinterpret_cast<uint32_t*> (map_mem->p) : nullptr, map_n);
+                  const elf_view app (&app_src);
+                  const bool     magic = app.rd8 (0u) == 0x7Fu && app.rd8 (1u) == 'E'
+                                         && app.rd8 (2u) == 'L' && app.rd8 (3u) == 'F';
+                  const uint16_t machine = static_cast<uint16_t> (app.rd16 (18u));
+                  if (!magic)
+                    {
+                      shprintf ("exec: '%s' is not an .ELF app (an ELF relocatable object, docs/new_app.md)\n",
+                                filename);
+                      return -3;
+                    }
+                  if (machine != 40u && machine != 243u)
+                    {
+                      shprintf ("exec: '%s' is an ELF file for neither ARM nor RISC-V (e_machine %u)\n",
+                                filename, static_cast<unsigned> (machine));
+                      return -3;
+                    }
+                  const bool is_guest_app = (machine == 243u) != (ROOT_RV != 0);
+                  app_needs_t nd = elf_needs (app);
+                  memstat_size (filename, is_guest_app, nd);
+                  if (!(nd.code_in_sram || s_force_place == 2u))
+                    {
+                      uint32_t fcr = 0u;
+                      if (crc32_view (app, &fcr))
+                        {
+                          pool_tmp<cache_hit_t> ht;
+                          const int lk = ht.p != nullptr
+                                             ? cache_lookup (slot, filename, flen_f, fcr,
+                                                             machine, ht.p)
+                                             : -1;
+                          if (lk > 0)
+                            {
+                              if (cache_start (slot, filename, *ht.p, nd, is_guest_app) == 0)
+                                return proc_launch (slot, filename, nargs, args, is_guest_app,
+                                                    flen_f);
+                            }
+                          else if (lk == 0
+                                   && cache_build (slot, filename, app, flen_f, fcr, machine,
+                                                   nd, is_guest_app)
+                                          == 0)
+                            return proc_launch (slot, filename, nargs, args, is_guest_app,
+                                                flen_f);
+                        }
+                    }
+                }
+            }
+        }
     }
+
   uint8_t* area    = nullptr;
   uint32_t area_sz = 0u;
   uint8_t* gap     = nullptr; /* the reserved app-area gap, while loading */
@@ -7177,14 +8240,15 @@ proc_spawn (unsigned slot, const char* filename, int nargs, char* const* args)
   auto fail = [&] (int rc) {
     if (p->lib_code_base != 0u)
       dl_exidx_unregister (p->lib_code_base);
+    share_unref_all (p);
     p->lib_code_base = 0u;
     p->nlibs         = 0u;
+    p->lib_hdr       = nullptr;
     blk_free (s_area, gap);
     blk_free (s_area, p->globals_blk);
-    blk_free (pool (), p->blk);
+    proc_free_sram (p);
     p->code_blk    = nullptr;
     p->globals_blk = nullptr;
-    p->blk         = nullptr;
     p->heap_lo     = nullptr;
     p->heap_hi     = nullptr;
     return rc;
@@ -7212,7 +8276,7 @@ proc_spawn (unsigned slot, const char* filename, int nargs, char* const* args)
   p->is_elf     = false;
   p->init_count = 0u;
   p->fini_count = 0u;
-  p->natx       = 0u;
+  p->atx        = nullptr;
   std::memset (p->eh_globals, 0, sizeof (p->eh_globals));
   for (unsigned t = 2u; t < kMaxThreadsPerProc; ++t)
     p->th[t] = nullptr;
@@ -7239,7 +8303,8 @@ proc_spawn (unsigned slot, const char* filename, int nargs, char* const* args)
    * that what the loader places from the start stays below it. */
   uint32_t file_at = (area_sz - flen) & ~3u;
   std::memmove (area + file_at, area, flen);
-  const app_needs_t nd = elf_needs (area + file_at, flen);
+  app_needs_t nd = elf_needs (elf_view (area + file_at, flen));
+  memstat_size (filename, is_guest_app, nd); /* sizes learned from earlier runs */
   /* UNIX_CODE_IN_SRAM: the whole app in its pool block, as without PSRAM.
    * The file moves from the app-area gap into the pool's largest block,
    * and the gap is given back: no cache; libraries still load in the block. */
@@ -7266,34 +8331,6 @@ proc_spawn (unsigned slot, const char* filename, int nargs, char* const* args)
       file_at = at;
     }
 
-  /* The code cache (steps 4 and 5): a hit runs from flash; a miss links
-   * the app and its libraries for flash and writes the entry. Any failure
-   * falls back to the usual loader below. */
-  if (gap != nullptr && s_flash_ready && app_area_ok () && s_force_place == 0u)
-    {
-      pool_tmp<cache_hit_t> ht;
-      const int lk = ht.p != nullptr
-                         ? cache_lookup (slot, filename, area + file_at, flen, machine, ht.p)
-                         : -1;
-      if (lk > 0)
-        {
-          if (cache_start (slot, filename, *ht.p, nd, is_guest_app) == 0)
-            {
-              blk_free (s_area, gap);
-              return proc_launch (slot, filename, nargs, args, is_guest_app,
-                                  flen);
-            }
-        }
-      else if (lk == 0
-               && cache_build (slot, filename, area + file_at, flen, machine, nd,
-                               is_guest_app, area, area_sz, file_at)
-                      == 0)
-        {
-          blk_free (s_area, gap);
-          return proc_launch (slot, filename, nargs, args, is_guest_app, flen);
-        }
-    }
-
   auto round = [] (uint32_t v) { return (v + kPoolAlign - 1u) & ~(kPoolAlign - 1u); };
   uint32_t code_sz  = 0u;
   uint8_t* place    = nullptr; /* where the loader places (globals, or everything) */
@@ -7305,7 +8342,13 @@ proc_spawn (unsigned slot, const char* filename, int nargs, char* const* args)
    * shared libraries' globals in the slot's PSRAM window; without PSRAM
    * everything is in the process's one SRAM pool block. */
   lib_scan_t* ls = nullptr;
-  if (lib_scan (filename, area + file_at, flen, area, 0u, file_at, is_guest_app, &s_scan) != 0)
+  struct pins_guard_t /* lib_scan's pin table is in the scratch area */
+  {
+    ~pins_guard_t () { pins_clear (); }
+  } pins_guard;
+  if (lib_scan (filename, elf_view (area + file_at, flen), area, 0u, file_at,
+                is_guest_app, &s_scan)
+      != 0)
     return fail (-3);
   ls = s_scan.n ? &s_scan : nullptr;
   bool     sram_libs   = false;
@@ -7313,7 +8356,7 @@ proc_spawn (unsigned slot, const char* filename, int nargs, char* const* args)
   if (gap != nullptr)
     {
       uint32_t data = 0u;
-      elf_split_bytes (area + file_at, flen, &code_sz, &data);
+      elf_split_bytes (elf_view (area + file_at, flen), &code_sz, &data);
       if (ls != nullptr && ls->napp != 0u)
         {
           uint32_t c = 0u, d = 0u, x = 0u;
@@ -7332,8 +8375,7 @@ proc_spawn (unsigned slot, const char* filename, int nargs, char* const* args)
         }
       place_sz = round (data) + nd.heap;
       total    = place_sz + nd.stack;
-      p->blk   = blk_alloc (pool (), total);
-      if (p->blk == nullptr)
+      if (!proc_take_sram (p, place_sz, nd.stack))
         {
           uint32_t at = 0u;
           shprintf ("exec: '%s' needs %u bytes of SRAM (globals %u, heap %u, stack %u); the pool's largest free block is %u\n",
@@ -7353,7 +8395,7 @@ proc_spawn (unsigned slot, const char* filename, int nargs, char* const* args)
        * shrunk to what the process keeps. */
       sram_libs            = true;
       uint32_t data        = 0u;
-      elf_split_bytes (area + file_at, flen, &code_sz, &data);
+      elf_split_bytes (elf_view (area + file_at, flen), &code_sz, &data);
       if (ls->napp != 0u)
         {
           uint32_t c = 0u, d = 0u, x = 0u;
@@ -7382,7 +8424,7 @@ proc_spawn (unsigned slot, const char* filename, int nargs, char* const* args)
     }
   else
     {
-      const uint32_t need = elf_placed_bytes (area + file_at, flen);
+      const uint32_t need = elf_placed_bytes (elf_view (area + file_at, flen));
       total               = round (need) + nd.heap + nd.stack;
       if (need > file_at || total > area_sz)
         {
@@ -7427,7 +8469,8 @@ proc_spawn (unsigned slot, const char* filename, int nargs, char* const* args)
   int er = elf_load (p, filename, area + file_at, flen, &entry_off,
                      is_guest_app ? nullptr : &g_unix_api, is_guest_app,
                      gap != nullptr ? gap : (sram_libs ? area : nullptr), code_sz, link, ls,
-                     hdr, place, place_sz, p->blk + total - nd.stack);
+                     hdr, place, place_sz,
+                     p->stack_blk ? place + place_sz : p->blk + total - nd.stack);
   if (er == 0)
     p->entry_off = entry_off; /* not 0 when libraries come before the app */
   if (er == 0 && hdr != nullptr)
@@ -7445,9 +8488,10 @@ proc_spawn (unsigned slot, const char* filename, int nargs, char* const* args)
     }
   else
     blk_shrink (pool (), p->blk, total); /* the file is dead too */
-  p->blk_len      = total;
+  if (p->stack_blk == nullptr)
+    p->blk_len = total - nd.stack; /* the stack is blk's end */
   p->stack_sz     = nd.stack;
-  p->stack_lo     = p->blk + total - nd.stack;
+  p->stack_lo     = p->stack_blk ? p->stack_blk : p->blk + total - nd.stack;
   p->tstack_sz    = nd.thread_stack;
   p->is_elf       = true;
   p->from_flash   = false;
@@ -7505,6 +8549,9 @@ proc_launch (unsigned slot, const char* filename, int nargs, char* const* args,
   p->t_run1        = p->t_run0;
   p->stop_req      = false;
   p->exit_code     = -999;
+  p->heap_used     = 0u;
+  p->heap_peak     = 0u;
+  p->tstack_hw     = 0u;
   p->rx_head       = 0u;
   p->rx_tail       = 0u;
   p->worker_fn     = nullptr;
@@ -7525,6 +8572,13 @@ proc_launch (unsigned slot, const char* filename, int nargs, char* const* args,
       p->active = false;
       return -4;
     }
+  if (!share_map_process (p, is_guest_app))
+    {
+      tlb_space_destroy (&p->space);
+      elf_release (p);
+      p->active = false;
+      return -4;
+    }
 
   if (is_guest_app)
     {
@@ -7536,6 +8590,10 @@ proc_launch (unsigned slot, const char* filename, int nargs, char* const* args,
           return -5;
         }
       g_guest_active_count++;
+      /* memstat: what the guest touches of its stack and heap. */
+      memstat_fill (p->stack_lo, p->stack_sz);
+      if (p->heap_hi > p->heap_lo)
+        memstat_fill (p->heap_lo, static_cast<uint32_t> (p->heap_hi - p->heap_lo));
       rv_task_slot_t* rt = &GUEST_BRIDGE->tasks[slot];
       rt->code_addr = p->code_base;
       rt->entry_off = p->entry_off;
@@ -7604,12 +8662,304 @@ proc_launch (unsigned slot, const char* filename, int nargs, char* const* args,
 
 
 
+/* ---- memstat: what each app really used (docs/dynamic_design.md 10.5).
+ * Measured at the end of each run, kept per app name as the most over its
+ * runs; `memstat` and the end of the self-test print it. Nothing changes
+ * what an app is given. Stacks: µOS++ fills a thread's stack with its
+ * magic word (thread::stack::initialize); a guest's stack and heap are
+ * filled with the same word by Core 0 before it starts (memstat_fill).
+ * The words still there at the bottom were never touched. A native heap
+ * is counted exactly (app_heap_alloc); a guest's (rv_sup / arm_sup) is
+ * measured as how far up it was touched. The table comes from the OS heap
+ * on first use (the ARM root has no static SRAM to spare). */
+constexpr uint32_t kStackMagic   = os::rtos::thread::stack::magic;
+constexpr unsigned kMemstatName  = 32u;
+struct memstat_t
+{
+  char     name[kMemstatName];
+  uint16_t runs;
+  bool     guest;
+  bool     heap_exact; /* counted (native) or high-water (guest) */
+  uint32_t stack_sz, stack_max;
+  uint32_t tstack_sz, tstack_max;
+  uint32_t heap_sz, heap_max; /* the first region; peak (or reach), all regions */
+  /* Learned from the runs that ended by themselves (memstat_note): the most
+   * they used. exec sizes the next run from them (memstat_size). */
+  bool     learned;
+  uint32_t learn_stack, learn_tstack, learn_heap;
+};
+static memstat_t* s_memstat;
+static unsigned   s_nmemstat;
+static unsigned   s_memstat_cap; /* grows as more distinct apps run (no fixed cap) */
+static mutex      s_memstat_mtx{ "memstat" };
+
+/* Make room for at least `need` entries; the table grows from the OS heap
+ * (no fixed app count). Lock held. */
+static bool
+memstat_ensure_l (unsigned need)
+{
+  if (need <= s_memstat_cap)
+    return true;
+  unsigned ncap = s_memstat_cap ? s_memstat_cap : 16u;
+  while (ncap < need && ncap < 4096u)
+    ncap *= 2u;
+  os_alloc_scope oas;
+  memstat_t*     ns = new (std::nothrow) memstat_t[ncap];
+  if (ns == nullptr)
+    return false;
+  if (s_memstat != nullptr)
+    {
+      std::memcpy (ns, s_memstat, s_nmemstat * sizeof (memstat_t));
+      delete[] s_memstat;
+    }
+  s_memstat     = ns;
+  s_memstat_cap = ncap;
+  return true;
+}
+
+/* Every whole word of [lo, lo + len), the top one included: memstat_reach
+ * scans down from it. */
+static void
+memstat_fill (void* lo, uint32_t len)
+{
+  const uintptr_t a = (reinterpret_cast<uintptr_t> (lo) + 3u) & ~uintptr_t (3u);
+  const uintptr_t e = (reinterpret_cast<uintptr_t> (lo) + len) & ~uintptr_t (3u);
+  for (uint32_t* w = reinterpret_cast<uint32_t*> (a); reinterpret_cast<uintptr_t> (w) < e; ++w)
+    *w = kStackMagic;
+}
+
+/* Bytes of a stack [lo, lo + sz) used: its size less the magic words left
+ * at its bottom. */
+static uint32_t
+memstat_stack_used (const uint8_t* lo, uint32_t sz)
+{
+  if (lo == nullptr || sz < 16u)
+    return 0u;
+  const uintptr_t a = (reinterpret_cast<uintptr_t> (lo) + 7u) & ~uintptr_t (7u);
+  const uint32_t* w = reinterpret_cast<const uint32_t*> (a);
+  const uint32_t  n = (sz - static_cast<uint32_t> (a - reinterpret_cast<uintptr_t> (lo))) / 4u;
+  uint32_t        k = 0u;
+  while (k < n && w[k] == kStackMagic)
+    ++k;
+  return sz - k * 4u;
+}
+
+/* Bytes of [lo, hi) touched from its bottom: up to the last word that is
+ * not the magic word. */
+static uint32_t
+memstat_reach (const uint8_t* lo, const uint8_t* hi)
+{
+  if (lo == nullptr || hi <= lo + 8)
+    return 0u;
+  const uint32_t* b = reinterpret_cast<const uint32_t*> ((reinterpret_cast<uintptr_t> (lo) + 3u) & ~uintptr_t (3u));
+  const uint32_t* w = reinterpret_cast<const uint32_t*> (reinterpret_cast<uintptr_t> (hi) & ~uintptr_t (3u));
+  while (w > b && w[-1] == kStackMagic)
+    --w;
+  return static_cast<uint32_t> (reinterpret_cast<const uint8_t*> (w) - lo);
+}
+
+/* The second thread's stack, before its block is freed. */
+static void
+memstat_tstack (proc_slot_t* p)
+{
+  if (p->tstack == nullptr || p->is_guest)
+    return;
+  const uint32_t u = memstat_stack_used (p->tstack, p->tstack_sz);
+  if (u > p->tstack_hw)
+    p->tstack_hw = u;
+}
+
+/* The entry of an app (its file name, native or guest); the lock held. */
+static memstat_t*
+memstat_find_l (const char* name, bool guest)
+{
+  for (unsigned i = 0u; s_memstat && i < s_nmemstat; ++i)
+    if (std::strncmp (s_memstat[i].name, name, kMemstatName - 1u) == 0
+        && s_memstat[i].guest == guest)
+      return &s_memstat[i];
+  return nullptr;
+}
+
+/* What a learned use becomes (docs/dynamic_design.md 10.3): a stack the
+ * most used + 50 %, at least + 1 KB, rounded up to 256 B; a native thread's
+ * stack also above µOS++'s minimum (else µOS++ takes it from its own
+ * heap). Heaps: memstat_heap_for. */
+static uint32_t
+memstat_round256 (uint32_t v)
+{
+  return (v + 255u) & ~255u;
+}
+static uint32_t
+memstat_stack_for (uint32_t used, bool guest)
+{
+  uint32_t v = used + used / 2u;
+  if (v < used + 1024u)
+    v = used + 1024u;
+  v = memstat_round256 (v);
+  const uint32_t floor
+      = guest ? 1024u
+              : memstat_round256 (static_cast<uint32_t> (os::rtos::thread::stack::min_size ()) + 256u);
+  return v < floor ? floor : (v > kStackMax ? kStackMax : v);
+}
+
+/* A native heap's first region: its peak, rounded, at most the default
+ * (it grows by regions past that: no big contiguous block for it). A
+ * guest's: its peak with a stack's margin (it grows too, through Core 0,
+ * but each region costs a mailbox call). */
+static uint32_t
+memstat_heap_for (uint32_t peak, bool guest)
+{
+  if (guest)
+    return memstat_stack_for (peak, true);
+  const uint32_t v = memstat_round256 (peak);
+  return v < DEFAULT_HEAP_KB * 1024u ? v : DEFAULT_HEAP_KB * 1024u;
+}
+
+/* exec: the sizes of the next run of an app from what it used before;
+ * UNIX_APP_NEEDS stays a minimum. Nothing learned: nd unchanged. */
+static void
+memstat_size (const char* name, bool guest, app_needs_t& nd)
+{
+  s_memstat_mtx.lock ();
+  const memstat_t* e = memstat_find_l (name, guest);
+  if (e != nullptr && e->learned)
+    {
+      auto pick = [&] (uint32_t& field, uint32_t learnt) {
+        field = (nd.declared && field > learnt) ? field : learnt;
+      };
+      pick (nd.stack, memstat_stack_for (e->learn_stack, guest));
+      if (e->learn_tstack != 0u)
+        pick (nd.thread_stack, memstat_stack_for (e->learn_tstack, guest));
+      pick (nd.heap, memstat_heap_for (e->learn_heap, guest));
+    }
+  s_memstat_mtx.unlock ();
+}
+
+/* At the end of a run, before its blocks are freed. */
+static void
+memstat_note (proc_slot_t* p, bool killed)
+{
+  if (!p->is_elf || p->stack_lo == nullptr)
+    return;
+  memstat_tstack (p);
+  const uint32_t stack_used = memstat_stack_used (p->stack_lo, p->stack_sz);
+  const uint32_t heap_sz    = static_cast<uint32_t> (p->heap_hi - p->heap_lo);
+  /* A guest: what it reached of its first region, plus the regions it
+   * grew by (no count of the bytes in use: they are rv_sup's/arm_sup's). */
+  uint32_t heap_max = p->is_guest ? memstat_reach (p->heap_lo, p->heap_hi) : p->heap_peak;
+  if (p->is_guest)
+    for (unsigned i = 0u; i < p->nxheap; ++i)
+      heap_max += static_cast<uint32_t> (p->xheap[i].hi - p->xheap[i].lo);
+  s_memstat_mtx.lock ();
+  memstat_t* e = memstat_find_l (p->name, p->is_guest);
+  if (e == nullptr && memstat_ensure_l (s_nmemstat + 1u)
+      && s_nmemstat < s_memstat_cap)
+    {
+      e = &s_memstat[s_nmemstat++];
+      std::memset (e, 0, sizeof *e);
+      std::snprintf (e->name, sizeof e->name, "%s", p->name);
+      e->guest      = p->is_guest;
+      e->heap_exact = !p->is_guest;
+    }
+  if (e != nullptr)
+    {
+      auto mx = [] (uint32_t& a, uint32_t b) { a = b > a ? b : a; };
+      e->runs++;
+      mx (e->stack_sz, p->stack_sz);
+      mx (e->stack_max, stack_used);
+      mx (e->tstack_sz, p->tstack_hw ? p->tstack_sz : 0u);
+      mx (e->tstack_max, p->tstack_hw);
+      mx (e->heap_sz, heap_sz);
+      mx (e->heap_max, heap_max);
+      /* No magic word left at the bottom of its stack: it may have run
+       * past it (nothing traps that yet). Learn twice what it was given. */
+      const bool over = stack_used + 16u >= p->stack_sz;
+      if (over)
+        {
+          e->learned     = true;
+          e->learn_stack = p->stack_sz * 2u > kStackMax ? kStackMax : p->stack_sz * 2u;
+        }
+      /* Every run that ended by itself: not killed, not stopped (kill,
+       * Ctrl-C), not a fatal error (-1: out of memory, an uncaught
+       * exception, abort, in the OS, rv_sup and arm_sup alike). */
+      else if (!killed && !p->stop_req && p->exit_code != -1)
+        {
+          e->learned = true;
+          mx (e->learn_stack, stack_used);
+          mx (e->learn_tstack, p->tstack_hw);
+          mx (e->learn_heap, heap_max);
+        }
+      /* Killed or stopped: it may not have reached its deepest path yet.
+       * Learn from it too, with a bigger margin: what it used plus at
+       * least 2 KB (twice what it used past 2 KB), before the usual +50%.
+       * What is learned only grows: a later, deeper run raises it. */
+      else if (p->exit_code != -1)
+        {
+          auto pad   = [] (uint32_t u) { return u + (u > 2048u ? u : 2048u); };
+          e->learned = true;
+          mx (e->learn_stack, pad (stack_used));
+          if (p->tstack_hw != 0u)
+            mx (e->learn_tstack, pad (p->tstack_hw));
+          if (heap_max != 0u)
+            mx (e->learn_heap, pad (heap_max));
+        }
+      if (over)
+        shprintf ("  memstat: %s used all of its %lu-byte stack (it may have overflowed); "
+                  "its next run gets %lu B\n",
+                  p->name, static_cast<unsigned long> (p->stack_sz),
+                  static_cast<unsigned long> (memstat_stack_for (e->learn_stack, p->is_guest)));
+    }
+  s_memstat_mtx.unlock ();
+}
+
+static void
+memstat_print (void)
+{
+  s_memstat_mtx.lock ();
+  shprintf ("  Memory each app used (the most over its runs; B) and what its next run gets:\n"
+            "  %-30s %4s %13s %13s %15s %13s\n", "app", "runs", "stack used/of",
+            "thread st.", "heap peak/first", "next st/heap");
+  uint32_t given = 0u, used = 0u, next = 0u;
+  for (unsigned i = 0u; s_memstat && i < s_nmemstat; ++i)
+    {
+      const memstat_t& e = s_memstat[i];
+      char ts[16];
+      if (e.tstack_sz)
+        std::snprintf (ts, sizeof ts, "%lu/%lu", static_cast<unsigned long> (e.tstack_max),
+                       static_cast<unsigned long> (e.tstack_sz));
+      else
+        std::snprintf (ts, sizeof ts, "-");
+      app_needs_t nd{ DEFAULT_STACK_KB * 1024u, DEFAULT_HEAP_KB * 1024u, THREAD_STACK_KB * 1024u,
+                      false, false };
+      if (e.learned)
+        {
+          nd.stack = memstat_stack_for (e.learn_stack, e.guest);
+          nd.heap  = memstat_heap_for (e.learn_heap, e.guest);
+        }
+      char nx[24];
+      std::snprintf (nx, sizeof nx, "%lu/%lu", static_cast<unsigned long> (nd.stack),
+                     static_cast<unsigned long> (nd.heap));
+      shprintf ("  %-30s %4u %6lu/%-6lu %13s %7lu/%-6lu %13s%s\n", e.name, e.runs,
+                static_cast<unsigned long> (e.stack_max), static_cast<unsigned long> (e.stack_sz), ts,
+                static_cast<unsigned long> (e.heap_max), static_cast<unsigned long> (e.heap_sz), nx,
+                e.guest ? " guest" : "");
+      given += e.stack_sz + e.heap_sz;
+      next += nd.stack + nd.heap;
+      used += e.stack_max + (e.heap_max < e.heap_sz ? e.heap_max : e.heap_sz);
+    }
+  shprintf ("  %u apps: stack + first heap given %lu B, used at most %lu B; their next runs: %lu B\n",
+            s_nmemstat, static_cast<unsigned long> (given), static_cast<unsigned long> (used),
+            static_cast<unsigned long> (next));
+  s_memstat_mtx.unlock ();
+}
+
 /* Reap a single finished process slot (caller ensures p->done == true). */
 static int
 proc_reap_slot (unsigned slot, uint8_t* out_cpu_mask = nullptr,
                 bool killed = false)
 {
   proc_slot_t* p = &s_procs[slot];
+  memstat_note (p, killed);
   if (p->is_guest)
     {
       if (out_cpu_mask)
@@ -8036,6 +9386,36 @@ cmd_rm (const char* arg)
   return removed ? 0 : -1;
 }
 
+/* The frame checks (docs/dynamic_design.md 5.1, diagnosis): frames whose
+ * page does not point back, evictions refused for that, free frames found
+ * written while free, and where the last such frame came from. Returns
+ * true when all is clean. */
+template <typename Pr>
+static bool
+frames_check_report (Pr pr)
+{
+  tlb_stats_t st;
+  tlb_stats_get (&st);
+  const uint32_t bad = tlb_frames_check ();
+  pr ("  Frame chk  : %lu inconsistent, %lu stale evictions refused, %lu written while free\n",
+      static_cast<unsigned long> (bad), static_cast<unsigned long> (st.stale_frames),
+      static_cast<unsigned long> (st.poison_bad));
+  if (st.poison_bad != 0u)
+    {
+      const unsigned long f = st.poison_frame, o = st.poison_off, t = st.poison_tag;
+      if (st.poison_why == 2u)
+        pr ("               last: frame %lu (+%lu), given back by the pool block at frame %lu (%lu frames) freed by pid %lu\n",
+            f, o, (t >> 8) & 0xFFu, t & 0xFFu, t >> 16);
+      else if (st.poison_why == 1u)
+        pr ("               last: frame %lu (+%lu), freed as page asid %lu vpn 0x%lx\n",
+            f, o, t >> 16, t & 0xFFFFu);
+      else
+        pr ("               last: frame %lu (+%lu), how it was freed unknown (why %lu)\n",
+            f, o, static_cast<unsigned long> (st.poison_why));
+    }
+  return bad == 0u && st.stale_frames == 0u && st.poison_bad == 0u;
+}
+
 static void
 cmd_free (void)
 {
@@ -8044,23 +9424,32 @@ cmd_free (void)
   tlb_sd_stats_t sds;
   tlb_stats_get (&st);
   tlb_sd_stats_get (&sds);
-  uint32_t total_f = FRAMES_KB >> 2;
-  uint32_t used_f  = total_f - st.free_frames;
+  const uint32_t total_f = kArenaFrames - st.lent_frames; /* the TLB's now */
+  const uint32_t used_f  = total_f - st.free_frames;
 
   shprintf ("  Memory       Total        Used        Free\n");
-  shprintf ("  TLB Frames : %4lu KB    %4lu KB    %4lu KB  (%lu/%lu frames)\n",
-            static_cast<unsigned long> (FRAMES_KB),
+  shprintf ("  TLB Frames : %4lu KB    %4lu KB    %4lu KB  (%lu/%lu frames; the SRAM arena's %lu KB less the pool's, at least %lu KB)\n",
+            static_cast<unsigned long> (total_f * 4u),
             static_cast<unsigned long> (used_f * 4u),
             static_cast<unsigned long> (st.free_frames * 4u),
             static_cast<unsigned long> (st.free_frames),
-            static_cast<unsigned long> (total_f));
+            static_cast<unsigned long> (total_f),
+            static_cast<unsigned long> (kArenaBytes >> 10),
+            static_cast<unsigned long> (FRAMES_MIN_KB));
   {
     /* The SRAM process pool (step 2): every process's block and second
      * thread stack. */
     uint32_t       at = 0u;
-    const uint32_t lg = blk_largest (pool (), &at);
     const uint32_t u  = blk_used (pool ());
-    shprintf ("  Proc Pool  : %4lu KB    %4lu KB    %4lu KB  (SRAM: apps' globals, heaps, stacks; largest free %lu KB)\n",
+    /* The largest gap, but no more than the TLB can lend above its floor. */
+    tlb_stats_t    ls;
+    tlb_stats_get (&ls);
+    const uint32_t room = (kArenaFrames - ls.lent_frames > kFloorFrames)
+                              ? (kArenaFrames - ls.lent_frames - kFloorFrames) << 12
+                              : 0u;
+    uint32_t       lg   = blk_largest (pool (), &at);
+    lg                  = lg < room ? lg : room;
+    shprintf ("  Proc Pool  : %4lu KB    %4lu KB    %4lu KB  (SRAM arena, at most; apps' globals, heaps, stacks; largest block it can take now %lu KB)\n",
               static_cast<unsigned long> (kPoolBytes >> 10),
               static_cast<unsigned long> ((u + 1023u) >> 10),
               static_cast<unsigned long> ((kPoolBytes - u) >> 10),
@@ -8182,6 +9571,7 @@ cmd_free (void)
             static_cast<unsigned long> (st.tlb_shootdowns),
             static_cast<unsigned long> (st.swap_outs),
             static_cast<unsigned long> (st.swap_ins));
+  frames_check_report (shprintf);
 }
 
 static void
@@ -9072,7 +10462,7 @@ flash_check (bool quiet = false)
                            && e.extent_bytes != 0u && e.extent + e.extent_bytes <= kFlashExtentLimit;
       if (!in_area || !obj_read (e, ht.p)
           || (e.kind != FK_APP && e.kind != FK_DATA && e.kind != FK_LIBUNIT
-              && e.kind != FK_LIBFILE))
+              && e.kind != FK_LIBFILE && e.kind != FK_LIBSHARE))
         {
           shprintf ("  flash check: entry %u: bad extent or object header\n", i);
           bad++;
@@ -9088,6 +10478,20 @@ flash_check (bool quiet = false)
               shprintf ("  flash check: entry %u ('%s'): its data does not match its CRC\n", i, h.name);
               bad++;
             }
+        }
+      else if (e.kind == FK_LIBSHARE)
+        {
+          const flash_obj_hdr& h = *ht.p;
+          if (h.kind != FK_LIBSHARE || (h.share_bytes & TLB_PAGE_MASK) != 0u
+              || h.share_bytes == 0u || h.share_va < kShareVaBase
+              || h.share_va + h.share_bytes > kShareVaEnd
+              || h.data_off + h.share_bytes > e.extent_bytes)
+            {
+              shprintf ("  flash check: entry %u ('%s'): bad fixed-VA shared library layout\n",
+                        i, h.name);
+              bad++;
+            }
+          apps++;
         }
       else
         apps++;
@@ -9376,6 +10780,13 @@ cmd_flash (int argc, char* argv[])
                     static_cast<unsigned long> ((e.extent_bytes + 1023u) >> 10),
                     static_cast<unsigned long> (h.win_off),
                     static_cast<unsigned long> (h.win_bytes));
+        else if (e.kind == FK_LIBSHARE)
+          shprintf ("  %-4s %-28s %8lu B  extent 0x%08lx (%lu KB)  VA 0x%08lx, %lu B\n",
+                    "shar", h.name, static_cast<unsigned long> (h.file_size),
+                    static_cast<unsigned long> (kAppStoreBase + e.extent),
+                    static_cast<unsigned long> ((e.extent_bytes + 1023u) >> 10),
+                    static_cast<unsigned long> (h.share_va),
+                    static_cast<unsigned long> (h.share_bytes));
         else
           shprintf ("  %-4s %-28s %8lu B  extent 0x%08lx (%lu KB)\n",
                     e.kind == FK_LIBFILE ? "file" : "data", h.name, static_cast<unsigned long> (h.file_size),
@@ -9410,9 +10821,14 @@ lib_users (const char* lib, unsigned* idx, unsigned max, bool running = false)
     {
       flash_dir_ent e;
       std::memcpy (&e, dir_ent_at (s_dir_copy, i), sizeof (e));
-      if (!ent_valid (e) || (e.kind != FK_APP && e.kind != FK_LIBUNIT) || !obj_read (e, &h))
+      if (!ent_valid (e)
+          || (e.kind != FK_APP && e.kind != FK_LIBUNIT && e.kind != FK_LIBSHARE)
+          || !obj_read (e, &h))
         continue;
-      if (!running && (extent_running (e) || (e.kind == FK_LIBUNIT && slot_busy (e))))
+      if (!running
+          && (extent_running (e)
+              || (e.kind == FK_LIBUNIT && slot_busy (e))
+              || (e.kind == FK_LIBSHARE && share_busy (e.extent))))
         continue;
       for (unsigned k = 0u; k < h.nlibfiles && k < kMaxLibs; ++k)
         if (strcasecmp (h.libfiles[k].name, lib) == 0)
@@ -9479,7 +10895,7 @@ cmd_lib (int argc, char* argv[])
               if (!ent_valid (e))
                 continue; /* gone with a shared copy */
               bool ok = false;
-              if (e.kind == FK_LIBUNIT)
+              if (e.kind == FK_LIBUNIT || e.kind == FK_LIBSHARE)
                 ok = store_drop_cascade (idx[k]);
               else if (dir_drop (idx[k]) == 0)
                 {
@@ -9525,19 +10941,28 @@ cmd_lib (int argc, char* argv[])
   if (ht.p == nullptr)
     return -1;
   flash_obj_hdr& h = *ht.p;
-  shprintf ("  Shared libraries in flash (per slot):\n");
+  shprintf ("  Shared libraries in flash (per slot and fixed-VA global):\n");
   unsigned nu = 0u;
   for (unsigned i = 1u; s_dir_copy >= 0 && i < kFlashDirEntries; ++i)
     {
       flash_dir_ent e;
       std::memcpy (&e, dir_ent_at (s_dir_copy, i), sizeof (e));
-      if (!ent_valid (e) || e.kind != FK_LIBUNIT || !obj_read (e, &h))
+      if (!ent_valid (e) || (e.kind != FK_LIBUNIT && e.kind != FK_LIBSHARE)
+          || !obj_read (e, &h))
         continue;
-      shprintf ("  slot %lu: %lu KB code, globals at window +%lu (%lu B), %lu exports:",
-                static_cast<unsigned long> (h.slot - 1u),
-                static_cast<unsigned long> ((h.code_bytes + 1023u) >> 10),
-                static_cast<unsigned long> (h.win_off), static_cast<unsigned long> (h.win_bytes),
-                static_cast<unsigned long> (h.nexports));
+      if (e.kind == FK_LIBSHARE)
+        shprintf ("  global VA 0x%08lx (%lu B): %lu KB code, %lu exports:",
+                  static_cast<unsigned long> (h.share_va),
+                  static_cast<unsigned long> (h.share_bytes),
+                  static_cast<unsigned long> ((h.code_bytes + 1023u) >> 10),
+                  static_cast<unsigned long> (h.nexports));
+      else
+        shprintf ("  slot %lu: %lu KB code, globals at window +%lu (%lu B), %lu exports:",
+                  static_cast<unsigned long> (h.slot - 1u),
+                  static_cast<unsigned long> ((h.code_bytes + 1023u) >> 10),
+                  static_cast<unsigned long> (h.win_off),
+                  static_cast<unsigned long> (h.win_bytes),
+                  static_cast<unsigned long> (h.nexports));
       for (unsigned k = 0u; k < h.nlibfiles && k < kMaxLibs; ++k)
         shprintf (" %s", h.libfiles[k].name);
       shprintf ("%s\n", h.nunits ? " (imports from other shared libraries)" : "");
@@ -9658,15 +11083,38 @@ run_shell_cmd (const char* line, bool echo_prompt)
 
   if (std::strcmp (argv[0], "help") == 0)
     {
-      /* Each line is a separate call: shprintf() formats into a 256-byte
-       * buffer, and one long string would truncate the last commands. */
-      shprintf ("  Commands: uname, arch, ls, cat <f>, write <f> <txt>, rm <f|*.LOG>, echo <txt>,\n");
-      shprintf ("            rx <f> <sz>, tx <f>, free, ps, shm [rm <n>|clear],\n");
-      shprintf ("            exec <bin>, spawn <b1> [b2..], kill <pid|name|all> [...],\n");
-      shprintf ("            wait, mux [on|off], vtest, sdbench, exit,\n");
-      shprintf ("            flash [ls|test|check|put <f> [name]|rm <name>|clear|evtest|pctest],\n");
-      shprintf ("            bench <app> [runs],\n");
-      shprintf ("            lib [ls|rm <name.lib>]\n");
+      /* One command per line; each shprintf() call stays well inside its
+       * 256-byte format buffer. */
+      shprintf ("  Commands:\n");
+      shprintf ("    uname\n");
+      shprintf ("    arch\n");
+      shprintf ("    ls\n");
+      shprintf ("    cat <f>\n");
+      shprintf ("    write <f> <txt>\n");
+      shprintf ("    rm <f|*.LOG>\n");
+      shprintf ("    echo <txt>\n");
+      shprintf ("    rx <f> <sz>\n");
+      shprintf ("    tx <f>\n");
+      shprintf ("    free\n");
+      shprintf ("    ps\n");
+      shprintf ("    shm [rm <n>|clear]\n");
+      shprintf ("    exec <bin>\n");
+      shprintf ("    spawn <b1> [b2..]\n");
+      shprintf ("    kill <pid|name|all> [...]\n");
+      shprintf ("    wait\n");
+      shprintf ("    mux [on|off]\n");
+      shprintf ("    vtest\n");
+      shprintf ("    sdbench\n");
+      shprintf ("    exit\n");
+      shprintf ("    flash [ls|test|check|put <f> [name]|rm <name>|clear|evtest|pctest]\n");
+      shprintf ("    bench <app> [runs]\n");
+      shprintf ("    lib [ls|rm <name.lib>]\n");
+      shprintf ("    memstat\n");
+      return 0;
+    }
+  if (std::strcmp (argv[0], "memstat") == 0)
+    {
+      memstat_print ();
       return 0;
     }
   if (std::strcmp (argv[0], "arch") == 0)
@@ -10299,8 +11747,8 @@ os_main (int argc, char* argv[])
 
   tlb_uos_cfg_t cfg;
   std::memset (&cfg, 0, sizeof (cfg));
-  cfg.frames                = s_frames;
-  cfg.nframes               = FRAMES_KB >> 2;
+  cfg.frames                = s_sram;
+  cfg.nframes               = kArenaFrames;
 #ifndef UNIX_SWAP_KIND
 #define UNIX_SWAP_KIND TLB_SWAP_TIERED
 #endif
@@ -10323,6 +11771,19 @@ os_main (int argc, char* argv[])
   /* µOS++ creates main() pinned to Core 0 (os-main.cpp); with Core 1 up the
    * shell is an ordinary SMP thread like every other one. */
   g_shell_thread->cpu_affinity (0x3u);
+  /* The arena: the TLB's floor, then the frames under the pool blocks
+   * taken before the TLB was up. */
+  tlb_frames_set_min (kFloorFrames);
+  {
+    blk_area_t& a = pool ();
+    blk_guard   g{ a };
+    for (unsigned i = 0u; i < a.n; ++i)
+      {
+        uint32_t f, nf;
+        blk_pages (a.v[i].off, a.v[i].len, &f, &nf);
+        (void)tlb_frames_lend (f, nf);
+      }
+  }
 
   g_sd_info = sd;
   check (rc == TLB_OK, "tlb_uos_smp_init (VRAM window + SD/FAT32 storage)");
@@ -10352,7 +11813,7 @@ os_main (int argc, char* argv[])
         s_flash_ready = false;
       }
   }
-  flash_store_init ();
+  flash_store_init (true);
   if (tlb_uos_psram_ok ())
     {
       uint32_t phz = tlb_uos_psram_hz ();
@@ -10824,14 +12285,27 @@ os_main (int argc, char* argv[])
   auto eh_hard_end = [&] (const char* app, const char* other) {
     char what[80], msg[160];
     std::snprintf (what, sizeof what, "C++ hard end %s", app);
-    if (!need (6, what, { app, other }))
+    if (!need (std::strstr (app, ROOT_RV ? "-arm.elf" : "-riscv.elf") ? 7 : 6, what,
+               { app, other }))
       return;
+    const bool guest = std::strstr (app, ROOT_RV ? "-arm.elf" : "-riscv.elf") != nullptr;
     for (const char* mode : { "uncaught", "oom" })
       {
+        const uint32_t g0 = g_guest_heap_grows, used0 = blk_used (pool ());
         int rc = app_rc_args (app, mode);
         std::snprintf (msg, sizeof msg,
                        "%s %s: the runtime ends the app (exit -1), not the system", app, mode);
         check (rc == -1, msg);
+        if (guest && std::strcmp (mode, "oom") == 0)
+          {
+            /* Its heap grew from Core 0 until none was left, then new
+             * ended it; the OS took the regions back with the process. */
+            std::snprintf (msg, sizeof msg,
+                           "%s oom: the guest heap grew (%lu regions from Core 0), "
+                           "all back at its end",
+                           app, static_cast<unsigned long> (g_guest_heap_grows - g0));
+            check (g_guest_heap_grows - g0 >= 2u && blk_used (pool ()) == used0, msg);
+          }
         rc = app_rc (other);
         std::snprintf (msg, sizeof msg, "%s after %s %s: runs in the slot (exit 0)", other, app, mode);
         check (rc == 0, msg);
@@ -10865,6 +12339,8 @@ os_main (int argc, char* argv[])
       lib_test ("sb-arm.elf");
       lib_test ("cb-arm.elf");
       lib_test ("cb-riscv.elf");
+      lib_test ("shx-arm.elf");
+      lib_test ("shx-riscv.elf");
       lib_test ("nl-arm.elf");
       lib_test ("sa-riscv.elf");
       lib_test ("sb-riscv.elf");
@@ -10897,6 +12373,120 @@ os_main (int argc, char* argv[])
         one = one && per_slot[0][k] <= 1u && per_slot[1][k] <= 1u;
       if (copies != 0u)
         check (one, "shared libraries: shp-arm.lib and shp-riscv.lib have one copy per slot (sa and sb share it)");
+
+      /* SMMU-aliased globally shared libraries (FK_LIBSHARE): shc has one
+       * global fixed-VA entry per ISA (not one per slot), mapped from a
+       * page-aligned data template in its flash extent. */
+      unsigned nshc[2] = {}, shc_total = 0u;
+      bool     share_layout = true, global_apps = true;
+      bool     saw_share_app = false;
+      for (unsigned i = 1u; ht.p != nullptr && i < kFlashDirEntries; ++i)
+        {
+          flash_dir_ent e;
+          std::memcpy (&e, dir_ent_at (s_dir_copy, i), sizeof (e));
+          if (!ent_valid (e) || !obj_read (e, ht.p))
+            continue;
+          flash_obj_hdr& h = *ht.p;
+          if (e.kind == FK_LIBSHARE)
+            {
+              shc_total++;
+              const int isa = strcasecmp (h.libfiles[0].name, "shc-arm.lib") == 0     ? 0
+                              : strcasecmp (h.libfiles[0].name, "shc-riscv.lib") == 0 ? 1
+                                                                                      : -1;
+              if (isa >= 0)
+                nshc[isa]++;
+              share_layout = share_layout && e.reserved[0] == 0u
+                             && h.slot == 0u
+                             && h.share_bytes != 0u
+                             && (h.share_bytes & TLB_PAGE_MASK) == 0u
+                             && h.share_va >= kShareVaBase
+                             && h.share_va + h.share_bytes <= kShareVaEnd;
+            }
+          else if (e.kind == FK_APP)
+            {
+              const bool shc_only = (strcasecmp (h.name, "shx-arm.elf") == 0
+                                     || strcasecmp (h.name, "shx-riscv.elf") == 0
+                                     || strcasecmp (h.name, "cb-arm.elf") == 0
+                                     || strcasecmp (h.name, "cb-riscv.elf") == 0);
+              if (shc_only && h.has_lib_hdr)
+                {
+                  saw_share_app = true;
+                  global_apps   = global_apps && h.slot == 0u;
+                }
+            }
+        }
+      if (shc_total != 0u)
+        {
+          bool one_shc = nshc[0] <= 1u && nshc[1] <= 1u;
+          check (share_layout && one_shc,
+                 "shared fixed-VA libraries: shc has one global entry per ISA, fixed VA in the shared-library window");
+          check (!saw_share_app || global_apps,
+                 "shared fixed-VA libraries: an app with only fixed-VA libraries has a global cache entry (slot 0)");
+          /* Two address spaces map the same fixed VA from the same flash
+           * template: writes are private, the template never changes. */
+          flash_dir_ent se{};
+          bool          found = false;
+          for (unsigned i = 1u; ht.p != nullptr && i < kFlashDirEntries && !found; ++i)
+            {
+              flash_dir_ent e;
+              std::memcpy (&e, dir_ent_at (s_dir_copy, i), sizeof (e));
+              if (ent_valid (e) && e.kind == FK_LIBSHARE && obj_read (e, ht.p))
+                {
+                  se    = e;
+                  found = true;
+                }
+            }
+          if (found)
+            {
+              const flash_obj_hdr& sh = *ht.p;
+              tlb_space_t          sa, sb;
+              const bool ok0 = tlb_space_init (&sa, "sharetest-a") == TLB_OK;
+              const bool ok1 = tlb_space_init (&sb, "sharetest-b") == TLB_OK;
+              const uintptr_t tpl
+                  = static_cast<uintptr_t> (kAppStoreBase + se.extent + sh.data_off);
+              const void* p1 = ok0 ? tlb_mmap_in (&sa, reinterpret_cast<void*> (static_cast<uintptr_t> (sh.share_va)),
+                                                  sh.share_bytes, TLB_PROT_RW,
+                                                  TLB_MAP_FIXED | TLB_MAP_PRIVATE | TLB_MAP_DIRECT
+                                                      | TLB_MAP_LIB,
+                                                  reinterpret_cast<const void*> (tpl), 0u)
+                                   : TLB_MAP_FAILED;
+              const void* p2 = ok1 ? tlb_mmap_in (&sb, reinterpret_cast<void*> (static_cast<uintptr_t> (sh.share_va)),
+                                                  sh.share_bytes, TLB_PROT_RW,
+                                                  TLB_MAP_FIXED | TLB_MAP_PRIVATE | TLB_MAP_DIRECT
+                                                      | TLB_MAP_LIB,
+                                                  reinterpret_cast<const void*> (tpl), 0u)
+                                   : TLB_MAP_FAILED;
+              uint32_t before = 0u, after = 0u, w1 = 0x11112222u, w2 = 0x33334444u;
+              uint32_t r1 = 0u, r2 = 0u;
+              std::memcpy (&before, reinterpret_cast<const void*> (tpl), 4u);
+              bool ok = p1 != TLB_MAP_FAILED && p2 != TLB_MAP_FAILED
+                        && tlb_write (&sa, sh.share_va, &w1, 4u) == TLB_OK
+                        && tlb_write (&sb, sh.share_va, &w2, 4u) == TLB_OK
+                        && tlb_read (&sa, sh.share_va, &r1, 4u) == TLB_OK
+                        && tlb_read (&sb, sh.share_va, &r2, 4u) == TLB_OK;
+              std::memcpy (&after, reinterpret_cast<const void*> (tpl), 4u);
+              check (ok && r1 == w1 && r2 == w2 && before == after,
+                     "shared fixed-VA data: two address spaces at the same VA have private pages; flash template unchanged");
+              if (ok0)
+                tlb_space_destroy (&sa);
+              if (ok1)
+                tlb_space_destroy (&sb);
+            }
+        }
+    }
+  /* Two different apps using the same globally shared fixed-VA library
+   * (`shc`): `cb` uses per-app cbk + global shc, `shx` uses global shc.
+   * Run both pairs concurrently: each process maps shc at the same fixed
+   * VA in its own space and must see fresh private state. */
+  if (need (4, "shared fixed-VA: two different apps share one unit",
+            { "cb-arm.elf", "shx-arm.elf", "cb-riscv.elf", "shx-riscv.elf" }))
+    {
+      check (run_shell_cmd ("spawn cb-arm.elf shx-arm.elf") == 0
+                 && run_shell_cmd ("wait") == 0,
+             "shared fixed-VA: two different ARM apps run concurrently on the same global shc entry");
+      check (run_shell_cmd ("spawn cb-riscv.elf shx-riscv.elf") == 0
+                 && run_shell_cmd ("wait") == 0,
+             "shared fixed-VA: two different RISC-V apps run concurrently on the same global shc entry");
     }
   /* .ELF apps of both ISAs from one source (OPER, tests/rp2350-unix-mixt):
    * on either root, one runs natively and the other as a guest on Core 1,
@@ -10938,6 +12528,8 @@ os_main (int argc, char* argv[])
       check (run_shell_cmd ("kill " N_PROD " " N_CONS) == 0,
              "cmd: kill " N_PROD " " N_CONS " (multi-app kill!)");
       check (run_shell_cmd ("shm rm ipc0") == 0, "cmd: shm rm ipc0 (unlink & reclaim frames)");
+      check (frames_check_report (aprintf),
+             "frames after the SHM test: consistent, no stale eviction, none written while free");
     }
   if (need (3, "3-app spawn", { N_HELLO, N_VMEM, N_SMP }))
     {
@@ -11029,10 +12621,10 @@ os_main (int argc, char* argv[])
    * for keys until it is killed), each in its own block of the SRAM pool;
    * killed, they give every block back. With PSRAM a case app takes only
    * its globals (52 B) + heap + main stack: 8 take 164,352 B, so up to
-   * max_procs 8 every slot is filled on the ARM root (184 KB pool) and on
-   * a RISC-V root with the default 164 KB pool. Without PSRAM each block holds the app's code too
+   * max_procs 8 every slot is filled on the ARM root (260 KB pool) and on
+   * a RISC-V root with the default 216 KB pool. Without PSRAM each block holds the app's code too
    * (about 25 KB each): 6 take 154,560 B, so at most 6 are spawned. */
-  if (need (4, "max_procs apps at once", { N_CASE, G_CASE }))
+  if (need (6, "max_procs apps at once", { N_CASE, G_CASE }))
     {
       /* With PSRAM a case app takes 20,544 B of the pool on average (8
        * take 164,352 B): as many as the pool holds, up to max_procs (a
@@ -11058,6 +12650,176 @@ os_main (int argc, char* argv[])
              "step 2: ps: all of them running at once");
       check (run_shell_cmd ("kill all") == 0, "step 2: kill all (every app reaped)");
       check (blk_used (pool ()) == 0u, "step 2: the SRAM pool is empty again (every block freed)");
+      /* The case apps never end by themselves (always killed): they learn
+       * from their killed runs, with the bigger margin, so their next run
+       * gets less than the declared stack and at least 2 KB more than they
+       * ever used. */
+      for (int k = 0; k < 2; ++k)
+        {
+          const char* const a = k ? G_CASE : N_CASE;
+          const bool        g = k != 0;
+          s_memstat_mtx.lock ();
+          const memstat_t* e  = memstat_find_l (a, g);
+          const bool       ok = e != nullptr && e->learned && e->learn_stack >= e->stack_max + 2048u
+                          && memstat_stack_for (e->learn_stack, g) < e->stack_sz;
+          const uint32_t   nx = ok ? memstat_stack_for (e->learn_stack, g) : 0u;
+          s_memstat_mtx.unlock ();
+          char msg[160];
+          std::snprintf (msg, sizeof msg,
+                         "memstat: %s, only ever killed, learns from it: next stack %lu B, "
+                         "below the declared one, 2 KB+ over its use",
+                         a, static_cast<unsigned long> (nx));
+          check (ok, msg);
+        }
+    }
+  /* Placement by size (docs/dynamic_design.md 10.3), on the empty pool:
+   * small blocks (as learned stacks and heaps are) pack at its top, so the
+   * rest stays one free block from the bottom; the small ones that end
+   * leave holes among the small ones only; and a big block still gets all
+   * the free space below them. */
+  if (blk_used (pool ()) != 0u)
+    {
+      s_skip += 3;
+      aprintf ("  [SKIP] pool placement: the pool is not empty (3 checks)\n");
+    }
+  else
+    {
+      uint8_t* sm[12] = {};
+      uint32_t sum    = 0u;
+      bool     all    = true;
+      for (unsigned i = 0u; i < 12u; ++i)
+        {
+          const uint32_t len = (i & 1u) ? 2304u : 1024u; /* a stack, a heap */
+          sm[i]              = pool_take (len);
+          all                = all && sm[i] != nullptr;
+          sum += (len + kPoolAlign - 1u) & ~(kPoolAlign - 1u);
+        }
+      uint32_t       at0 = 1u, at1 = 1u;
+      const uint32_t big0 = blk_largest (pool (), &at0);
+      check (all && at0 == 0u && big0 == pool ().bytes - sum,
+             "pool: small blocks pack at its top, the rest stays one free block from the bottom");
+      for (unsigned i = 0u; i < 12u; i += 2u)
+        {
+          blk_free (pool (), sm[i]);
+          sm[i] = nullptr;
+        }
+      const uint32_t big1 = blk_largest (pool (), &at1);
+      check (at1 == 0u && big1 == big0,
+             "pool: small blocks that end leave holes among the small ones, not in the big free block");
+      uint8_t* const big = pool_take (2u * kSmallBlk);
+      check (big == reinterpret_cast<uint8_t*> (pool ().base) && big1 >= kSmallBlk,
+             "pool: a big block goes to the bottom of the free space, below the small ones");
+      blk_free (pool (), big);
+      for (uint8_t* b : sm)
+        blk_free (pool (), b);
+    }
+  /* The SRAM arena (docs/dynamic_design.md 5.1), on the empty pool: the
+   * TLB has every frame; a pool block borrows the frames under it and
+   * gives them back when freed; the pool can take all but the TLB's
+   * floor, not a page more; frames in use when the pool takes them have
+   * their pages evicted, and these read back intact. */
+  if (blk_used (pool ()) != 0u)
+    {
+      s_skip += 4;
+      aprintf ("  [SKIP] SRAM arena: the pool is not empty (4 checks)\n");
+    }
+  else
+    {
+      tlb_stats_t st0, st1, st2;
+      tlb_stats_get (&st0);
+      check (st0.lent_frames == 0u && st0.free_frames <= kArenaFrames,
+             "arena: an empty pool borrows nothing: the TLB has every frame of the arena");
+      uint8_t* const b64 = pool_take (64u * 1024u); /* big: from the bottom, frame 0 */
+      tlb_stats_get (&st1);
+      blk_free (pool (), b64);
+      tlb_stats_get (&st2);
+      check (b64 == reinterpret_cast<uint8_t*> (pool ().base) && st1.lent_frames == 16u
+                 && st2.lent_frames == 0u,
+             "arena: a 64 KB pool block borrows the 16 frames under it; freed, they go back");
+      /* Pages of the kernel's VRAM buffer, one word each, so that most
+       * frames hold a page (dirty) when the pool takes them. */
+      constexpr unsigned kPages = kArenaFrames - 4u;
+      for (unsigned i = 0u; i < kPages; ++i)
+        g_kbuf_vram[i * 1024u] = 0xA5000000u + i;
+      uint8_t* const all  = blk_alloc (pool (), kPoolBytes);
+      uint8_t* const more = all ? pool_take (4096u) : nullptr;
+      tlb_stats_t    st3;
+      tlb_stats_get (&st3);
+      check (all != nullptr && more == nullptr && st3.lent_frames == kArenaFrames - kFloorFrames,
+             "arena: the pool takes all but the TLB's floor (FRAMES_MIN_KB), not a page more");
+      if (all != nullptr)
+        std::memset (all, 0x5A, kPoolBytes); /* the borrowed frames are the pool's now */
+      blk_free (pool (), more);
+      blk_free (pool (), all);
+      bool same = true;
+      for (unsigned i = 0u; i < kPages; ++i)
+        same = same && g_kbuf_vram[i * 1024u] == 0xA5000000u + i;
+      tlb_stats_t st4;
+      tlb_stats_get (&st4);
+      /* Its pages go, so the frames are all free again (as vtest does). */
+      tlb_madvise (g_kbuf_vram, kPages * 4096u, TLB_MADV_DONTNEED);
+      check (same && st4.lent_frames == 0u && st4.evictions > st0.evictions,
+             "arena: frames in use under a pool block: their pages evicted, and read back intact");
+    }
+  /* An address space's tables (docs/dynamic_design.md 5.5): none until it
+   * maps something; its VMA table at its first mapping, its L1 table and
+   * an L2 table at its first page; all back to the PSRAM table pool, and
+   * its frame free, when it is destroyed. */
+  {
+    tlb_space_t sp;
+    tlb_stats_t t0, t1, t2, t3, t4;
+    tlb_stats_get (&t0);
+    const bool ok0 = tlb_space_init (&sp, "tabletest") == TLB_OK;
+    tlb_stats_get (&t1);
+    check (ok0 && sp.l1t == nullptr && sp.vmas == nullptr && t1.l2_in_use == t0.l2_in_use,
+           "tables: a new address space holds no PSRAM table (16 B of SRAM, not 2.3 KB)");
+    void* const va = ok0 ? tlb_mmap_in (&sp, nullptr, 4096u, TLB_PROT_RW,
+                                        TLB_MAP_ANON | TLB_MAP_PRIVATE, nullptr, 0u)
+                         : TLB_MAP_FAILED;
+    tlb_stats_get (&t2);
+    const uint32_t vin = 0x7AB1E5u;
+    uint32_t       vout = 0u;
+    const bool     rw   = va != TLB_MAP_FAILED
+                    && tlb_write (&sp, reinterpret_cast<uint32_t> (va), &vin, 4u) == TLB_OK
+                    && tlb_read (&sp, reinterpret_cast<uint32_t> (va), &vout, 4u) == TLB_OK;
+    tlb_stats_get (&t3);
+    check (va != TLB_MAP_FAILED && sp.vmas != nullptr && t2.l2_in_use == t0.l2_in_use + 1u && rw
+               && vout == vin && sp.l1t != nullptr && t3.l2_in_use == t0.l2_in_use + 3u,
+           "tables: first mapping takes the VMA table; first page its L1 + an L2 table");
+    if (ok0)
+      tlb_space_destroy (&sp);
+    tlb_stats_get (&t4);
+    check (ok0 && sp.l1t == nullptr && sp.vmas == nullptr && t4.l2_in_use == t0.l2_in_use
+               && t4.free_frames == t0.free_frames,
+           "tables: destroyed, its 3 tables go back to the PSRAM pool and its frame is free");
+  }
+  /* The PSRAM fallback (ARM root): with only 4 KB of the pool free, a
+   * process's 32 KB globals + heap block goes to the PSRAM heap area and
+   * its stack still to the pool; freed, both areas are as before. */
+  if (!psram_heap_ok () || blk_used (pool ()) != 0u)
+    {
+      s_skip += 2;
+      aprintf ("  [SKIP] PSRAM fallback: %s (2 checks)\n",
+               psram_heap_ok () ? "the pool is not empty" : "no PSRAM heap area on this root");
+    }
+  else
+    {
+      proc_slot_t* q = nullptr;
+      for (proc_slot_t& x : s_procs)
+        if (!x.active && q == nullptr)
+          q = &x;
+      uint8_t* const hold = blk_alloc (pool (), kPoolBytes - 4096u);
+      const bool     took = q && hold && proc_take_sram (q, 32768u, 2304u);
+      const uintptr_t b   = took ? reinterpret_cast<uintptr_t> (q->blk) : 0u;
+      const uintptr_t st  = took ? reinterpret_cast<uintptr_t> (q->stack_blk) : 0u;
+      check (took && b >= kPsramHeapBase && b < kPsramHeapBase + kPsramHeapBytes
+                 && st >= pool ().base && st < pool ().base + pool ().bytes,
+             "PSRAM fallback: no pool gap for 32 KB: globals + heap in the PSRAM heap area, the stack in the pool");
+      if (took)
+        proc_free_sram (q);
+      check (took && blk_used (s_pheap) == 0u && blk_used (pool ()) == kPoolBytes - 4096u,
+             "PSRAM fallback: freed, the PSRAM heap area is empty and the pool as before");
+      blk_free (pool (), hold);
     }
 #if ELF_NATIVE_RT
   /* The growing heap, on a free process slot (no app needed): a 4 KB
@@ -11108,6 +12870,62 @@ os_main (int argc, char* argv[])
       }
     check (back, "heap: the grown regions go back when free (pool and PSRAM)");
   }
+  /* Global destructors (docs/dynamic_design.md 5.4): a list from the
+   * process's heap, not a table of 16. 40 handlers on a free slot with a
+   * 4 KB heap: all registered, all run, last registered first. */
+  {
+    proc_slot_t* q = nullptr;
+    for (proc_slot_t& x : s_procs)
+      if (!x.active && q == nullptr)
+        q = &x;
+    uint8_t* const first = q ? blk_alloc (pool (), 4096u) : nullptr;
+    static unsigned s_atx_n, s_atx_bad;
+    s_atx_n = s_atx_bad = 0u;
+    constexpr unsigned kN = 40u;
+    unsigned           added = 0u;
+    uint32_t           used  = 0u;
+    if (first)
+      {
+        {
+          scheduler::kernel_critical_section scs;
+          app_heap_init (q, first, first + 4096u);
+        }
+        q->heap_used  = 0u; /* a free slot: exec sets them again */
+        q->heap_peak  = 0u;
+        q->atx        = nullptr;
+        q->fini_base  = 0u;
+        q->fini_count = 0u;
+        for (unsigned i = 0u; i < kN; ++i)
+          added += app_atexit_push (
+                       q,
+                       [] (void* a) {
+                         /* last registered first: kN-1, kN-2, ... 0 */
+                         if (reinterpret_cast<uintptr_t> (a) != kN - 1u - s_atx_n)
+                           s_atx_bad++;
+                         s_atx_n++;
+                       },
+                       reinterpret_cast<void*> (static_cast<uintptr_t> (i)))
+                           == 0
+                       ? 1u
+                       : 0u;
+        used = q->heap_used;
+      }
+    check (added == kN && used >= kN * sizeof (proc_slot_t::atx_node),
+           "atexit: 40 handlers (a fixed table held 16), their nodes in the process's heap");
+    if (first)
+      elf_run_fini (q);
+    check (first != nullptr && s_atx_n == kN && s_atx_bad == 0u && q->atx == nullptr,
+           "atexit: all 40 run, last registered first; the list is empty after");
+    if (first)
+      {
+        {
+          scheduler::kernel_critical_section scs;
+          q->heap_lo = nullptr;
+          q->heap_hi = nullptr;
+        }
+        blk_free (pool (), first);
+      }
+  }
 #endif
   if (need (1, "8+ hot-switches", { G_HELLO, N_PROD, G_CONS, G_PROD, N_CONS, G_CASE, N_CASE, G_VMEM }))
     {
@@ -11127,8 +12945,11 @@ os_main (int argc, char* argv[])
   tlb_stats_get (&st);
   tlb_sd_stats_get (&sds);
   check (sds.errors == 0u, "zero microSD I/O errors across FAT32 + swap");
-  check (st.free_frames == (FRAMES_KB >> 2), "zero leaked SRAM frames");
+  check (st.lent_frames == 0u && st.free_frames == kArenaFrames,
+         "zero leaked SRAM frames (and none still lent to the pool)");
   check (blk_used (pool ()) == 0u, "zero leaked SRAM pool blocks (step 2)");
+  check (frames_check_report (aprintf),
+         "frames at the end: consistent, no stale eviction, none written while free");
   /* Only the VMEM apps make the swap work (in the 3-app spawn and 4-app
    * mix groups); without them there is nothing to check. */
   if (s_swap_apps_ran)
@@ -11140,6 +12961,8 @@ os_main (int argc, char* argv[])
       aprintf ("  [SKIP] microSD swap: no VMEM app ran (3-app spawn / 4-app mix) (1 check)\n");
     }
 
+  aprintf ("\n");
+  memstat_print ();
   {
     /* The µOS++ heap (the RAM after the image): its peak use since boot,
      * the number the link's floor stands for (unix_rv.ld: 43 KB). */
@@ -11158,7 +12981,7 @@ os_main (int argc, char* argv[])
            static_cast<unsigned long> (sds.write_pages),
            static_cast<unsigned long> (sds.errors),
            static_cast<unsigned long> (st.free_frames),
-           static_cast<unsigned long> (FRAMES_KB >> 2));
+           static_cast<unsigned long> (kArenaFrames));
   aprintf ("RESULT: %s\n", (s_fail == 0) ? "PASS" : "FAIL");
 
 #if INTERACTIVE_SHELL

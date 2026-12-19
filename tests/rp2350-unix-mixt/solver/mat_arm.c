@@ -20,7 +20,11 @@
  * run at the same time.
  */
 
+#ifdef __linux__
+#include "../host/unix_host.h"
+#else
 #include "unix.h"
+#endif
 #include "mat_common.h"
 
 /* 4 x 25x25 float tiles (10 KB) or row+x (8 KB) on the stack. */

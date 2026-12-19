@@ -55,7 +55,7 @@
 <title>elf&#45;&gt;s1</title>
 <path fill="none" stroke="#666666" d="M307,-403.87C307,-396.66 307,-387.81 307,-378.59"/>
 <polygon fill="#666666" stroke="#666666" points="310.5,-378.76 307,-368.76 303.5,-378.76 310.5,-378.76"/>
-<text xml:space="preserve" text-anchor="middle" x="362.12" y="-378.5" font-family="DejaVu Sans" font-size="10.00"> &#160;copied to the SD card</text>
+<text xml:space="preserve" text-anchor="middle" x="431.88" y="-378.5" font-family="DejaVu Sans" font-size="10.00"> &#160;copied to the SD card; flash cache miss streams it</text>
 </g>
 <!-- s2 -->
 <g id="node4" class="node">

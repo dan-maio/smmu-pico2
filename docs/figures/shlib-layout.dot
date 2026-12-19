@@ -10,7 +10,6 @@ digraph shliblayout {
     <tr><td port="h" bgcolor="#dbe9f6" align="left">+0  lib_hdr_t (528 B): __unix_sys, constructors / destructors<br align="left"/>of each library, unwind ranges</td></tr>
     <tr><td port="p" bgcolor="#dff0d8" align="left">+528  shp's globals</td></tr>
     <tr><td port="q" bgcolor="#dff0d8" align="left">+…  shq's globals</td></tr>
-    <tr><td port="c" bgcolor="#dff0d8" align="left">+…  shc's globals</td></tr>
     <tr><td bgcolor="#f4f4f4" align="left">free (first fit; full: the slot's oldest copy goes)</td></tr>
   </table>>];
 
@@ -19,9 +18,10 @@ digraph shliblayout {
     <tr><td port="fp" bgcolor="#f6dede" align="left">FK_LIBFILE shp-arm.lib: the card's file as it is</td></tr>
     <tr><td port="up" bgcolor="#dff0d8" align="left">FK_LIBUNIT shp-arm.lib@N: code + unwind table + export table,<br align="left"/>its globals image (from a sector); window range, slot N</td></tr>
     <tr><td port="uq" bgcolor="#dff0d8" align="left">FK_LIBUNIT shq-arm.lib@N (imports from shp@N)</td></tr>
-    <tr><td port="uc" bgcolor="#dff0d8" align="left">FK_LIBUNIT shc-arm.lib@N</td></tr>
+    <tr><td port="uc" bgcolor="#c7d2fe" align="left">FK_LIBSHARE shc-arm.lib@share (global, no slot): code + data template + share_va 0x6F001000</td></tr>
     <tr><td port="aa" bgcolor="#dbe9f6" align="left">FK_APP sa-arm.elf, slot N: units shp@N, shq@N</td></tr>
-    <tr><td port="ab" bgcolor="#dbe9f6" align="left">FK_APP sb-arm.elf, slot N: units shp@N, shc@N</td></tr>
+    <tr><td port="ab" bgcolor="#dbe9f6" align="left">FK_APP sb-arm.elf, slot N: units shp@N, global shc</td></tr>
+    <tr><td port="ax" bgcolor="#dbe9f6" align="left">FK_APP shx-arm.elf, global slot 0: unit shc (FK_LIBSHARE)</td></tr>
   </table>>];
 
   store:up -> win:p [label=" copied at start", fontsize=9];

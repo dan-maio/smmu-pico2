@@ -108,10 +108,29 @@ def send_cmd_until(fd: int, cmd: str, marker: str, timeout: float = 8.0) -> str:
     return "".join(buf)
 
 
+def read_until_marker(fd: int, marker: str, timeout: float = 8.0) -> str:
+    """Read app output until MARKER appears (no command sent)."""
+    buf = []
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        rem = max(0.05, deadline - time.monotonic())
+        r, _, _ = select.select([fd], [], [], min(0.2, rem))
+        if r:
+            try:
+                chunk = os.read(fd, 4096)
+            except BlockingIOError:
+                continue
+            if chunk:
+                buf.append(chunk.decode("utf-8", errors="replace").replace("\r", ""))
+                if marker in "".join(buf):
+                    return "".join(buf)
+    return "".join(buf)
+
+
 def run_finite_app(fd: int, cmd: str, expect: str, timeout: float = 12.0) -> str:
     """Run an app, wait for its expected output (it may print after the
     prompt), let the UART settle, then resynchronise on the prompt."""
-    out = send_cmd(fd, cmd, timeout=4.0)
+    out = send_cmd_until(fd, cmd, "started [", timeout=4.0)
     deadline = time.monotonic() + timeout
     while expect not in out and time.monotonic() < deadline:
         r, _, _ = select.select([fd], [], [], 0.1)
@@ -146,15 +165,21 @@ def main() -> int:
 
     fd = open_serial(dev)
     try:
-        # Drain any in-flight boot text until UART is quiet for 0.3 s, then wake prompt
-        quiet_end = time.monotonic() + 4.0
-        while time.monotonic() < quiet_end:
-            r, _, _ = select.select([fd], [], [], 0.3)
-            if not r:
-                break
-            try:
-                os.read(fd, 4096)
-            except BlockingIOError:
+        # Wait until the boot self-test is really quiet (like mux.py's idle
+        # prompt wait): echoed "rp2350-arm:/# <cmd>" lines during the self-test
+        # are not the live prompt, and sending commands into a running test
+        # desynchronises the whole shell test.
+        last_rx = time.monotonic()
+        quiet_deadline = time.monotonic() + 300.0
+        while time.monotonic() < quiet_deadline:
+            r, _, _ = select.select([fd], [], [], 0.2)
+            if r:
+                try:
+                    if os.read(fd, 4096):
+                        last_rx = time.monotonic()
+                except BlockingIOError:
+                    pass
+            elif time.monotonic() - last_rx >= 2.0:
                 break
         os.write(fd, b"\r")
         boot = read_until(fd, PROMPT, timeout=4.0, end_only=True)
@@ -170,7 +195,7 @@ def main() -> int:
         # Read the active profile's geometry (pico2 vs weact-rp2350) from the
         # board instead of hardcoding one board's frame count / window size.
         free0 = send_cmd(fd, "free")
-        mf = re.search(r"\((\d+)/(\d+) frames\)", free0)
+        mf = re.search(r"\((\d+)/(\d+) frames", free0)
         frames = int(mf.group(2)) if mf else 16
         mw = re.search(r"VRAM Win\s*:\s*(\d+) MB", free0)
         window_mb = int(mw.group(1)) if mw else 32
@@ -210,22 +235,40 @@ def main() -> int:
             ("notacmd", "unknown command", "unknown command handled cleanly"),
         ]
 
+        # Commands that leave printing apps running can interleave their
+        # output before/after the shell prompt, so wait for a unique shell
+        # response marker instead of requiring the prompt at the chunk end.
+        until_marker = {
+            f"exec {smp}": "started [",
+            "spawn prod-arm.elf cons-arm.elf": "spawned 2 app(s)",
+            "shm": "IPC SHM Region:",
+            f"spawn hello-arm.elf vmem-arm.elf {smp}": "spawned 3 app(s)",
+        }
         passed = 0
         failed = 0
+        has_huge = False
         for cmd, expect, desc in tests:
             if cmd.startswith("kill") or cmd == "shm":
                 time.sleep(0.35)
-            if cmd == f"exec {smp}":
-                out = send_cmd_until(fd, cmd, "started [", timeout=8.0)
-                ok = expect in out
+            if cmd in until_marker:
+                out = send_cmd_until(fd, cmd, until_marker[cmd])
+                body = out
+                found = (re.search(expect[3:], out) is not None) if expect.startswith("re:") else (expect in out)
+                ok = found
             elif cmd == f"kill {smp}":
                 out = send_cmd(fd, cmd, timeout=15.0)
-                ok = (PROMPT in out) and (expect in out)
+                body = out[: out.rfind("\n") + 1] if out.endswith(PROMPT) else out
+                found = (re.search(expect[3:], out) is not None) if expect.startswith("re:") else (expect in out)
+                ok = (PROMPT in out) and found
             else:
                 out = send_cmd(fd, cmd)
-                ok = (PROMPT in out) and (expect in out)
-            # Strip trailing prompt for clean display
-            body = out[: out.rfind("\n") + 1] if out.endswith(PROMPT) else out
+                if cmd == "ls" and "huge-arm.elf" in out:
+                    has_huge = True
+                # Strip trailing prompt for clean display
+                body = out[: out.rfind("\n") + 1] if out.endswith(PROMPT) else out
+                # "re:..." is a regular expression; else a substring.
+                found = (re.search(expect[3:], out) is not None) if expect.startswith("re:") else (expect in out)
+                ok = (PROMPT in out) and found
             tag = "PASS" if ok else "FAIL"
             if ok:
                 passed += 1
@@ -233,6 +276,72 @@ def main() -> int:
                 failed += 1
             print(f"[{tag}] {cmd:28s} -> {desc}")
             for ln in body.strip().splitlines()[1:]:
+                print(f"       {ln}")
+
+        # Portable C++ shared-memory example: ARM producer, RISC-V consumer
+        # loop until 'x' (or kill).  Plain-mode board test checks the loop
+        # exchange and then kills the pair.
+        out = send_cmd_until(
+            fd,
+            "spawn shm_cpp_prod-arm.elf shm_cpp_cons-riscv.elf",
+            "spawned 2 app(s)",
+            timeout=8.0,
+        )
+        if "[SHM-CPP PROD] reply kind=1: 'ok, received'" not in out:
+            out += read_until_marker(
+                fd, "[SHM-CPP PROD] reply kind=1: 'ok, received'", timeout=8.0
+            )
+        out += send_cmd(
+            fd,
+            "kill shm_cpp_prod-arm.elf shm_cpp_cons-riscv.elf",
+            timeout=10.0,
+        )
+        ok = (
+            "[SHM-CPP PROD] reply kind=1: 'ok, received'" in out
+            and "[SHM-CPP CONS] sent reply 'ok, received'" in out
+            and "[FAIL]" not in out
+        )
+        if ok:
+            passed += 1
+        else:
+            failed += 1
+        print(
+            "[{}] spawn shm_cpp_prod-arm.elf + shm_cpp_cons-riscv.elf -> "
+            "C++ SHM ARM->RISC-V loop reply 'ok, received'".format(
+                "PASS" if ok else "FAIL"
+            )
+        )
+        if not ok:
+            for ln in out.replace("\r", "").strip().splitlines():
+                print(f"       {ln}")
+
+        # Consumer alone: its short timeout produces the negative reply in
+        # its loop; kill it after the reply marker.
+        out = send_cmd_until(
+            fd,
+            "exec shm_cpp_cons-riscv.elf 150",
+            "started [",
+            timeout=8.0,
+        )
+        if "sent reply '!ok, not received'" not in out:
+            out += read_until_marker(fd, "sent reply '!ok, not received'", timeout=5.0)
+        out += send_cmd(fd, "kill shm_cpp_cons-riscv.elf", timeout=8.0)
+        ok = (
+            "[SHM-CPP CONS] sent reply '!ok, not received'" in out
+            and "[FAIL]" not in out
+        )
+        if ok:
+            passed += 1
+        else:
+            failed += 1
+        print(
+            "[{}] exec shm_cpp_cons-riscv.elf 150 -> "
+            "short timeout reply '!ok, not received' in loop".format(
+                "PASS" if ok else "FAIL"
+            )
+        )
+        if not ok:
+            for ln in out.replace("\r", "").strip().splitlines():
                 print(f"       {ln}")
 
         # Shared-library and multi-library test apps (tests/rp2350-unix-mixt/libs).
@@ -246,6 +355,8 @@ def main() -> int:
             ("sh-cppsh-riscv.elf", "C++ library cppsh, new/delete/vtable (RISC-V)"),
             ("cb-arm.elf", "library cbk imports app + shared shc (ARM)"),
             ("cb-riscv.elf", "library cbk imports app + shared shc (RISC-V)"),
+            ("shx-arm.elf", "SMMU fixed-VA shared shc, per-process state (ARM)"),
+            ("shx-riscv.elf", "SMMU fixed-VA shared shc, per-process state (RISC-V)"),
             ("myl-fmif-myl1-myl2-arm.elf", "fmif + myl1 + myl2 constructors (ARM)"),
             ("myl-fmif-myl1-myl2-riscv.elf", "fmif + myl1 + myl2 constructors (RISC-V)"),
             ("pc-prov-cons-arm.elf", "cons -> prov library chain (ARM)"),
@@ -260,6 +371,56 @@ def main() -> int:
             else:
                 failed += 1
             print(f"[{'PASS' if ok else 'FAIL'}] exec {app:28s} -> {desc}")
+            if not ok:
+                for ln in out.replace("\r", "").strip().splitlines():
+                    print(f"       {ln}")
+
+        # HUGE: an app bigger than the 256 KB PSRAM app area (code and file),
+        # run through streamed relocation directly into flash XIP.  Its files
+        # can be pushed to the card (huge/Makefile); skip when not present.
+        for app in (("huge-arm.elf", "huge-riscv.elf") if has_huge else ()):
+            out = run_finite_app(fd, f"exec {app}", "HUGE: 0 failed", timeout=90.0)
+            ok = ("HUGE: 0 failed" in out) and ("[FAIL]" not in out)
+            if ok:
+                passed += 1
+            else:
+                failed += 1
+            print(f"[{'PASS' if ok else 'FAIL'}] exec {app:28s} -> huge app (>256 KB code/file, streamed relocation to flash XIP)")
+            if not ok:
+                for ln in out.replace("\r", "").strip().splitlines():
+                    print(f"       {ln}")
+
+        # Two different apps use the same globally shared fixed-VA library
+        # (`shc`) concurrently: cb (per-app cbk + shc) and shx (shc).  Each
+        # process maps the same fixed VA in its own address space and must
+        # keep fresh private state.
+        for a, b in [("cb-arm.elf", "shx-arm.elf"), ("cb-riscv.elf", "shx-riscv.elf")]:
+            out = send_cmd_until(fd, f"spawn {a} {b}", "spawned 2 app(s)", timeout=8.0)
+            ma = f"{a}: 0 check(s) failed"
+            mb = f"{b}: 0 check(s) failed"
+            # Both apps print after the spawn prompt/output; wait for both
+            # completion markers before sending the next command.
+            deadline = time.monotonic() + 30.0
+            while (ma not in out or mb not in out) and time.monotonic() < deadline:
+                r, _, _ = select.select([fd], [], [], 0.2)
+                if r:
+                    try:
+                        chunk = os.read(fd, 4096)
+                    except BlockingIOError:
+                        continue
+                    if chunk:
+                        out += chunk.decode("utf-8", errors="replace").replace("\r", "")
+            out += send_cmd(fd, "wait", timeout=30.0)
+            ok = (
+                ma in out
+                and mb in out
+                and "[FAIL]" not in out
+            )
+            if ok:
+                passed += 1
+            else:
+                failed += 1
+            print(f"[{'PASS' if ok else 'FAIL'}] spawn {a} + {b} -> two different apps share fixed-VA shc")
             if not ok:
                 for ln in out.replace("\r", "").strip().splitlines():
                     print(f"       {ln}")

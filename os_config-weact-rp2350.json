@@ -28,8 +28,12 @@
   },
   "sram": {
     "frames_kb": {
-      "value": 96,
-      "doc": "SRAM page frames of the TLB (24 x 4 KB frames; WeAct no-PSRAM profile)"
+      "value": 64,
+      "doc": "SRAM arena frames reserved for the TLB floor (16 x 4 KB; WeAct no-PSRAM profile)"
+    },
+    "frames_min_kb": {
+      "value": 64,
+      "doc": "the TLB's floor in the arena (WeAct lean: 64 KB floor, keeping the configured pool budget)"
     },
     "max_procs": {
       "value": 5,
@@ -60,8 +64,8 @@
       "doc": "RISC-V root SRAM process pool (WeAct no-PSRAM; leaves room for flash-cache globals and the uOS++ heap)"
     },
     "l2_tables": {
-      "value": 32,
-      "doc": "L2 page tables in SRAM for the no-PSRAM WeAct profile: 32 x 2 KB = 64 KB, covering a 32 MB virtual window"
+      "value": 48,
+      "doc": "2 KB page tables in SRAM (48 x 2 KB = 96 KB): 32 for the 32 MB window plus room for per-space L1/VMA tables"
     },
     "vram_window_mb": {
       "value": 32,

@@ -70,28 +70,34 @@ There are two root ISAs and two board/resource profiles:
 
 ### Memory and storage layout
 
-- **pico2:** 4 MB flash; 16 SRAM VRAM frames (64 KB); 32 L2 tables (32 MB
-  window); 160 KB ARM / 128 KB RISC-V SRAM pools; 3 processes; flash app
-  cache and data files disabled; 1 MB app store at `0x10300000`–`0x103FFFFF`
-  holds the dual directory and raw `.lib` cache (`FK_LIBFILE`) plus
-  diagnostics; app code/libraries run from the SRAM pool. SD Partition 1
-  FAT32 holds seeded/user files; optional raw Partition 2 is VRAM swap.
-  See `references/configuration-and-build-reference.md` for every key,
-  CMake option, validation rule, generated file and shell option.
-- **weact-rp2350:** 16 MB flash; 24 frames; 160 KB ARM / 120 KB RISC-V
-  pools; 5 processes; 12 MB app store at `0x10400000`; flash app cache,
-  flash data files and libfile cache enabled; 24 KB SRAM cache-globals
-  region (`flash_cache_globals_kb=24`). Cached app/library code runs XIP
-  from flash; writable globals live in the 24 KB SRAM cache region; heap
-  and stacks come from the SRAM pool. Uncached/`UNIX_CODE_IN_SRAM` apps
-  fall back to SRAM loading.
+- **pico2:** 4 MB flash; 32 MB VRAM window with 48 SRAM 2 KB page tables
+  (96 KB); shared SRAM arena floor 64 KB (`frames_min_kb=64`), total arena
+  224 KB ARM / 192 KB RISC-V (56 / 48 × 4 KB frames when the pool is empty);
+  160 KB ARM / 128 KB RISC-V pools; 3 processes; streamed flash app cache
+  enabled (`flash_app_cache=1`, SCL patch 0007) with a 24 KB SRAM
+  cache-globals region and 1 MB app store at `0x10300000`–`0x103FFFFF`;
+  data files disabled; raw `.lib` files cached as `FK_LIBFILE`; `.unix_share`
+  libraries are global `FK_LIBSHARE` units; fixed shared data window 4 MB at
+  `0x61B00000`–`0x61EFFFFF`; SHM at `0x61F00000`. SD Partition 1 FAT32 holds
+  seeded/user files; optional raw Partition 2 is VRAM swap. See
+  `references/configuration-and-build-reference.md` for every key, CMake
+  option, validation rule, generated file and shell option.
+- **weact-rp2350:** 16 MB flash; same 48-table 32 MB window and 4 MB fixed
+  shared-VA window; floor 64 KB, total arena 224 KB ARM / 184 KB RISC-V
+  (56 / 46 × 4 KB frames when the pool is empty); 160 KB ARM / 120 KB
+  RISC-V pools; 5 processes; 12 MB app store at `0x10400000`; streamed flash
+  app cache, flash data files and libfile cache enabled; 24 KB SRAM
+  cache-globals region (`flash_cache_globals_kb=24`). Cached app/library
+  code runs XIP from flash; writable globals live in the 24 KB SRAM cache
+  region; heap and stacks come from the SRAM pool. Uncached/`UNIX_CODE_IN_SRAM`
+  apps fall back to SRAM loading.
 - Seeded app files are embedded in the kernel image as byte arrays and
-  rewritten to FAT32 at every boot. Seeded files count is currently 54
+  rewritten to FAT32 at every boot. Seeded files count is currently 58
   (`APPS=all`); keep docs/counts/addresses consistent if you change it.
 - Kernel image ends and `.xip` slot addresses are link-time facts:
-  - `pico2`: ARM `0x100D41A0`, RISC-V `0x100E5888`, `rv_sup_xip` at
+  - `pico2`: ARM `0x100ec22c`, RISC-V `0x100fde08`, `rv_sup_xip` at
     `0x102F0000`
-  - `weact-rp2350`: ARM `0x100D99B0`, RISC-V `0x100EB2A0`
+  - `weact-rp2350`: ARM `0x100ece20`, RISC-V `0x100fea08`
   - Update these addresses in docs/figures whenever the image changes.
 
 ### Scheduler and guests
@@ -159,9 +165,9 @@ There are two root ISAs and two board/resource profiles:
 - Seed app files must fit `pool_kb*1024 - 1` (checked by
   `cmake/seed-apps.py`); `.lib` files up to 1 MB. Names: letters/digits/
   `-`/`_`, one dot, ≤63 chars; no duplicates or `README.TXT`.
-- `APPS=all` currently means 54 files (14 built-ins + 6 mat/smp_mat
-  solvers + 12 shared-library test apps + 22 `.lib` fixtures), plus
-  `README.TXT` written separately.
+- `APPS=all` currently means 58 files (14 built-ins + 6 mat/smp_mat
+  solvers + 2 `shm_cpp` apps + 14 shared-library test apps + 22 `.lib`
+  fixtures), plus `README.TXT` written separately.
 - Keep both `os_config.json` and `os_config-weact-rp2350.json` compatible
   with shared code; profile-specific behavior must key off `CFG_*` /
   `FLASH_APP_CACHE` / `FLASH_DATA_FILES` / `FLASH_CACHE_GLOBALS_KB`, not
@@ -206,5 +212,5 @@ There are two root ISAs and two board/resource profiles:
 | RISC-V guest looks stalled beside native ARM solver | Same reasons as above: single-thread guest + software float + Core 0 RPC proxy share; check `[SMP-MAT] eliminate block k / 24 row r / n` progress lines and `ps`. |
 | `exec: no free SRAM in the pool` / needs N bytes | Reduce app globals/stack/heap (`UNIX_APP_NEEDS`), kill apps (`ps`/`kill`), or check `free`. |
 | `flash put` fails on pico2 | `flash_data_files=0` on pico2; only `weact-rp2350` enables flash data files. |
-| App runs from SRAM on pico2 | Expected: pico2 has flash app cache off; WeAct runs cached apps XIP from its 12 MB app store. |
+| App runs from SRAM on pico2 | Expected only for `UNIX_CODE_IN_SRAM` or fallback after a cache/space miss; pico2 does have the streamed flash app cache enabled in its 1 MB app store. |
 | Image address mismatch in docs | Rebuild all four presets and update every doc `__flash_image_end` occurrence + figures. |

@@ -23,5 +23,5 @@ digraph elfload {
     s1 -> s2 -> s3 -> s4 -> s5;
     s5 -> nat; s5 -> gst;
   }
-  elf -> s1 [label="  copied to the SD card", lhead=cluster_board];
+  elf -> s1 [label="  copied to the SD card; flash cache miss streams it", lhead=cluster_board];
 }

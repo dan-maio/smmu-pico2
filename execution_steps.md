@@ -4,7 +4,7 @@ subtitle: "How an app and its libraries run: from Flash to exit"
 date: "18 December 2026"
 ---
 
-> **Board profiles note:** This tree builds two no-PSRAM profiles from the same source and the selected JSON: **`pico2`** (default; standard Raspberry Pi Pico 2, RP2350A, 520 KB SRAM, 4 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config.json`) and **`weact-rp2350`** (WeAct RP2350B, 520 KB SRAM, 16 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config-weact-rp2350.json`). Both use microSD on **SPI0 GPIO16-19 (12 MHz)**; PSRAM-dependent features (PSRAM app area, PSRAM fast swap tier, PSRAM heap, PSRAM library windows) are **disabled** by `PICO2_NO_PSRAM=1`. The `weact-rp2350` profile enables the **flash app cache** (code/linked libraries in flash, globals in a 24 KB SRAM cache region) and **flash data files** (`flash put`, `sys_flash_map`/`mmap`) in its 12 MB app store at `0x10400000`; `pico2` keeps those disabled but uses its 1 MB app store at `0x10300000` for the **FK_LIBFILE library-file cache** (`flash_libfile_cache=1`), keeping `.lib` files out of the 128 KB SRAM pool. Unless stated otherwise, numbers below are the `pico2` profile: 32 MB VRAM window (32 SRAM L2 tables, 64 KB), 16 SRAM frames (64 KB), `max_procs = 3`, defaults 8 KB main stack / 4 KB heap / 2 KB thread stack, and SRAM pools 160 KB ARM / 128 KB RISC-V. The `weact-rp2350` profile has 24 SRAM frames (96 KB), `max_procs = 5`, defaults 12/6/3 KB, `uos_threads_per_proc = 2`, SRAM pools 160 KB ARM / 120 KB RISC-V, 24 KB SRAM cache globals, 16 MB Flash, and a 12 MB app store at `0x10400000` (the 32 MB window is unchanged). See [`README-PICO2.md`](README-PICO2.md) for the full profile summary. Build with `cmake --preset weact-arm` / `weact-riscv` or `./shell.sh --board weact-rp2350 --root arm|riscv`.
+> **Board profiles note:** This tree builds two no-PSRAM profiles from the same source and the selected JSON: **`pico2`** (default; standard Raspberry Pi Pico 2, RP2350A, 520 KB SRAM, 4 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config.json`) and **`weact-rp2350`** (WeAct RP2350B, 520 KB SRAM, 16 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config-weact-rp2350.json`). Both use microSD on **SPI0 GPIO16-19 (12 MHz)**; PSRAM-dependent features (PSRAM app area, PSRAM fast swap tier, PSRAM heap, PSRAM library windows) are **disabled** by `PICO2_NO_PSRAM=1`. The `weact-rp2350` profile enables the **flash app cache** (code/linked libraries in flash, globals in a 24 KB SRAM cache region) and **flash data files** (`flash put`, `sys_flash_map`/`mmap`) in its 12 MB app store at `0x10400000`; `pico2` keeps those disabled but uses its 1 MB app store at `0x10300000` for the **FK_LIBFILE library-file cache** (`flash_libfile_cache=1`), keeping `.lib` files out of the 128 KB SRAM pool. Unless stated otherwise, numbers below are the `pico2` profile: 32 MB VRAM window (48 SRAM L2 tables, 64 KB), 16 SRAM frames (64 KB), `max_procs = 3`, defaults 8 KB main stack / 4 KB heap / 2 KB thread stack, and SRAM pools 160 KB ARM / 128 KB RISC-V. The `weact-rp2350` profile has 24 SRAM frames (96 KB), `max_procs = 5`, defaults 12/6/3 KB, `uos_threads_per_proc = 2`, SRAM pools 160 KB ARM / 120 KB RISC-V, 24 KB SRAM cache globals, 16 MB Flash, and a 12 MB app store at `0x10400000` (the 32 MB window is unchanged). See [`README-PICO2.md`](README-PICO2.md) for the full profile summary. Build with `cmake --preset weact-arm` / `weact-riscv` or `./shell.sh --board weact-rp2350 --root arm|riscv`.
 
 > **Document scope on Pico 2:** This walkthrough retains the detailed upstream
 > PSRAM + Flash-code-cache mechanics for reference. On the standard Pico 2
@@ -75,11 +75,11 @@ Roughly, the 4 MB Flash is used as:
 
 ```text
 0x10000000  Kernel image: vectors, IMAGE_DEF, OS code/rodata, seed arrays
-            (default 54 files end at 0x100D41A0 ARM / 0x100E5888 RISC-V)
+            (default 58 files end at 0x100ec22c ARM / 0x100fde08 RISC-V)
 0x102F0000  64 KB slot (ARM root): rv_sup_xip C++ runtime in flash (~33.8 KB)
 0x10300000  1 MB reserved app-store region (directory metadata; extents
             reserved for upstream code cache/data files)
-            Cache and data-file path disabled on Pico 2 (PICO2_NO_PSRAM=1)
+            Streamed flash app cache enabled (SCL patch 0007; 24 KB SRAM cache); data files disabled on pico2
 0x103FF000  Last sector: flash writer scratch/test sector
 ```
 
@@ -100,7 +100,7 @@ The SD card's **FAT32 Partition 1** contains the original files:
 The OS mounts this FAT32 partition at boot. On Pico 2 it optionally mounts a
 raw **swap Partition 2** (MBR type `0x82`, 1 GB) for VRAM eviction; without it
 only the 16 SRAM frames are available. The upstream Flash app store was an
-additional fast cache built from the SD files; it is disabled on Pico 2.
+additional fast streamed cache built from the SD files (enabled on both no-PSRAM profiles; data files off on pico2).
 
 ## 1.5 The app store directory
 
@@ -112,7 +112,7 @@ The 1 MB app store has a small **directory** (two alternating copies, each
 with 253 entries). Each entry records things like:
 
 - file name and key (size, CRC32, ISA, build ID),
-- kind: `FK_APP` (app), `FK_LIBUNIT` (linked shared library unit),
+- kind: `FK_APP` (app), `FK_LIBUNIT` (linked shared library unit per slot), `FK_LIBSHARE` (global fixed-VA shared library unit),
   `FK_LIBFILE` (copy of a `.lib` file), data file,
 - Flash extent (sector range),
 - entry point, initial `.data`/.bss info,
@@ -152,9 +152,9 @@ On the Pico 2 lean boot, the OS has:
 - mounted FAT32 on SD Partition 1 and detected the optional raw SD swap
   Partition 2,
 - initialized the 1 MB reserved app-store directory (cache and data-file path disabled) and
-  seeded the default 54 files (14 built-in apps, 6 mat solvers, 12
+  seeded the default 58 files (14 built-in apps, 6 mat solvers, 12
   shared-library test apps, 22 `.lib` fixtures) plus README.TXT to FAT32,
-- initialized 64 KB SRAM frames (16 × 4 KB) and 32 SRAM L2 page tables
+- initialized 64 KB SRAM frames (16 × 4 KB) and 48 SRAM L2 page tables
   (64 KB) for the 32 MB virtual window (`0x60000000`–`0x61EFFFFF` private,
   1 MB SHM at `0x61F00000`),
 - initialized the SRAM process pool and process table (`max_procs = 3`,
@@ -213,7 +213,17 @@ read these strings from the slot.
 
 ## 2.2 Reserve a temporary buffer and read the app file from FAT32
 
-The OS needs somewhere to put the ELF file while it reads and links it.
+On the normal flash-cache path with PSRAM, `proc_spawn()` first opens the
+`.elf` as a FAT `byte_source` (`fat32_file_open` + cluster map:
+`fat_byte_source`); it reads the ELF header, section headers, symbols and
+section bytes on demand without allocating a whole-file buffer. The cache
+lookup computes the file CRC by streaming the source, and a miss measures
+and stream-relocates directly into flash. Small temporary buffers (cluster
+map, workspace, 4 KB sink sector, SCL scratch, exidx entries) come from
+`tmp_mem` (PSRAM app area first, SRAM pool fallback).
+
+Only the fallback path (cache off/failed or `UNIX_CODE_IN_SRAM`) reserves
+RAM for the whole file:
 
 - **On standard Pico 2 (no PSRAM):** `proc_spawn()` takes the **largest free
   block in the SRAM process pool** (`blk_take_largest()`). That block becomes
@@ -285,7 +295,7 @@ That gives the four cases:
 | RISC-V root | `EM_ARM` (40) | guest app on Core 1 under `arm_sup` |
 
 The ELF is expected to be an **ELF relocatable object (`ET_REL`)**, built
-with `gcc -r`, not a fully linked executable. It may have at most 48
+with `gcc -r`, not a fully linked executable. It may have at most 64
 sections and must contain the symbol `app_entry`. Those structural checks and
 the relocation checks happen when SCL's loader (`scl::reloc`) actually links
 it (Step 4).
@@ -445,9 +455,9 @@ It selects only files whose names end with the suffix of the app's ISA:
 - `-arm.lib` for an ARM app;
 - `-riscv.lib` for a RISC-V app,
 
-case-insensitively. Directories are skipped. At most **24 library files**
-are taken (`kMaxLibFiles = 24`); if there are more, `exec` prints
-`more than 24 library files: N not looked at`.
+case-insensitively. Directories are skipped. The root library files are
+counted and listed into the workspace dynamically (no fixed 24-file cap);
+the selected closure is still capped at 15 libraries (`kMaxLibs` 16).
 
 Each candidate must be a real library of the app's ISA:
 
@@ -483,7 +493,8 @@ For each candidate library file, `libfile_get(name, size)`:
    copying libname-arm.lib to the app store (N KB)
    ```
 
-The linker then reads the library directly from the Flash copy; the library
+The linker then reads the library directly from the Flash copy as a
+`memory_byte_source`; its code streams into its flash extent, so the library
 file itself uses no RAM, only a temporary extent if it has to be cached.
 
 ### Without the Flash app store (Pico 2 active path)
@@ -585,7 +596,15 @@ The number of per-app libraries is `s->napp`.
   from the app.
 - `cbk` imports `app_cb` and `app_tag` (defined by `cb-arm.elf`) → per-app;
   linked with `cb-arm.elf`.
-- `shc`, which `cbk` and `cb` both import from, stays **shared**.
+- `shc`, which `cbk` and `cb` both import from, stays **shared**; it also
+  carries the `.unix_share` marker, so its unit becomes one global fixed-VA
+  `FK_LIBSHARE` entry per ISA rather than a per-slot `FK_LIBUNIT`.
+
+After the reachability split, `lib_scan` propagates the fixed-VA marker
+(`share[]` from the `.unix_share` ELF section into `unit_share[]`): a unit
+uses the fixed-VA path only when all its members are shared, marked and
+every unit it imports from is fixed-VA too. Otherwise it stays on the
+ordinary per-slot path; app-importing or mixed units stay per-app/per-slot.
 
 ## 3.6 Group cycles into units and order units by dependency
 
@@ -721,8 +740,9 @@ in the original upstream layout) contains three linked-entry kinds:
 
 | Kind | Meaning |
 |---|---|
-| `FK_APP` | a cached app: linked code + constants + initial globals image + metadata (entry point, init/fini arrays, unwind table, needs, unit refs, library files) |
-| `FK_LIBUNIT` | a shared library unit linked for one process slot: code + sorted unwind table + export table + initial globals + metadata |
+| `FK_APP` | a cached app: linked code + constants + initial globals image + metadata (entry point, init/fini arrays, unwind table, needs, unit refs, library files); slot-bound (`reserved[0] = slot + 1`) if it uses per-slot units, otherwise global (`reserved[0] = 0`) |
+| `FK_LIBUNIT` | an ordinary shared library unit linked for one process slot: code + sorted unwind table + export table + initial globals + metadata |
+| `FK_LIBSHARE` | a globally shared fixed-VA unit (`.unix_share`): one flash code copy + sorted unwind table + export table + page-aligned zero-padded data template + fixed `share_va`; no slot (`reserved[0] = 0`) |
 | `FK_LIBFILE` | a raw copy of a `.lib` file from the SD card (for linking without reading the card each time) |
 
 Each entry has an extent (4 KB-aligned Flash sectors), an object header
@@ -736,19 +756,24 @@ The app's cache **key** is:
 - ISA (`e_machine`),
 - file size and CRC32,
 - OS build ID (`g_build_id` — hash of the OS export tables, guest
-  supervisor binary, and on the ARM root `rv_sup_xip`),
-- if the app uses shared library units: the slot index and the extents/
-  generations of those units.
+  supervisor binary, on the ARM root `rv_sup_xip`, and the store
+  object-header format tag),
+- if the app uses shared library units: the slot index (none for
+  `FK_LIBSHARE`) and the extents/generations of those units.
+At boot, directory entries whose object header cannot be read with the
+current `flash_obj_hdr` layout (or whose kind is unknown) are dropped in one
+directory commit before cached apps are counted or reserved; a clean store
+gets no boot-time flash write.
 
 A changed file, new OS build, changed library file, or changed shared unit
 makes the old cache entry stale.
 
 ## 4.2 `cache_lookup` — is there a valid cached copy for this exec?
 
-`proc_spawn` calls `cache_lookup(slot, filename, file, flen, machine, hit)`
-when PSRAM app area is available and the Flash cache is enabled.
-
-It computes the file CRC32 and name hash and scans the directory:
+`proc_spawn` computes the app file's CRC32 by streaming its FAT source and
+calls `cache_lookup(slot, filename, flen, crc, machine, hit)` when PSRAM and
+the Flash cache are available. It computes the name hash and scans the
+directory:
 
 1. Find an `FK_APP` entry with matching name hash, ISA, size, CRC32,
    build ID, and slot binding (`reserved[0]` is 0 for any slot, or `slot+1`
@@ -778,26 +803,37 @@ Results:
 
 On a hit, no relocation or linking happens:
 
-1. Allocate one **SRAM pool** block for `heap + main stack`:
-   `blk_alloc(pool(), nd.heap + nd.stack)`. If it fails, fall back.
+1. Allocate the process's **SRAM** blocks, `heap` and `main stack`
+   (`proc_take_sram`: below 8 KB from the top of the pool, bigger first
+   fit from the bottom; the heap from the PSRAM heap area on the ARM root
+   when the pool has no gap). If it fails, fall back.
 2. **Globals:** copy the app's initial `.data` image from the app-store
    extent (`data_off`, `data_bytes`) into its PSRAM Cache Data block;
    zero the remainder (`.bss` / metadata).
 3. `cache_setup()`:
-   - for every shared unit referenced by the app, copy its initial globals
-     from the unit's Flash extent into its range of the slot's 64 KB library
-     window, zero the rest;
-   - fill `lib_hdr_t` in the slot's library window (or in the globals block
-     if no shared units): `__unix_sys`, every library's constructor and
-     destructor array in dependency order (shared units first, then per-app
-     libraries), and ARM `.exidx` unwind ranges;
-   - register ARM unwind tables (`dl_exidx_register`) for native apps;
+   - for every per-slot `FK_LIBUNIT` referenced by the app, copy its initial
+     globals from the unit's Flash extent into its range of the slot's
+     64 KB library window, zero the rest; `FK_LIBSHARE` units copy nothing
+     (their template stays in Flash and is mapped CoW at launch);
+   - fill `lib_hdr_t` in the slot's library window (or in the app's globals
+     block if the app uses only global fixed-VA units): `__unix_sys`, every
+     library's constructor/destructor array in dependency order (units first,
+     then per-app libraries), and ARM `.exidx` unwind ranges;
+   - register ARM unwind tables once per shared code base (native
+     `dl_exidx_register`; `FK_LIBSHARE` registration is refcounted across
+     processes);
+   - record `p->shares[]` refs and metadata for `FK_LIBSHARE` units;
    - set `p->code_base = kAppStoreBase + extent + code_off`;
    - set `p->entry_off`, `p->init_base`/`count`, `p->fini_base`/`count`,
      heap/stack pointers, and `p->globals_blk`/`globals_len`;
-   - write `__unix_sys` in the globals block to the OS API table (native)
-     or guest supervisor API word (guest).
-4. `proc_launch()` creates the process: native thread or guest task.
+   - write `__unix_sys` in the globals block (or in the fixed `0x61B00000`
+     page at launch) to the OS API table (native) or guest supervisor API
+     word (guest).
+4. `proc_launch()` creates the process: native thread or guest task. After
+   `tlb_space_init`, `share_map_process` maps each `FK_LIBSHARE` data range
+   at `share_va` (`TLB_MAP_FIXED|PRIVATE|DIRECT|LIB`) from its flash
+   template, maps the `0x61B00000` page `ANON`, and patches `__unix_sys`
+   with `tlb_write`.
 
 The code says `from_flash = true`, `code_blk = nullptr`; instruction
 fetches now go through the RP2350 XIP cache from Flash.
@@ -807,76 +843,94 @@ fetches now go through the RP2350 XIP cache from Flash.
 If `cache_build` returns 0, the app runs from Flash. If it returns 1 (cannot
 cache), `proc_spawn` falls back to the PSRAM loader.
 
-### 4.4.1 Scan libraries and link shared units for the slot
+### 4.4.1 Scan libraries and link shared units (per-slot or global fixed-VA)
 
 `cache_build` calls `lib_scan()` (Step 3) to find the libraries and split them
-into shared vs per-app.
+into shared vs per-app and per-slot vs fixed-VA (`unit_share[]`). For each
+**shared unit** in dependency order (`uorder`), `unit_get()` handles two
+flavors:
 
-For each **shared unit** in dependency order (`uorder`):
+**Per-slot unit (`FK_LIBUNIT`):**
 
-- `unit_get()` computes the unit's key: CRC/size of its library files, CRC/
-  size of the units it imports from (extent, generation), slot, build ID;
+- key = CRC/size of its library files, extents/generations of units it
+  imports from, slot, build ID;
 - if a matching `FK_LIBUNIT` already exists for this slot, reuse it
   (return its export-table address in Flash);
-- otherwise link the unit's libraries as one group with SCL
-  `reloc::load_split_set_no_init`:
-  - code buffer: PSRAM app-area temporary buffer; **run address = Flash
-    address** at the new extent (`kAppStoreBase + extent + code_off`);
+- otherwise measure and stream the unit's libraries as one group with SCL
+  `reloc::measure_split_set_no_init` / `reloc::load_split_set_stream_no_init`:
+  - code has no full RAM buffer: chunks are filled/relocated and sent to a
+    4 KB-sector `flash_code_sink` at the final **Flash extent address**
+    (`kAppStoreBase + extent + code_off`);
   - data buffer: fixed first-fit range in the slot's 64 KB library window;
   - resolve imports via `link_resolve()`: OS/supervisor exports first, then
     previously linked units, then the group itself; SCL patch `ext_first`
     enforces this order;
-  - build the **export table** after the code: `{hash, address, name
-    offset}` per export plus the names;
-  - write the extent: object header, code + unwind + export table, initial
-    globals;
+  - stream the **export table** after the code at a sector boundary:
+    `{hash, address, name offset}` per export plus the names (no RAM copy);
+  - write the header and initial globals (the code is already written by
+    the sink);
   - add a directory entry `FK_LIBUNIT` with `reserved[0] = slot + 1`, window
     offset, constructor/destructor arrays, library file list, imported unit
     refs, build ID, and CRC;
-  - print:
+  - print `linking libname-arm.lib for slot N in flash (...)`.
 
-    ```text
-    linking libname-arm.lib for slot N in flash (X KB code, Y B globals at +Z)
-    ```
+**Global fixed-VA unit (`FK_LIBSHARE`):**
 
-  - pin the entry for this exec; drop older stale copies of the unit and
-    anything linked against them.
+- key = CRC/size of its library files, extents/generations of imported
+  units, ISA/build ID, share flavor (`SHAR`), and **no slot**;
+- if a matching `FK_LIBSHARE` exists anywhere in the store, reuse it;
+- otherwise allocate `share_bytes` page-aligned (`share_va_alloc`, starting
+  at `0x61B01000`, avoiding live `FK_LIBSHARE` entries). The initial data is
+  staged in the 64 KB slot window when it fits, else in a `tmp_mem` PSRAM/SRAM
+  block (the old 64 KB staging bound is gone);
+- measure and stream the group once with the same streamed loader, with run
+  addresses: code = new flash extent, data = fixed `share_va`, and
+  `__unix_sys` resolved to the fixed `0x61B00000` word;
+- store a page-aligned, zero-padded initial data template in the extent and
+  a streamed export table with absolute fixed addresses; add `FK_LIBSHARE` with
+  `reserved[0] = 0`, `share_va`, `share_bytes`, `has_lib_hdr`, constructor
+  arrays, library/unit refs, build ID and CRC; print `linking ... as a shared
+  fixed-VA library in flash (X KB code, Y B data at 0x6f...)`.
+
+Both paths pin the entry for this exec and drop older stale copies of the
+unit and anything linked against them; `share_busy` prevents removing a
+fixed-VA unit while any active process references it.
 
 ### 4.4.2 Check space and allocate SRAM/PSRAM buffers for the app
 
-- `elf_split_bytes()` computes the app's code and data sizes; for per-app
-  libraries `lib_split_bound()` adds their sizes.
-- `code_b` (app + per-app libs code) must be ≤ `code_top`
-  (`s->files_lo` if libraries were read into the PSRAM app area, else
-  `file_at`). If not: return 1 → fallback to PSRAM loader.
-- Allocate the process's SRAM pool block for `heap + main stack`.
+- `reloc::measure_split_set_no_init()` computes exact code/data/exidx sizes
+  for the app + per-app libraries from their `byte_source`s (no code copy).
+  The streamed code has no `code_b ≤ code_top` staging bound any more.
+- Allocate the process's SRAM blocks for `heap` and `main stack` (`proc_take_sram`).
 - Allocate its PSRAM Cache Data globals block (`blk_alloc(s_cdata, data_mem)`)
   — evicting old cached apps if needed. If none: fallback.
 - Allocate a Flash extent (`extent_alloc()`) for header (4 KB sector) + code
-  + initial globals. If the store is full, evict oldest non-running cached
-  apps, then library-file copies, then shared units (dropping a unit drops
-  entries linked against it). If still no room: fallback.
+  (including alignment/exidx) + initial globals. If the store is full, evict
+  oldest non-running cached apps, then library-file copies, then shared units
+  (dropping a unit drops entries linked against it). If still no room:
+  fallback.
 
 ### 4.4.3 Link the app and its per-app libraries for Flash addresses
 
-`app_link()` calls `reloc::load_split_set_no_init`:
+`app_link_stream()` calls SCL's
+`reloc::load_split_set_stream_no_init()`:
 
-- modules: every per-app library, then the app **last**;
-- code buffer: PSRAM app-area code buffer with **run address = Flash extent
-  code address** (`kAppStoreBase + extent + code_off`);
-- data buffer: PSRAM Cache Data block with its run address;
-- symbol resolution via `link_resolve`:
-  1. `__unix_sys` (window header word),
-  2. OS / guest supervisor export table,
-  3. shared unit export tables already written in Flash,
-  4. the group being linked (per-app libraries, then app last);
-- relocations applied by SCL:
-  - ARM: SHT_REL, Thumb branch handling, `.ARM.exidx` merged/sorted at the
-    end of code;
-  - RISC-V: SHT_RELA, PC-relative pairs, HI20/LO12, BRANCH/JAL/CALL,
+- sources: every per-app library `memory_byte_source`, then the app's FAT
+  `byte_source` **last**;
+- code: chunked fill/relocate through `opt.scratch`, 8-byte carry across
+  chunk edges, emitted in ascending order through `flash_code_sink_write`
+  to the **Flash extent code address** (`kAppStoreBase + extent + code_off`);
+- data: PSRAM Cache Data block with its run address (writable sections and
+  data relocations only); `.ARM.exidx` entries are sorted in `opt.exidx`
+  caller scratch and streamed at the end of code;
+- symbol resolution via `link_resolve` (same order as before):
+  `__unix_sys`, OS/supervisor, shared units in Flash, group last;
+- relocations applied by SCL while streaming:
+  - ARM: SHT_REL, Thumb branches, exidx collection/sort;
+  - RISC-V: SHT_RELA, PC-relative pairs (HI20/LO12), BRANCH/JAL/CALL,
     compressed branches/jumps; no relaxation;
-- read `app_entry` symbol (missing → error), app init/fini arrays, and
-  per-app libraries' init/fini arrays in constructor order.
+- read `app_entry`, init/fini arrays and per-app constructor order from
+  the returned modules (source-backed `reloc::sym`/`section_ranges`).
 
 ### 4.4.4 Write the Flash extent and directory entry
 
@@ -894,15 +948,16 @@ Build `flash_obj_hdr` for the app:
 - `slot` (`slot+1` if shared units are used, else 0), `nunits[]` refs;
 - header CRC.
 
-Then `flash_write_bytes()` runs inside one Flash transaction:
+Then, inside one Flash transaction, the streamed sink has already written
+the code sectors (the final partial code sector is flushed and padded); the
+transaction then:
 
-1. copy header to the extent;
-2. copy linked code (from the PSRAM code buffer) to the extent;
-3. copy initial globals image (from the PSRAM Cache Data block) to the
+1. writes the header to the extent;
+2. writes initial globals image (from the PSRAM Cache Data block) to the
    extent;
-4. add the `FK_APP` directory entry (`dir_add`) with old entries of the same
-   name removed in the same directory write; free old globals blocks;
-5. print:
+3. adds the `FK_APP` directory entry (`dir_add`) with old entries of the same
+   name removed in the same directory write; frees old globals blocks;
+4. prints:
 
    ```text
    caching NAME in flash (X KB code, Y KB globals, shared libraries of this slot)
@@ -1167,8 +1222,10 @@ Differences from a native app:
   memory window in its ISA, emulates the instruction partially and asks
   Core 0's `libtlb_smmu` (via RPC: `RV_RPC_VMEM_READ/WRITE/AMO/LR/SC`) to
   resolve/page-in/copy; `vread`/`vwrite` bulk copies also go via RPC.
-- **Fixed heap:** the guest heap is exactly `heap_lo..heap_hi` from its
-  SRAM pool block; it does not grow.
+- **Growing heap:** the guest heap starts as `heap_lo..heap_hi` in its
+  SRAM pool block; when `malloc` finds no room, the supervisor asks Core 0
+  for another region (`RV_RPC_HEAP_GROW`, up to 4), freed when the
+  process ends.
 - **C/C++ runtime:** in the supervisor for guests (in `rv_sup`/`arm_sup`,
   partly in Flash/SRAM), running on Core 1 — not a round trip to Core 0.
 
@@ -1477,7 +1534,7 @@ The difference is only in the starting point and symbols:
 | Exports | its own globals (a library may import them → per-app library) | its own source globals only (libunix/libgcc symbols localized) |
 | Imports | OS/supervisor + libraries | OS/supervisor + libraries (or app) |
 | Discovered | chosen by user `exec NAME` | found automatically by `lib_scan` from app imports |
-| Shared? | one process instance | shared unit per slot, or per-app if it imports app |
+| Shared? | one process instance | per-slot `FK_LIBUNIT`, global fixed-VA `FK_LIBSHARE` if `.unix_share` and deps marked, or per-app if it imports app |
 | Layout script | `tests/rp2350-unix-lite/apps/app_elf.ld` | same (`app_elf.ld`; or `app_elf_eh.ld` with RISC-V exceptions) |
 
 An app uses a library by just calling its functions or using its data: there
@@ -1596,7 +1653,7 @@ What each flag group means:
 - `-I$(LIBUNIX)` — `unix.h` headers;
 - `-r -Wl,--force-group-allocation -T$(SDK)/apps/app_elf.ld` — partial
   link (`ET_REL`); `app_elf.ld` merges C/C++ sections so loader sees at
-  most 48 sections; `--force-group-allocation` merges COMDAT groups too.
+  most 64 sections; `--force-group-allocation` merges COMDAT groups too.
 
 **ARM (`ARM_FLAGS`):**
 
@@ -1734,8 +1791,9 @@ strip with `--localize-symbols=loc-riscv.txt --localize-symbol=__dso_handle`.
     libraries per app; `libc-arm.lib` is ~215 KB file / 122 KB linked code.
 - **Constructors/destructors:** `.init_array`/`.fini_array` allowed;
   libraries' constructors run before app's in dependency order, and
-  destructors after app's in reverse. All modules need fresh global image
-  copied each `exec` (code shared, state fresh).
+  destructors after app's in reverse. Each process gets fresh global state
+  (per-slot globals copied from the extent; fixed-VA globals mapped from the
+  template CoW).
 
 ## 7.6 Verification before deploying
 
@@ -1788,7 +1846,7 @@ pool block on Pico 2; upstream: PSRAM app area, Flash extent, or SRAM pool). The
 addresses for app/library output: there is no `MEMORY` block and no fixed
 load address. Its job is to **merge and order sections** so:
 
-1. SCL's `scl::reloc` sees at most **48 sections** per module
+1. SCL's `scl::reloc` sees at most **64 sections** per module
    (`MAX_SECTIONS`). C++ normally creates one section + relocation section +
    COMDAT group per inline function, vtable and template instantiation
    (e.g. 60 sections for a small C++ app); merging brings it to ~14.
@@ -1885,28 +1943,35 @@ constructor calls `__register_frame_info`, crtend places the zero terminator.
   libunix/libgcc symbols so only the library's own globals are exports.
   Output `name-arm.lib` / `name-riscv.lib` has no `app_entry`/`main`.
 - **App + libraries at `exec`**: the `.lib` files are not linked at build
-  time. At `exec` the loader links them **together** using SCL's
-  `reloc::load_split_set_no_init` (or `app_link`):
+  time. At `exec` the loader links them **together** using SCL's streamed
+  `measure_split_set_no_init` / `load_split_set_stream_no_init` on the
+  cache path, or `load_split_set_no_init` for fallback RAM loads (or
+  `app_link`):
   - per-app libraries first, **app last** in one module set;
   - each module is placed into the same two arenas:
     - **code arena**: `.text` + `.rodata` (+ ARM unwind or RV `.eh_frame`)
-      of all modules, aligned sequentially; run address may be a Flash
-      extent address (XIP) while written to a PSRAM buffer first;
+      of all modules, aligned sequentially; the cache path streams each
+      chunk to a run-address sink (Flash extent XIP) with no full RAM code
+      buffer, while the fallback places into PSRAM;
     - **data arena**: `.data` initial images + zeroed `.bss` of all modules;
-      run address is the PSRAM Cache Data globals block (cached app) or the
-      SRAM pool block (uncached), or the slot's 64 KB PSRAM library window
-      for shared units.
+      run address is the PSRAM Cache Data globals block (cached app), the
+      SRAM pool block (uncached), the slot's 64 KB PSRAM library window for
+      per-slot units, or fixed VRAM VAs (`share_va` from `0x61B01000`) for
+      global fixed-VA `.unix_share` units.
   - SCL reads each module's sections, copies `SHF_ALLOC` sections, zeroes
     `.bss`, rewrites addresses with relocations (ARM `SHT_REL` /
     RISC-V `SHT_RELA`) and resolves undefined symbols:
     1. `__unix_sys` (API table pointer word),
     2. OS exports (native) or guest supervisor exports (`arm_sup`/`rv_sup`),
-    3. shared unit export tables in Flash,
+    3. shared unit export tables in Flash (per-slot or global fixed-VA),
     4. the group being linked (per-app libraries, then app last).
   - shared libraries are a separate module set (one **unit** per slot, maybe
-    a cycle grouped together): their code goes to their own Flash extent,
+    a cycle grouped together, or one global `FK_LIBSHARE` unit for marked
+    self-contained dependencies): their code goes to their own Flash extent,
     followed by an **export table** (`{hash,address,name offset}×N` + names);
-    their initial globals go into their slot library window range.
+    per-slot initial globals go into their slot library window range, while
+    fixed-VA unit data is stored as a page-aligned template and mapped
+    privately at `share_va` in each process's `tlb_space_t`.
 
 ### Concrete example: `cb-arm.elf` with `cbk` (per-app) and `shc` (shared)
 
@@ -1964,7 +2029,7 @@ symbols/relocs      consumed by loader at exec (not needed after relocation)
 
 ```sh
 cd tests/rp2350-unix-mixt
-xpacks/.bin/arm-none-eabi-readelf -S myapp-arm.elf   # merged sections, <= 48
+xpacks/.bin/arm-none-eabi-readelf -S myapp-arm.elf   # merged sections, <= 64
 xpacks/.bin/arm-none-eabi-readelf -h myapp-arm.elf   # ET_REL, EM_ARM
 xpacks/.bin/riscv-none-elf-readelf -h mylib-riscv.lib # ET_REL, EM_RISCV
 xpacks/.bin/arm-none-eabi-nm myapp-arm.elf           # app_entry imported? present
@@ -2035,8 +2100,8 @@ loading, while `scl::static` and the dynamic loaders assume a different model.
 | Requirement | How `scl::reloc` handles it |
 |---|---|
 | Arbitrary run address | caller gives arena buffer + run address; loader places sections and applies absolute/PC-relative relocations |
-| Split code/data | project patches add `load_split_no_init` / `load_split_set_no_init` — code to one arena (possibly Flash address), globals to another (PSRAM/SRAM) |
-| Flash XIP cache | links code for a Flash extent address into RAM buffer, writes to Flash, runs there |
+| Split code/data | project patches add `load_split_no_init` / `load_split_set_no_init`; streamed patch 0007 adds `measure_split_set_no_init` / `load_split_set_stream_no_init` — code to a flash run-address sink, globals to RAM |
+| Flash XIP cache | streams code/exports into a Flash extent (or links into RAM buffer on fallback), runs there |
 | PSRAM/SRAM fallback | links into PSRAM app-area gap or SRAM pool block |
 | Custom symbol source | caller supplies resolver: OS export table, `arm_sup`/`rv_sup` export table, shared unit export tables, app/library group |
 | Libraries and cycles | `load_split_set_no_init` loads a set of modules together, resolving imports between them |
@@ -2123,7 +2188,7 @@ libraries.
 
 Using `scl::reloc` means:
 
-- **cost:** the app must be relocatable (`.ELF`), up to 48 sections, built
+- **cost:** the app must be relocatable (`.ELF`), up to 64 sections, built
   with the special flags (`-fno-pic`, ARM `-mlong-calls`, RISC-V
   `-mno-relax`, etc.), and linked/relocated at `exec` (on Pico 2 every exec
   links into the SRAM pool block; on the upstream Flash cache a cache hit

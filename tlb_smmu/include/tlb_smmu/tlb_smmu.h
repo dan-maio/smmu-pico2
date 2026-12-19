@@ -70,10 +70,6 @@ extern "C" {
 #define TLB_MAX_SWAP_SLOTS 262144u /* 262,144 x 4 KB = 1 GB */
 #endif
 
-#ifndef TLB_MAX_VMAS
-#define TLB_MAX_VMAS 32u /* per address space */
-#endif
-
 #ifndef TLB_MAX_SPACES
 #define TLB_MAX_SPACES 16u
 #endif
@@ -174,18 +170,32 @@ typedef struct tlb_vma
   uint32_t             be_off;   /* byte offset in backend at start */
 } tlb_vma_t;
 
+/* VMAs per address space: as many as fit in one 2 KB table of the PSRAM
+ * table pool (85), taken at the space's first mapping. */
+#define TLB_MAX_VMAS ((uint32_t) (sizeof (tlb_l2_table_t) / sizeof (tlb_vma_t)))
+
+/* A space's L1 table (1.5 KB): taken from the PSRAM table pool (one 2 KB
+ * L2-table slot) at its first page-table entry; a space that never maps
+ * VRAM has none. */
+typedef struct tlb_l1
+{
+  tlb_l2_table_t* l2[TLB_L1_ENTRIES];    /* 256 x 4 B pointers -> 256 MB */
+  uint16_t        valid[TLB_L1_ENTRIES]; /* count of valid PTEs per L2 */
+} tlb_l1_t;
+
 /* -------------------------------------------------------------------------
  * Address Space (1 KB L1 directory + VMA table + unique ASID)
  * ------------------------------------------------------------------------- */
 
 typedef struct tlb_space
 {
-  tlb_l2_table_t* l1[TLB_L1_ENTRIES];  /* 1 KB: 256 x 4 B pointers -> 256 MB! */
-  uint16_t        l1_valid[TLB_L1_ENTRIES]; /* count of valid PTEs per L2 */
-  tlb_vma_t       vmas[TLB_MAX_VMAS];
+  /* Both in the PSRAM table pool, taken on first use (docs/dynamic_design.md
+   * 5.5): a space costs 16 B of SRAM, not 2.3 KB. */
+  tlb_l1_t*       l1t;                 /* null: no page-table entry yet */
+  tlb_vma_t*      vmas;                /* TLB_MAX_VMAS entries; null: no VMA yet */
   uint16_t        asid;                /* 0 = global kernel space; 1..65535 = private */
   uint8_t         in_use;
-  uint8_t         reserved;
+  uint8_t         vma_hw;              /* 1 + the highest VMA index in use: scans stop there */
   const char*     name;
   uint32_t        next_mmap_va;        /* bump hint for addr==NULL tlb_mmap */
 } tlb_space_t;
@@ -275,9 +285,18 @@ typedef struct tlb_stats
   uint32_t l2_allocs;
   uint32_t l2_frees;
   uint32_t l2_in_use;
-  uint32_t free_frames;
+  uint32_t free_frames; /* free and not lent */
   uint32_t used_swap_slots;
   uint32_t max_swap_slots;
+  uint32_t lent_frames; /* lent to the OS (tlb_frames_lend) */
+  /* Frame checks (the SRAM arena): */
+  uint32_t stale_frames;  /* evictions refused: the frame's page does not point back to it */
+  uint32_t poison_bad;    /* free frames found written while free (TLB_POISON_FREE) */
+  uint32_t poison_frame;  /* the last such frame, its first changed byte, */
+  uint32_t poison_off;    /* and how it became free: 1 a page released, */
+  uint32_t poison_why;    /* 2 the pool gave it back, 0xFF unknown (tag overwritten) */
+  uint32_t poison_tag;    /* why 1: ASID << 16 | vpn & 0xFFFF; why 2: the
+                           * tlb_frames_free_tag set when it was returned */
 } tlb_stats_t;
 
 /* -------------------------------------------------------------------------
@@ -285,6 +304,24 @@ typedef struct tlb_stats
  * ------------------------------------------------------------------------- */
 
 int          tlb_init (const tlb_config_t* cfg);
+
+/* Frames lent to the OS: the frames may share their SRAM with an allocator
+ * of the OS (docs/dynamic_design.md 5.1). tlb_frames_lend takes frames
+ * [first, first + n) out of the TLB for one more block of the OS (a frame
+ * in use is evicted first, as a fault would); TLB_E_NOMEM, and nothing
+ * lent, if one is pinned or cannot be evicted, or if the TLB would keep
+ * fewer than its floor. tlb_frames_return gives them back when the OS's
+ * last block on them is freed. Both may be called before tlb_init (no-op:
+ * the OS lends what it holds once the TLB is up). */
+int          tlb_frames_lend (uint32_t first, uint32_t n);
+void         tlb_frames_return (uint32_t first, uint32_t n);
+void         tlb_frames_set_min (uint32_t n);
+/* Every used frame's page points back to it, and no frame is both used
+ * and lent: the number of frames that break that (0: consistent). */
+uint32_t     tlb_frames_check (void);
+/* The tag the next tlb_frames_return records in the frames it frees (for
+ * the written-while-free report). */
+void         tlb_frames_free_tag (uint32_t tag);
 int          tlb_mpu_install (void); /* call on EACH core! */
 tlb_space_t* tlb_global_space (void);
 

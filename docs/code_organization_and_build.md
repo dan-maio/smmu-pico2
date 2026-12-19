@@ -15,7 +15,7 @@ Two independent axes choose an image:
 | Axis | Choices | Selected by |
 |---|---|---|
 | Root ISA | ARM root (2× Cortex-M33; RISC-V apps run as guests on Core 1) or RISC-V root (2× Hazard3; ARM apps run as guests on Core 1) | CMake preset (`arm`/`riscv`/`weact-arm`/`weact-riscv`) or `shell.sh --root arm\|riscv`; the toolchain file sets `CMAKE_SYSTEM_PROCESSOR` |
-| Board/resource profile | `pico2` (4 MB flash, 16 frames, 3 processes, SRAM code loading) or `weact-rp2350` (16 MB flash, 24 frames, 5 processes, flash app cache + data files, 24 KB SRAM cache globals) | `BOARD_PROFILE` cache variable, set by the presets / `shell.sh --board pico2\|weact-rp2350`; selects `os_config.json` or `os_config-weact-rp2350.json` |
+| Board/resource profile | `pico2` (4 MB flash, 1 MB app store, 3 processes, streamed flash app cache, 24 KB SRAM cache globals, data files off) or `weact-rp2350` (16 MB flash, 12 MB app store, 5 processes, streamed flash app cache + data files, 24 KB SRAM cache globals) | `BOARD_PROFILE` cache variable, set by the presets / `shell.sh --board pico2\|weact-rp2350`; selects `os_config.json` or `os_config-weact-rp2350.json` |
 
 The same `tests/rp2350-unix-lite/main.cpp` builds for both root ISAs and both
 profiles. Profile numbers reach C/C++ code through the generated
@@ -50,7 +50,7 @@ cmake/
 
 patches/
   micro-os-plus-iii/            six SMP/board/platform kernel patches
-  SCL-shared-new/               six .ELF relocation-loader patches
+  SCL-shared-new/               seven .ELF relocation-loader patches (0007 = streamed loader)
   elf32_read_parse-new/         one ELF reader patch (ARM THM_JUMP24)
 
 scripts/
@@ -129,8 +129,9 @@ UnixMixt. Its main groups are:
   scan, SCL relocation/linking into the process SRAM block or flash app
   store, constructor/destructor registration.
 - **Flash app store** — 16 KB alternating directory copies, extents
-  (`FK_APP`, `FK_LIBUNIT`, `FK_LIBFILE`, `FK_DATA`), CRC/name checks,
-  `cache_setup` / `cache_build`, RTOS flash write with Core 1 park.
+  (`FK_APP`, `FK_LIBUNIT`, `FK_LIBSHARE`, `FK_LIBFILE`, `FK_DATA`),
+  CRC/name checks, streamed `cache_setup` / `cache_build` (SCL patch 0007),
+  global fixed-VA `.unix_share` units and RTOS flash write with Core 1 park.
 - **Native/guest switching** — `core1_enter_guest()` /
   `core1_leave_guest()`, ARCHSEL switching, supervisor copy/launch, guest
   mailbox `rv_bridge_t`, `guest_proxy_func()` RPC server.
@@ -153,8 +154,9 @@ defines the INTERFACE target `tlb-smmu::tlb-smmu` so its sources compile with
 the image's own flags and are placed in SRAM by the root linker script
 (which selects them by object path).
 
-- `src/tlb_core.c`: page-table walk, lazy L2 allocation, soft-TLB lookup,
-  SRAM frame pool, page-in/page-out, swap allocation and shootdown.
+- `src/tlb_core.c`: page-table walk, lazy table allocation from the SRAM
+  table pool (`L1`/`L2`/VMA), soft-TLB lookup, shared SRAM arena frames lent
+  to the process pool, page-in/page-out, swap bitmap allocation and shootdown.
 - `src/tlb_vma.c`: `tlb_mmap_in`, `munmap`, `mprotect`, VMA list management.
 - `src/tlb_shm.c`: 1 MB global shared-memory window / named SHM.
 - `src/tlb_emulate.c` (ARM) and `src/tlb_emulate_rv.c` (RISC-V): decode
@@ -205,8 +207,8 @@ the single unwinder).
   use `unix.h` and `UNIX_APP_NEEDS`.
 - **Shared-library test suite** (`tests/rp2350-unix-mixt/libs/`): `.lib`
   fixtures (`shp`, `shq`, `shc`, `cppsh`, `cbk`, `fmif`, `myl1`, `myl2`,
-  `prov`, `cons`, `m`) and test apps (`sa`, `sb`, `sh-cppsh`, `cb`, `myl`,
-  `pc`). `.lib` files are relocatable shared libraries; libunix/libgcc
+  `prov`, `cons`, `m`) and test apps (`sa`, `sb`, `sh-cppsh`, `cb`, `shx`,
+  `myl`, `pc`). `.lib` files are relocatable shared libraries; libunix/libgcc
   symbols are localized by `gen-lib-loc.py` so only the library's own
   globals are exported.
 - **Guest supervisors**:
@@ -387,8 +389,9 @@ and `-Wl,--no-warn-rwx-segments`; a post-build step prints `size`.
 4. computes derived values: `SRAM_POOL_KB` per root, `VRAM_WINDOW_SIZE`,
    `TLB_MAX_THREAD_BINDS`, `DL_EXIDX_MAX`, `PSRAM_HEAP_BASE`,
    `PSRAM_HEAP_ROOT_KB`, `TLB_PSRAM_SWAP_OFF`;
-5. validates constraints (pins 0..47, `frames_kb` multiple of 4 and ≤2048,
-   `l2_tables`/`vram_window_mb` match, `guest_max_tasks ≥ max_procs`,
+5. validates constraints (pins 0..47, `frames_kb`/`frames_min_kb`
+   multiple of 4 and ≤2048, `vram_window_mb ≤ l2_tables`,
+   `guest_max_tasks ≥ max_procs`,
    stack/heap limits, pools hold defaults, app store 4 KB aligned inside
    flash, cache globals multiple of 4 KB when flash app cache is on without
    PSRAM, etc.).
@@ -398,15 +401,17 @@ Profile summary:
 | Key | `pico2` | `weact-rp2350` |
 |---|---|---|
 | Flash / app store | 4 MB / 1 MB at `0x10300000` | 16 MB / 12 MB at `0x10400000` |
-| Frames | 16 × 4 KB = 64 KB | 24 × 4 KB = 96 KB |
+| Frames floor / arena total | 64 KB floor; 224 KB ARM / 192 KB RV (56 / 48 × 4 KB) | 64 KB floor; 224 KB ARM / 184 KB RV (56 / 46 × 4 KB) |
 | Max processes / guest tasks | 3 / 3 | 5 / 5 |
 | Default stack / heap / thread stack | 8 / 4 / 2 KB | 12 / 6 / 3 KB |
 | µOS++ API threads per process | 1 | 2 |
 | SRAM pool ARM / RISC-V | 160 / 128 KB | 160 / 120 KB |
-| L2 tables / VRAM window | 32 / 32 MB | 32 / 32 MB |
-| Flash app cache / data files / libfile cache | 0 / 0 / 1 | 1 / 1 / 1 |
-| SRAM cache globals | 0 KB | 24 KB |
-| Image end (54 seeds) ARM / RISC-V | `0x100D41A0` / `0x100E5888` | `0x100D99B0` / `0x100EB2A0` |
+| L2 tables / VRAM window | 48 / 32 MB (96 KB pool) | 48 / 32 MB (96 KB pool) |
+| Flash app cache / data files / libfile cache | 1 / 0 / 1 | 1 / 1 / 1 |
+| SRAM cache globals | 24 KB | 24 KB |
+| Fixed shared-VA data window | 4 MB at `0x61B00000`–`0x61EFFFFF` | 4 MB at `0x61B00000`–`0x61EFFFFF` |
+| Default seeded files | 58 | 58 |
+| Image end (58 seeds) ARM / RISC-V | `0x100ec22c` / `0x100fde08` | `0x100ece20` / `0x100fea08` |
 
 The link checks in `unix.ld` / `unix_rv.ld` enforce that the kernel image
 ends below `app_store_base`, that `.rv_sup_xip` fits before the app store,

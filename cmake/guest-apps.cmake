@@ -88,7 +88,9 @@ endfunction ()
 # standalone apps). Flags as in libunix/Makefile and tests/rp2350-unix-mixt/
 # elf-app.mk.
 set (LIBUNIX "${LITE}/libunix")
-set (ELF_COMMON -Os -ffreestanding -nostdlib -fno-pic -Wall -Wextra)
+math (EXPR _libfix "0x60000000 + ${CFG_VRAM_WINDOW_MB} * 1048576 - 16 * 1048576" OUTPUT_FORMAT HEXADECIMAL)
+set (ELF_COMMON -Os -ffreestanding -nostdlib -fno-pic -Wall -Wextra
+                "-DTLB_LIB_FIXED_BASE=${_libfix}u")
 set (ARM_ELF_CPU ${ARM_CPU} -mlong-calls)
 # RISC-V: PC-relative code, no linker relaxation (the loader does not
 # relax), no gp-relative small data, no unwind tables.
@@ -310,7 +312,9 @@ set (BUILTIN_APPS
   smp_mat_clean_arm:smp_mat_clean_arm:ARM:matclean
   smp_mat_clean_rv:smp_mat_clean_rv:RV:matclean
   smp_mat_cpp_arm:smp_mat_cpp_arm:ARM:matcpp
-  smp_mat_cpp_rv:smp_mat_cpp_rv:RV:matcpp)
+  smp_mat_cpp_rv:smp_mat_cpp_rv:RV:matcpp
+  shm_cpp_prod-arm:shm_cpp_prod_arm:ARM:shmcpp
+  shm_cpp_cons-riscv:shm_cpp_cons_riscv:RV:shmcpp)
 
 # Shared-library test fixtures (tests/rp2350-unix-mixt/libs, docs/libraries.md):
 # the .lib files are built for both ISAs and seeded on the card; the apps
@@ -349,7 +353,9 @@ set (LIB_TEST_APPS
   sa_arm:sa-arm:ARM:CXX:sa.cpp
   sa_riscv:sa-riscv:RV:CXX:sa.cpp
   sb_arm:sb-arm:ARM:CXX:sb.cpp
-  sb_riscv:sb-riscv:RV:CXX:sb.cpp)
+  sb_riscv:sb-riscv:RV:CXX:sb.cpp
+  shx_arm:shx-arm:ARM:C:shx.c
+  shx_riscv:shx-riscv:RV:C:shx.c)
 
 # APPS: which of them go into the image and onto the SD card. "all" (the
 # default), "none", or names like "hello-arm mat-riscv.elf" (spaces or
@@ -446,6 +452,14 @@ foreach (_e ${BUILTIN_APPS})
     set (_src "${MIXT}/solver/smp_mat_cpp.cpp")
     set (_dep "${MIXT}/solver/mat_common.h" "${LITE}/unix_abi.h")
     set (_lang_arg LANG CXX)
+  elseif (_kind STREQUAL "shmcpp")
+    if (_isa STREQUAL "ARM")
+      set (_src "${MIXT}/shm_cpp/prod.cpp")
+    else ()
+      set (_src "${MIXT}/shm_cpp/cons.cpp")
+    endif ()
+    set (_dep "${MIXT}/shm_cpp/shm_cpp.h" "${LITE}/unix_abi.h")
+    set (_lang_arg LANG CXX)
   elseif (_isa STREQUAL "ARM")
     set (_src "${LITE}/apps/${_n}.c")
     set (_dep "${LITE}/unix_abi.h" "${LITE}/apps/ipc_ring.h")
@@ -527,9 +541,14 @@ foreach (_x ${_extra})
   list (APPEND SEED_BINS "${_x}")
 endforeach ()
 
-# The largest app file: without PSRAM, exec reads it into the largest free
-# block of the SRAM pool (this root's sram_pool_kb_*, os_config.json).
-math (EXPR _app_max "${CFG_SRAM_POOL_KB} * 1024 - 1")
+# The largest seeded app file: with the flash app cache it streams from FAT
+# into the app store (limited by the store); without it (Pico 2 lean profile)
+# exec reads the file into the largest free SRAM pool block.
+if (CFG_FLASH_APP_CACHE)
+  math (EXPR _app_max "${CFG_APP_STORE_MB} * 1024 * 1024")
+else ()
+  math (EXPR _app_max "${CFG_SRAM_POOL_KB} * 1024 - 1")
+endif ()
 add_custom_command (
   OUTPUT "${SEED_HEADER}"
   COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/gen"

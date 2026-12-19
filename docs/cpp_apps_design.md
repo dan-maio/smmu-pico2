@@ -2,7 +2,7 @@
 title: "C and C++ apps as ELF objects: the loader and the C++ runtime (design)"
 ---
 
-> **Board profiles note:** This tree builds two no-PSRAM profiles from the same source and the selected JSON: **`pico2`** (default; standard Raspberry Pi Pico 2, RP2350A, 520 KB SRAM, 4 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config.json`) and **`weact-rp2350`** (WeAct RP2350B, 520 KB SRAM, 16 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config-weact-rp2350.json`). Both use microSD on **SPI0 GPIO16-19 (12 MHz)**; PSRAM-dependent features (PSRAM app area, PSRAM fast swap tier, PSRAM heap, PSRAM library windows) are **disabled** by `PICO2_NO_PSRAM=1`. The `weact-rp2350` profile enables the **flash app cache** (code/linked libraries in flash, globals in a 24 KB SRAM cache region) and **flash data files** (`flash put`, `sys_flash_map`/`mmap`) in its 12 MB app store at `0x10400000`; `pico2` keeps those disabled but uses its 1 MB app store at `0x10300000` for the **FK_LIBFILE library-file cache** (`flash_libfile_cache=1`), keeping `.lib` files out of the 128 KB SRAM pool. Unless stated otherwise, numbers below are the `pico2` profile: 32 MB VRAM window (32 SRAM L2 tables, 64 KB), 16 SRAM frames (64 KB), `max_procs = 3`, defaults 8 KB main stack / 4 KB heap / 2 KB thread stack, and SRAM pools 160 KB ARM / 128 KB RISC-V. The `weact-rp2350` profile has 24 SRAM frames (96 KB), `max_procs = 5`, defaults 12/6/3 KB, `uos_threads_per_proc = 2`, SRAM pools 160 KB ARM / 120 KB RISC-V, 24 KB SRAM cache globals, 16 MB Flash, and a 12 MB app store at `0x10400000` (the 32 MB window is unchanged). See [`README-PICO2.md`](../README-PICO2.md) for the full profile summary. Build with `cmake --preset weact-arm` / `weact-riscv` or `./shell.sh --board weact-rp2350 --root arm|riscv`.
+> **Board profiles note:** This tree builds two no-PSRAM profiles from the same source and the selected JSON: **`pico2`** (default; standard Raspberry Pi Pico 2, RP2350A, 520 KB SRAM, 4 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config.json`) and **`weact-rp2350`** (WeAct RP2350B, 520 KB SRAM, 16 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config-weact-rp2350.json`). Both use microSD on **SPI0 GPIO16-19 (12 MHz)**; PSRAM-dependent features (PSRAM app area, PSRAM fast swap tier, PSRAM heap, PSRAM library windows) are **disabled** by `PICO2_NO_PSRAM=1`. The `weact-rp2350` profile enables the **flash app cache** (code/linked libraries in flash, globals in a 24 KB SRAM cache region) and **flash data files** (`flash put`, `sys_flash_map`/`mmap`) in its 12 MB app store at `0x10400000`; `pico2` keeps those disabled but uses its 1 MB app store at `0x10300000` for the **FK_LIBFILE library-file cache** (`flash_libfile_cache=1`), keeping `.lib` files out of the 128 KB SRAM pool. Unless stated otherwise, numbers below are the `pico2` profile: 32 MB VRAM window (48 SRAM L2 tables, 64 KB), 16 SRAM frames (64 KB), `max_procs = 3`, defaults 8 KB main stack / 4 KB heap / 2 KB thread stack, and SRAM pools 160 KB ARM / 128 KB RISC-V. The `weact-rp2350` profile has 24 SRAM frames (96 KB), `max_procs = 5`, defaults 12/6/3 KB, `uos_threads_per_proc = 2`, SRAM pools 160 KB ARM / 120 KB RISC-V, 24 KB SRAM cache globals, 16 MB Flash, and a 12 MB app store at `0x10400000` (the 32 MB window is unchanged). See [`README-PICO2.md`](../README-PICO2.md) for the full profile summary. Build with `cmake --preset weact-arm` / `weact-riscv` or `./shell.sh --board weact-rp2350 --root arm|riscv`.
 
 
 # 1. What this is
@@ -25,7 +25,7 @@ memory it costs. How to write and build an app step by step is in
 | RISC-V C apps | guests on Core 1 (`rv_sup`) | native |
 | ARM C++ apps (globals, `new`, exceptions, RTTI) | native, runtime in the OS | guests, runtime in `arm_sup` |
 | RISC-V C++ apps (globals, `new`, exceptions, RTTI) | guests, runtime in `rv_sup` (Section 7.3) | native, runtime in the OS (Section 7.3) |
-| Board | Pico 2 lean boot (`PICO2_NO_PSRAM=1`): skips the full self-test, seeds 54 files, enters shell; ARM root shared-library fixtures validated | same lean boot; RISC-V no-PSRAM boot fixed (.data.amo copy) and built for hardware testing |
+| Board | Pico 2 lean boot (`PICO2_NO_PSRAM=1`): skips the full self-test, seeds 58 files, enters shell; ARM root shared-library fixtures validated | same lean boot; RISC-V no-PSRAM boot fixed (.data.amo copy) and built for hardware testing |
 
 Numbers marked *measured* come from the code or from builds with the
 project's compilers (`xpacks/.bin`).
@@ -87,6 +87,8 @@ The patches:
 | `SCL-shared-new/0003` | RISC-V (RV32) relocatable objects: `EM_RISCV`, `SHT_RELA`, the RISC-V applier (`include/reloc/riscv-reloc.hpp`; Section 10) |
 | `SCL-shared-new/0004` | `reloc::load_split_no_init()`: the code (sections that are not writable, the sorted `.ARM.exidx`) to one area and the globals to another, each with a buffer and a run address (the address the code is linked for may differ from where it is written: for flash later). `module::code_run`, `data_run`, `data_used`, `exidx_base`, `exidx_count` |
 | `SCL-shared-new/0005` | `reloc::load_split_set_no_init()`: a group of modules (an app's libraries) loaded together into one code area and one data area, resolving each other's symbols, cycles included (`libraries.md`) |
+| `SCL-shared-new/0006` | `ext_first` resolution order for `load_split_set_no_init()` (caller's OS/units before the group) |
+| `SCL-shared-new/0007` | `reloc::measure_split_set_no_init()` and `load_split_set_stream_no_init()`: `byte_source` inputs, exact layout without copying, chunked relocation to a run-address sink (flash sensor), streamed exports and sorted `.ARM.exidx`; `MAX_SECTIONS` 64 |
 | `elf32_read_parse-new/0001` | `R_ARM_THM_JUMP24` to a Thumb function is a plain branch (GCC emits it for tail calls); the check was inverted |
 
 **Constructors are not run by the loader** (`load_no_init`): the loading
@@ -104,6 +106,31 @@ project's compilers):
 
 SCL loads libraries, not programs: the program part (`main`, `argc` /
 `argv`, the C library) is on the app side, in libunix.
+
+### 4.1 The streamed split-set API and its limits
+
+Patch 0007 adds `measure_split_set_no_init()` and
+`load_split_set_stream_no_init()`. Sources are `loader::byte_source`s;
+`measure` computes exact code/data/exidx bytes without copying;
+`load` fills/relocates one scratch-sized chunk at a time and hands code to
+`stream_sink` in strictly ascending, contiguous run addresses, appending
+the sorted `.ARM.exidx` at the end. `module::source` preserves access to
+ELF symbols/sections without keeping the whole image in RAM.
+
+Limits: SCL remains freestanding (no heap), `MAX_SECTIONS = 64`,
+`MAX_SET = 16` modules (app + at most 15 libraries). The sink cannot
+scatter, reorder or overwrite emitted code. `stream_options.scratch` must
+be ≥32 B, `exidx` scratch ≥8 B per entry (4-byte aligned), and writable
+sections still need a RAM `area`. Sorting exidx is in RAM. The caller must
+keep sources alive for later symbol/section queries, register/unregister
+unwind tables, run constructors (`section_ranges`), and commit or roll
+back the flash transaction; the loader also does not write store metadata.
+Inputs must implement random-access `read_at`; SCL has no I/O cache (the OS
+supplies the FAT sector-cached source or flash memory source). Existing
+non-PIC `ET_REL` and relocation restrictions remain; `load_split_set_no_init`
+and `load_no_init` are unchanged for fallback RAM loads. Streaming removes
+whole-code RAM staging, not globals/heap/stacks/workspace, and no dedicated
+board timing benchmark for streamed loads is recorded yet.
 
 # 5. The app file
 
@@ -123,7 +150,7 @@ built-in apps the same way.
 - **`-mlong-calls`** (ARM): a call to an imported function goes through a
   literal word (`R_ARM_ABS32`), so it reaches any address.
 - **`-mno-relax`** (RISC-V): the loader does not shrink code like a linker.
-- **The 48-section limit.** SCL keeps at most 48 sections per module
+- **The 64-section limit.** SCL keeps at most 64 sections per module
   (`MAX_SECTIONS`). C++ makes a section, a relocation section and a group
   for each inline function and vtable (CPPDEMO as plain `-r`: 60).
   `--force-group-allocation` dissolves the groups and `apps/app_elf.ld`
@@ -195,8 +222,9 @@ that prints carries libgcc's soft float (about 7 KB placed) for `printf`'s
    aligned). With PSRAM, `elf_split_bytes` gives the code (sections that
    are not writable, plus the sorted `.ARM.exidx`), which must stay below
    the file. The app's needs come from its `.unix_needs` section
-   (`elf_needs`, `UNIX_APP_NEEDS`; the defaults otherwise). With PSRAM, a
-   pool block of globals + heap + main stack is taken. Without PSRAM,
+   (`elf_needs`, `UNIX_APP_NEEDS`; the defaults otherwise). With PSRAM, two
+   pool blocks are taken: globals + heap, and the main stack
+   (`dynamic_design.md` §10). Without PSRAM,
    `elf_placed_bytes` adds up everything; it must stay below the file, and
    placed + heap + main stack must fit in the block.
 4. **Load:** on Pico 2 the app and any needed `.lib` libraries are linked
@@ -300,7 +328,7 @@ libsupc++ and libgcc's DWARF unwinder (`unwind-dw2.o`, `unwind-dw2-fde.o`).
 | heap lock, guards | µOS++ mutexes | none: cooperative |
 | exception state | per app thread | per task |
 | exception object header | 96 B (`__cxa_refcounted_exception` on RISC-V) | 96 B |
-| unwind tables | DWARF `.eh_frame`: each module registers its own (crtbegin's constructor calls `__register_frame_info`); the OS keeps each process's list (18 at most) and drops what is left at its end; the kernel's own registered at boot (`__eh_frame_start`, `unix_rv.ld`); lookups serialised across the two cores (`--wrap=_Unwind_Find_FDE`) | the same, per task (`--wrap=__register_frame_info`); `rv_sup`'s own tables registered at its start; libgcc's sort `malloc` fails (`rt_fde_malloc`), so lookups are linear |
+| unwind tables | DWARF `.eh_frame`: each module registers its own (crtbegin's constructor calls `__register_frame_info`); the OS keeps each process's list in its heap (no fixed cap; was 18) and drops what is left at its end; the kernel's own registered at boot (`__eh_frame_start`, `unix_rv.ld`); lookups serialised across the two cores (`--wrap=_Unwind_Find_FDE`) | the same, per task (`--wrap=__register_frame_info`); `rv_sup`'s own tables registered at its start; libgcc's sort `malloc` fails (`rt_fde_malloc`), so lookups are linear |
 | uncaught exception, `abort` | `fatal: ...`, the thread ends | `[RISC-V guest] fatal: ...`, the task ends |
 
 A RISC-V module built with exceptions links the toolchain's `crtbegin.o`
@@ -359,8 +387,8 @@ unwinder (`libraries.md`, "RISC-V C++ and exceptions").
   calls `app_entry`, runs the atexit list and `.fini_array`, and ends the
   task with the exit code.
 - **RISC-V guests** (`rv_sup`, on the ARM root): the same, with
-  `rv_sup`'s table (`rv_sup_exports.h`): heap (the slot's, fixed: a guest's
-  doesn't grow), `new`/`delete`, `atexit`, exceptions (DWARF frame tables,
+  `rv_sup`'s table (`rv_sup_exports.h`): heap (the slot's first region, then
+  up to 4 regions from Core 0, `RV_RPC_HEAP_GROW`), `new`/`delete`, `atexit`, exceptions (DWARF frame tables,
   registered by each module), RTTI, `errno`.
 - A guest gets no threads (`thread_create` returns `-1`) and shares Core 1
   cooperatively with the other guests.
@@ -436,7 +464,7 @@ SRAM buffer must leave enough µOS++ heap for boot and scheduler stacks.
 |---|---|---|
 | boot | lean boot enters shell; full PSRAM self-test skipped | lean boot enters shell; `.data.amo` AMO init fixed for no-PSRAM startup |
 | `mux.py --test` | dynamic PTY/SHM/keyboard/kill suite available | same |
-| `test-shell.py` | shell/FAT32/16 frames + 12 shared-library app tests (`--mat` optional) | same |
+| `test-shell.py` | shell/FAT32/16 frames + 14 shared-library app tests (`--mat` optional) | same |
 
 The self-test's C++ group (2 checks per app): `exec cppdemo-arm.elf` /
 `cppeh-arm.elf`, then `wait`; the app returns the number of its failed checks,

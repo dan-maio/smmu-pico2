@@ -16,6 +16,8 @@ digraph shlibgraph {
 
   sa -> shp; sa -> shq; shq -> shp;
   sb -> shp; sb -> shc;
+  shx -> shc;
+  sh -> cppsh;
   cb -> cbk; cb -> shc; cbk -> shc;
   cbk -> cb [label=" app_cb, app_tag", fontname="DejaVu Sans", fontsize=9, style=dashed, color="#b39400", constraint=false];
   shapp -> cppsh;
