@@ -4,7 +4,7 @@ subtitle: "Step by step: oper-arm (add/prod templates, C++), tpc-arm (producer/c
 date: "16 December 2026"
 ---
 
-> **Board profiles note:** This tree builds two no-PSRAM profiles from the same source and the selected JSON: **`pico2`** (default; standard Raspberry Pi Pico 2, RP2350A, 520 KB SRAM, 4 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config.json`) and **`weact-rp2350`** (WeAct RP2350B, 520 KB SRAM, 16 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config-weact-rp2350.json`). Both use microSD on **SPI0 GPIO16-19 (12 MHz)**; PSRAM-dependent features (PSRAM app area, PSRAM fast swap tier, PSRAM heap, PSRAM library windows) are **disabled** by `PICO2_NO_PSRAM=1`. The `weact-rp2350` profile enables the **flash app cache** (code/linked libraries in flash, globals in a 24 KB SRAM cache region) and **flash data files** (`flash put`, `sys_flash_map`/`mmap`) in its 12 MB app store at `0x10400000`; `pico2` keeps those disabled but uses its 1 MB app store at `0x10300000` for the **FK_LIBFILE library-file cache** (`flash_libfile_cache=1`), keeping `.lib` files out of the 128 KB SRAM pool. Unless stated otherwise, numbers below are the `pico2` profile: 32 MB VRAM window (48 SRAM L2 tables, 64 KB), 16 SRAM frames (64 KB), `max_procs = 3`, defaults 8 KB main stack / 4 KB heap / 2 KB thread stack, and SRAM pools 160 KB ARM / 128 KB RISC-V. The `weact-rp2350` profile has 24 SRAM frames (96 KB), `max_procs = 5`, defaults 12/6/3 KB, `uos_threads_per_proc = 2`, SRAM pools 160 KB ARM / 120 KB RISC-V, 24 KB SRAM cache globals, 16 MB Flash, and a 12 MB app store at `0x10400000` (the 32 MB window is unchanged). See [`README-PICO2.md`](../README-PICO2.md) for the full profile summary. Build with `cmake --preset weact-arm` / `weact-riscv` or `./shell.sh --board weact-rp2350 --root arm|riscv`.
+> **Board profiles note:** This tree builds two no-PSRAM profiles from the same source and the selected JSON: **`pico2`** (default; standard Raspberry Pi Pico 2, RP2350A, 520 KB SRAM, 4 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config.json`) and **`weact-rp2350`** (WeAct RP2350B, 520 KB SRAM, 16 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config-weact-rp2350.json`). Both use microSD on **SPI0 GPIO16-19 (12 MHz)**; PSRAM-dependent features (PSRAM app area, PSRAM fast swap tier, PSRAM heap, PSRAM library windows) are **disabled** by `PICO2_NO_PSRAM=1`. Both profiles enable the **streamed flash app cache** (`flash_app_cache=1`, SCL patch 0007; code/exports in flash XIP, globals in the 24 KB SRAM cache-globals region) and the **FK_LIBFILE `.lib` cache**; `weact-rp2350` also enables **flash data files** (`flash put`, `sys_flash_map`/`mmap`) in its 12 MB app store at `0x10400000`, while `pico2` keeps data files disabled and uses its 1 MB app store at `0x10300000` for app/unit/libfile entries. Both have a **32 MB VRAM window** with **48 SRAM 2 KB page tables (96 KB)**, SHM at `0x61F00000` (1 MB) and the 4 MB fixed shared-library data window at `0x61B00000`–`0x61EFFFFF`. Both share one SRAM arena between TLB frames and the process pool with a 64 KB TLB floor (`frames_min_kb=64`). Unless stated otherwise, numbers below are the `pico2` profile: `max_procs = 3`, defaults 8 KB main stack / 4 KB heap / 2 KB thread stack, SRAM pools 160 KB ARM / 128 KB RISC-V, arena 224 KB ARM / 192 KB RISC-V (56 / 48 × 4 KB frames when the pool is empty), 58 seeded files. The `weact-rp2350` profile has `max_procs = 5`, defaults 12/6/3 KB, `uos_threads_per_proc = 2`, SRAM pools 160 KB ARM / 120 KB RISC-V, arena 224 KB ARM / 184 KB RISC-V (56 / 46 frames), 16 MB Flash, and a 12 MB app store at `0x10400000`; 58 seeded files. Current image ends: `pico2` ARM `0x100ec22c`, RISC-V `0x100fde08`; `weact-rp2350` ARM `0x100ece20`, RISC-V `0x100fea08`; `rv_sup_xip` is in a 64 KB slot at `0x102F0000`. See [`README-PICO2.md`](../README-PICO2.md) for the full profile summary. Build with `cmake --preset weact-arm` / `weact-riscv` or `./shell.sh --board weact-rp2350 --root arm|riscv`.
 
 
 > For the repository layout, CMake targets, generated files and build
@@ -71,10 +71,10 @@ tests/rp2350-unix-mixt/
 tests/rp2350-unix-lite/libunix/          the C library of the apps (Section 4)
 ```
 
-On Pico 2 the default CMake seed set has 14 built-in apps
-(`tests/rp2350-unix-lite/apps/`, `apps_rv/` and the two `solver/` mat
-apps), 14 shared-library test apps and 22 `.lib` fixtures; every app is an
-`.ELF` the same way.
+On both no-PSRAM profiles the default CMake seed set has 58 files:
+14 built-in apps (`tests/rp2350-unix-lite/apps/`, `apps_rv/`), 6
+mat/smp_mat solvers, 2 `shm_cpp` apps, 14 shared-library test apps and 22
+`.lib` fixtures; every app is an `.ELF` the same way.
 
 All commands below run from the project folder `micro-os-tlb-smmu-elf-opt-dyn-share-stream_reloc/`,
 unless a step says otherwise.
@@ -87,10 +87,10 @@ unless a step says otherwise.
 | A relocatable object: `gcc -r` with `app_elf.ld` (the flags of `elf-app.mk`) | the OS places it at an address it knows only at run time, and links it there |
 | Plain code: `-fno-pic`; on ARM `-mlong-calls`; on RISC-V `-mcmodel=medany -mno-relax -msmall-data-limit=0` | the loader writes the real addresses into the code; RISC-V code must reach everything PC-relative, and the loader does not relax |
 | No C library (`-ffreestanding -nostdlib`): libunix gives `printf`, the string functions and the calls into the OS | there is no newlib on the board for apps |
-| Global and static variables are fine | `.data` and `.bss` are placed in the process's block of the SRAM pool |
+| Global and static variables are fine | cached apps' globals live in the 24 KB SRAM cache-globals region; fallback/`UNIX_CODE_IN_SRAM` apps place `.data` and `.bss` in their SRAM pool block |
 | C or C++, on both ISAs: global objects, `new` / `delete`, exceptions and RTTI when the app is built for them | the C++ runtime (`new`, `__cxa_*`, the unwinder) is not in the app: it is in each root's OS for native apps, in `arm_sup` / `rv_sup` for guests (Section 12) |
-| On Pico 2 there is no PSRAM: the file, any needed libraries, and what the loader places + heap + stack must fit in the **SRAM pool**'s largest free block (160 KB ARM, 128 KB RISC-V, shared by up to 3 apps). Built-in apps: at most the root's pool − 1 B; pushed: 128 KB. (Upstream PSRAM builds can use the 512 KB PSRAM app area for code.) | `exec` reads the file into the pool and places sections from the start (Section 7) |
-| Stack 8 KB, heap 4 KB, second-thread stack 2 KB on Pico 2, unless the app declares other sizes with `UNIX_APP_NEEDS` (Section 13.1; `mat-arm`/`mat-riscv` declare 16 KB stack) | `exec` sizes the app's pool block from the declaration |
+| Both no-PSRAM profiles enable the streamed flash app cache: the file streams into the app store (`pico2` 1 MB at `0x10300000`; `weact-rp2350` 12 MB at `0x10400000`), code runs XIP, globals live in a 24 KB SRAM cache block, and heap + stack come from the SRAM pool (160/128 KB Pico 2 ARM/RV; 160/120 KB WeAct). On fallback / `UNIX_CODE_IN_SRAM`, the file, libraries and placed image + heap + stack must fit one free pool block. Seeded app files are limited by the app-store size (1 MB / 12 MB); pushed files ≤128 KB (`xfer.py`). (Upstream PSRAM builds use the 512 KB PSRAM app area for fallback code.) | `exec` streams via `cache_build` or reads the fallback file into the pool (Section 7) |
+| Stack 8 KB, heap 4 KB, second-thread stack 2 KB on `pico2` (12/6/3 KB on `weact-rp2350`), unless declared with `UNIX_APP_NEEDS` (Section 13.1; `mat-arm`/`mat-riscv` declare 16 KB stack) | `exec` sizes the app's heap/stack from the declaration |
 | A file name `name-arm.elf` / `name-riscv.elf` (at most 63 characters; with libraries `name-lib1-lib2-arm.elf`), e.g. `tpc-riscv.elf` | the convention for every app (`libraries.md`); the board's FAT32 code reads long names in the root folder |
 | Check `sys_should_stop()` in long loops | that is how `kill` and Ctrl-C stop an app |
 | **Portable to host Linux:** guard `unix.h` / `unix_abi.h` with `#ifdef __linux__` and include `tests/rp2350-unix-mixt/host/unix_host.h` on Linux; guard `UNIX_APP_NEEDS`; keep target-only behavior in small `#ifdef __linux__` blocks | every app and library must also build and run on the Linux host (`make -C tests/rp2350-unix-mixt/host test`; Section 2.1) |
@@ -531,8 +531,8 @@ is the swap area. Put the card back and power on.
 `shell.sh` passes the files to CMake (`EXTRA_APPS`). They go into the
 image, and `main.cpp` writes them to the SD card at every boot. In this
 port `--all` (also the default) does not build the example Makefiles; it
-seeds the 58-file CMake set (14 built-in apps + 6 mat solvers + 12
-shared-library test apps + 22 `.lib` fixtures):
+seeds the 58-file CMake set (14 built-in apps + 6 mat/smp_mat solvers + 2
+`shm_cpp` apps + 14 shared-library test apps + 22 `.lib` fixtures):
 
 ```sh
 ./shell.sh --root arm --all        # Installed apps (58 files)
@@ -590,33 +590,36 @@ threads, and `tpc-arm.elf` runs as the guest with one thread.
 
 # 7. What `exec` does with an `.ELF` file
 
-1. **Read:** on the normal cache path with PSRAM, the file is opened as a
-   FAT `byte_source` (no whole-file copy): its header, `.unix_needs`,
-   symbols and sections are read through the source, and a cache miss
-   streams relocated code directly into flash. Only the fallback (cache
-   off/failed) reads the file into the largest free gap of the PSRAM app
-   area's 256 KB code part at `0x11080000`; without PSRAM it is read into
-   the largest free block of the SRAM pool, which becomes the process's
-   block. It starts with `\x7fELF`; anything else is refused (`is not an
-   .ELF app`).
+1. **Read:** on the normal cache path (active on both no-PSRAM profiles),
+   the file is opened as a FAT `byte_source` (no whole-file copy): its
+   header, `.unix_needs`, symbols and sections are read through the source,
+   and a cache miss streams relocated code directly into the flash app
+   store extent. Only the fallback (cache off/failed, or
+   `UNIX_CODE_IN_SRAM`) reads the file into the largest free block of the
+   SRAM pool, which becomes the process's block; on the upstream PSRAM
+   build it uses the PSRAM app area's 256 KB code part at `0x11080000`.
+   It starts with `\x7fELF`; anything else is refused (`is not an .ELF
+   app`).
 2. **Which ISA:** `e_machine` 40 is ARM, 243 is RISC-V. Of the root's ISA
    it runs natively, else as a guest on Core 1.
-3. **Make room / measure:** for the flash cache path, `exec` streams the
-   file, reads the app's needs and calls `measure_split_set_no_init()` on
-   the app and per-app libraries to get exact code/data/exidx sizes; it
-   allocates the flash extent and data block. For the fallback path the
-   file is moved to the end of the area (4-byte aligned), `elf_split_bytes`
-   checks code + file fit, and a pool block of globals + heap and one for
-   the main stack are taken (globals + heap from the PSRAM heap area when
-   the pool has no gap, ARM root). Without PSRAM everything must stay below
-   the file and placed + heap + stack must fit in the block.
+3. **Make room / measure:** for the flash cache path, `exec` reads the
+   app's needs and calls `measure_split_set_no_init()` on the app and its
+   linked libraries (`.unix_share` units become global fixed-VA
+   `FK_LIBSHARE` units) to get exact code/data/exidx sizes; it allocates the
+   flash extent and a globals block in the 24 KB SRAM cache region, plus an
+   SRAM pool block for heap + main stack. For the fallback path the file is
+   moved to the end of the area (4-byte aligned), `elf_split_bytes` checks
+   code + file fit, and a pool block holds globals + heap + main stack +
+   code/libraries; on the upstream PSRAM build globals + heap can use the
+   PSRAM heap area.
 4. **Load:** `reloc::load_split_set_stream_no_init()` (SCL patch 0007)
    fills and relocates one scratch chunk at a time and feeds a 4 KB
    sector sink at the final flash run address; writable sections go to the
    RAM data block and `.bss` is zeroed. Exports and `.ARM.exidx` entries
    are collected/streamed too. The fallback uses
-   `reloc::load_split_no_init()` into the app-area gap (or
-   `reloc::load_no_init()` into the pool block without PSRAM). It resolves the imports
+   `reloc::load_split_set_no_init()` / `reloc::load_split_no_init()` into
+   the app-area gap on PSRAM or the pool block on no-PSRAM (or
+   `reloc::load_no_init()` when there are no libraries). It resolves the imports
    and applies the relocations: ARM `SHT_REL` (`ABS32`, `THM_CALL`,
    `THM_JUMP24`, `MOVW`/`MOVT`, ...) or RISC-V `SHT_RELA` (`32`,
    `CALL_PLT`, `PCREL_HI20` / `PCREL_LO12_I` / `_S`, `BRANCH`, `JAL`,
@@ -631,8 +634,8 @@ threads, and `tpc-arm.elf` runs as the guest with one thread.
    the OS (`sinf`, `cosf`, `logf`, `sqrtf`, `log`); a guest takes them from
    `m-ISA.lib`. libunix itself imports nothing.
 6. **Record:** the address of `app_entry`, the `.init_array` /
-   `.fini_array`, the heap (after the globals, or after
-   everything without PSRAM, up to the main stack) and
+   `.fini_array`, the heap (after the globals in the cache-globals block,
+   or after everything in a fallback pool block, up to the main stack) and
    its sorted unwind table (ARM). libunix's `__unix_sys` is set to the OS
    table (to the supervisor's for a guest) before the constructors run, so a C++
    constructor may already call `printf`.
@@ -642,10 +645,10 @@ threads, and `tpc-arm.elf` runs as the guest with one thread.
    own table: `arm_sup` and `rv_sup` run the guest's constructors and
    destructors too (its libraries' first).
 
-The file itself is not kept: with PSRAM its space in the app area is
-freed; without PSRAM the pool block shrinks once it is loaded. So what
-counts for memory is what the loader places (+ heap + stack), not the file
-size.
+The file itself is not kept: cached apps run from a flash extent and the
+SRAM pool block shrinks to heap + stack; on fallback the pool block shrinks
+once loaded. So what counts for SRAM is the placed globals/code (cache
+globals or fallback block) plus heap + stack, not the whole file size.
 
 | App | File | Placed |
 |---|---|---|
@@ -674,27 +677,29 @@ libraries, for an address in the **flash app store** and writes it there;
 the shell prints `caching NAME in flash (N KB code, M KB globals...)`. The
 next `exec` of the same file finds the entry and runs the app's code in
 place from flash: no linking; its globals are copied into its reserved
-block (SRAM cache region on WeAct, PSRAM on the upstream build). `flash`
-lists the cached apps; `flash rm NAME` drops one.
+block of the 24 KB SRAM cache-globals region (both no-PSRAM profiles). On
+the upstream PSRAM build they use PSRAM `Cache Data`. `flash` lists the
+cached apps; `flash rm NAME` drops one.
 
 - A cached copy is used only while the file, each library it was linked
   with, and the OS (the build id) are unchanged; otherwise the next `exec`
   caches it again, and the new copy replaces the old one.
 - One instance runs from flash at a time; a second `exec` of the same app,
-  meanwhile, uses the PSRAM fallback loader as above.
+  meanwhile, uses the fallback loader as above.
 - Writing flash freezes the board for a moment (Core 1 waits in SRAM);
   when that is not possible (a guest busy in a long call), the app is just
   loaded the usual way.
 
 ## 7.2 Data files in flash (WeAct enabled; disabled on Pico 2)
 
-> On `weact-rp2350` (`flash_data_files=1`) `flash put FILE [NAME]` streams
-> the FAT32 file in 4 KB chunks into the 12 MB app store (no whole-file
-> PSRAM/SRAM staging buffer), and apps read it through the API below. On
-> `pico2` (`flash_data_files=0`) the data-file path is disabled: `flash put`
-> refuses with a clear message and the API returns `NULL`; the entries
-> remain in `unix_api_t` for compatibility. The upstream PSRAM build used a
-> PSRAM staging buffer.
+> On both no-PSRAM profiles the streamed app cache is enabled; data files
+> are enabled on `weact-rp2350` (`flash_data_files=1`): `flash put FILE
+> [NAME]` streams the FAT32 file in 4 KB chunks into the 12 MB app store (no
+> whole-file PSRAM/SRAM staging buffer), and apps read it through the API
+> below. On `pico2` (`flash_data_files=0`) the data-file path is disabled:
+> `flash put` refuses with a clear message and the API returns `NULL`; the
+> entries remain in `unix_api_t` for compatibility. The upstream PSRAM build
+> used a PSRAM staging buffer.
 
 `flash put FILE [NAME]` copies a FAT32 file into the app store (4 KB
 aligned). An app reads it with:
@@ -1162,10 +1167,12 @@ the ELF file (for example, `objcopy --strip-unneeded` keeps it).
 
 ### What the sizes control
 
-- **Main stack** lives inside the process's single SRAM pool block. The
-  loader checks `placed code/globals + heap + stack` against the pool before
-  launching the app. Declare more stack for large local buffers; the value
-  is rounded up to 32 bytes and capped at 64 KB.
+- **Main stack** lives inside the process's SRAM pool block (together with
+  the heap; cached code is in its flash extent and cached globals in the
+  24 KB SRAM region). The loader checks the pool allocation before launching
+  the app; fallback also checks placed code/globals + heap + stack. Declare
+  more stack for large local buffers; the value is rounded up to 32 bytes
+  and capped at 64 KB.
 - **Heap** is the starting heap for app allocations; on native apps it can
   grow from the SRAM pool on demand and returns freed regions. Big buffers
   still belong in virtual memory (`mmap` / `sys_vmalloc`).
@@ -1174,8 +1181,8 @@ the ELF file (for example, `objcopy --strip-unneeded` keeps it).
   It is **not** included in the initial `placed + heap + stack` load check,
   but it must fit in the pool when the thread is created. Guest apps on
   Core 1 have no `sys_thread_create()` and return `-1`.
-- **`UNIX_CODE_IN_SRAM`** forces the one-block SRAM load layout on PSRAM
-  boards too; on Pico 2 no-PSRAM builds it is already the only mode.
+- **`UNIX_CODE_IN_SRAM`** forces the one-block SRAM fallback layout on both
+  no-PSRAM profiles (and PSRAM boards) instead of the streamed flash cache.
 
 ### Why it matters: stack overflow
 
@@ -1302,11 +1309,11 @@ Rules for shared headers too:
 |---|---|
 | `exec: cannot read 'X' from FAT32` | not on the card, or a different name: `ls` |
 | `exec: 'X' is not an .ELF app` | not an ELF relocatable object (it must start with `\x7fELF`): rebuild it with `elf-app.mk` |
-| `exec: 'X' is too big (an app file is at most N bytes now)` | the file does not fit in the SRAM pool's largest free block on Pico 2 (or the upstream PSRAM app area gap): `free` |
-| `exec: 'X' needs N bytes of SRAM for code/libs/globals/heap/stack, but only K bytes fit below its files and library files` | with libraries on Pico 2: the app, its library files and linked code/globals/heap/stack do not fit below the scratch files in the pool block |
-| `exec: 'X' needs N bytes of SRAM (globals G, heap H, stack S); the pool's largest free block is L` | no pool block for globals + heap + stack: end other apps (`ps`, `kill`), declare smaller needs (`UNIX_APP_NEEDS`), or move big data to `mmap` / `sys_vmalloc` |
-| `exec: 'X' needs N bytes of SRAM (placed P, heap H, stack S; the M-byte file must stay above what is placed); …` | without PSRAM: what the loader places + heap + stack, or the file while it loads, does not fit in the pool's largest free block: the same remedies |
-| `exec: no free SRAM in the pool (N KB) to load 'X'` | without PSRAM: no pool block of at least 4 KB is free: end other apps |
+| `exec: 'X' is too big (an app file is at most N bytes now)` | active cache path: the file exceeds the selected app store (1 MB `pico2` / 12 MB `weact-rp2350`); fallback / `UNIX_CODE_IN_SRAM`: it exceeds the SRAM pool's largest free block (or upstream PSRAM app-area gap): `free` |
+| `exec: 'X' needs N bytes of SRAM for code/libs/globals/heap/stack, but only K bytes fit below its files and library files` | fallback / `UNIX_CODE_IN_SRAM` on Pico 2/WeAct: the app, its library files and linked code/globals/heap/stack do not fit below the scratch files in the pool block |
+| `exec: 'X' needs N bytes of SRAM (globals G, heap H, stack S); the pool's largest free block is L` | no pool block for heap + stack (cached path) or globals + heap + stack (fallback): end other apps (`ps`, `kill`), declare smaller needs (`UNIX_APP_NEEDS`), or move big data to `mmap` / `sys_vmalloc` |
+| `exec: 'X' needs N bytes of SRAM (placed P, heap H, stack S; the M-byte file must stay above what is placed); …` | fallback / `UNIX_CODE_IN_SRAM`: what the loader places + heap + stack, or the file while it loads, does not fit in the pool's largest free block: the same remedies |
+| `exec: no free SRAM in the pool (N KB) to load 'X'` | fallback / `UNIX_CODE_IN_SRAM`: no pool block of at least 4 KB is free: end other apps |
 | HardFault / `CFSR=0x00040000` (`INVPC`) with corrupted `PC`/`LR` after `sys_thread_create` | a thread stack overflowed (often the default 2 KB second-thread stack): declare `.stack` / `.thread_stack` in `UNIX_APP_NEEDS`, check large local arrays |
 | `[scl] unresolved import: foo` + `an import the OS does not export` | the app uses something the OS does not give (`nm -u`): a libc / libstdc++ function. The ARM root and `arm_sup` (ARM guests on the RISC-V root) export the same C++ runtime; native RISC-V apps and RISC-V guests: any import |
 | `not a relocatable object (build it with -r)` | linked as an executable: build with `-r` |

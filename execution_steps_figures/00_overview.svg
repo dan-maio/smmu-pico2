@@ -27,8 +27,8 @@
 <text x="581.0" y="101.68" font-family="DejaVu Sans,sans-serif" font-size="13" font-weight="bold" fill="#94A3B8" text-anchor="middle">Step 4</text>
 <rect x="510" y="112" width="142" height="150" rx="12" ry="12" fill="#FFF4DD" stroke="#C98A1B" stroke-width="2"/>
 <text x="581.0" y="140" font-family="DejaVu Sans,sans-serif" font-size="15" font-weight="bold" fill="#C98A1B" text-anchor="middle">Link / cache</text>
-<text x="581.0" y="164" font-family="DejaVu Sans,sans-serif" font-size="12" font-weight="normal" fill="#1F2937" text-anchor="middle">Flash XIP or PSRAM</text>
-<text x="581.0" y="181" font-family="DejaVu Sans,sans-serif" font-size="12" font-weight="normal" fill="#1F2937" text-anchor="middle">relocate + globals</text>
+<text x="581.0" y="164" font-family="DejaVu Sans,sans-serif" font-size="12" font-weight="normal" fill="#1F2937" text-anchor="middle">Flash XIP streamed</text>
+<text x="581.0" y="181" font-family="DejaVu Sans,sans-serif" font-size="12" font-weight="normal" fill="#1F2937" text-anchor="middle">relocate + SRAM cache</text>
 <path d="M 652 187.0 L 670 187.0" fill="none" stroke="#475569" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#arr)"/>
 <rect x="717" y="82" width="48" height="30" rx="15.0" ry="15.0" fill="#FFFFFF" stroke="#94A3B8" stroke-width="2"/>
 <text x="741.0" y="101.68" font-family="DejaVu Sans,sans-serif" font-size="13" font-weight="bold" fill="#94A3B8" text-anchor="middle">Step 5</text>
@@ -51,6 +51,6 @@
 <text x="1061.0" y="164" font-family="DejaVu Sans,sans-serif" font-size="12" font-weight="normal" fill="#1F2937" text-anchor="middle">destructors + reap</text>
 <text x="1061.0" y="181" font-family="DejaVu Sans,sans-serif" font-size="12" font-weight="normal" fill="#1F2937" text-anchor="middle">cache stays in Flash</text>
 <rect x="30" y="295" width="741.44" height="54" rx="8" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5"/>
-<text x="44" y="317" font-family="DejaVu Sans,sans-serif" font-size="13" font-weight="normal" fill="#334155" text-anchor="start">Flash XIP = code runs in place; PSRAM = app area / cache data; SRAM = pool (globals, heap, stack);</text>
-<text x="44" y="335" font-family="DejaVu Sans,sans-serif" font-size="13" font-weight="normal" fill="#334155" text-anchor="start">Cached app entries and shared library units persist in Flash across reboot.</text>
+<text x="44" y="317" font-family="DejaVu Sans,sans-serif" font-size="13" font-weight="normal" fill="#334155" text-anchor="start">Flash XIP = cached app/lib code in the app store; SRAM = 24 KB cache globals, 96 KB page tables, arena/pool for heap + stack;</text>
+<text x="44" y="335" font-family="DejaVu Sans,sans-serif" font-size="13" font-weight="normal" fill="#334155" text-anchor="start">Cached app entries and FK_LIBSHARE units persist in Flash across reboot; no PSRAM on active profiles.</text>
 </svg>

@@ -1,66 +1,71 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1180" height="620" viewBox="0 0 1180 620">
+<svg xmlns="http://www.w3.org/2000/svg" width="1180" height="660" viewBox="0 0 1180 660">
 <defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#475569"/></marker><marker id="arrred" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#C94A46"/></marker><marker id="arrgreen" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#2E8B57"/></marker></defs>
 <rect width="100%" height="100%" fill="#FFFFFF"/>
-<text x="590.0" y="34" font-family="DejaVu Sans,sans-serif" font-size="22" font-weight="bold" fill="#111827" text-anchor="middle">Step 1 — What is where at power-on (before exec)</text>
-<rect x="30" y="70" width="300" height="500" rx="12" ry="12" fill="#FFFFFF" stroke="#94A3B8" stroke-width="2"/>
-<text x="180.0" y="98" font-family="DejaVu Sans,sans-serif" font-size="16" font-weight="bold" fill="#94A3B8" text-anchor="middle">RP2350 Boot ROM</text>
-<rect x="45" y="115" width="263.20000000000005" height="94" rx="8" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5"/>
-<text x="59" y="137" font-family="DejaVu Sans,sans-serif" font-size="14" font-weight="normal" fill="#334155" text-anchor="start">Reads image at 0x10000000</text>
-<text x="59" y="156" font-family="DejaVu Sans,sans-serif" font-size="14" font-weight="normal" fill="#334155" text-anchor="start">Checks IMAGE_DEF:</text>
-<text x="59" y="175" font-family="DejaVu Sans,sans-serif" font-size="14" font-weight="normal" fill="#334155" text-anchor="start">ARM Cortex-M33 or Hazard3 RV32</text>
-<text x="59" y="194" font-family="DejaVu Sans,sans-serif" font-size="14" font-weight="normal" fill="#334155" text-anchor="start">Starts both cores</text>
-<path d="M 180 330 L 180 395" fill="none" stroke="#475569" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#arr)"/>
-<rect x="370" y="70" width="330" height="500" rx="12" ry="12" fill="#F4F6F8" stroke="#64748B" stroke-width="2"/>
-<text x="535.0" y="98" font-family="DejaVu Sans,sans-serif" font-size="17" font-weight="bold" fill="#64748B" text-anchor="middle">Flash (16 MB, XIP)</text>
-<rect x="392" y="110" width="286" height="70" rx="12" ry="12" fill="#E8F1FB" stroke="#2F6FAB" stroke-width="2"/>
-<text x="535.0" y="138" font-family="DejaVu Sans,sans-serif" font-size="14" font-weight="bold" fill="#2F6FAB" text-anchor="middle">Kernel image @ 0x10000000</text>
-<text x="535.0" y="162" font-family="DejaVu Sans,sans-serif" font-size="12" font-weight="normal" fill="#1F2937" text-anchor="middle">IMAGE_DEF, OS code/rodata</text>
-<text x="535.0" y="179" font-family="DejaVu Sans,sans-serif" font-size="12" font-weight="normal" fill="#1F2937" text-anchor="middle">hot code copied to SRAM</text>
-<rect x="392" y="195" width="286" height="55" rx="12" ry="12" fill="#E8F1FB" stroke="#2F6FAB" stroke-width="2"/>
-<text x="535.0" y="223" font-family="DejaVu Sans,sans-serif" font-size="14" font-weight="bold" fill="#2F6FAB" text-anchor="middle">0x103F0000 (ARM root)</text>
-<text x="535.0" y="247" font-family="DejaVu Sans,sans-serif" font-size="12" font-weight="normal" fill="#1F2937" text-anchor="middle">rv_sup_xip C++ runtime</text>
-<rect x="392" y="265" width="286" height="195" rx="12" ry="12" fill="#FFF4DD" stroke="#C98A1B" stroke-width="2"/>
-<text x="535.0" y="293" font-family="DejaVu Sans,sans-serif" font-size="15" font-weight="bold" fill="#C98A1B" text-anchor="middle">App store @ 0x10400000 (12 MB)</text>
-<text x="535.0" y="317" font-family="DejaVu Sans,sans-serif" font-size="13" font-weight="normal" fill="#1F2937" text-anchor="middle">FK_APP: streamed code + data block</text>
-<text x="535.0" y="335" font-family="DejaVu Sans,sans-serif" font-size="13" font-weight="normal" fill="#1F2937" text-anchor="middle">FK_LIBUNIT per slot / FK_LIBSHARE global fixed-VA</text>
-<text x="535.0" y="353" font-family="DejaVu Sans,sans-serif" font-size="13" font-weight="normal" fill="#1F2937" text-anchor="middle">FK_LIBFILE: .lib copy</text>
-<text x="535.0" y="371" font-family="DejaVu Sans,sans-serif" font-size="13" font-weight="normal" fill="#1F2937" text-anchor="middle">data files (flash put)</text>
-<text x="535.0" y="389" font-family="DejaVu Sans,sans-serif" font-size="13" font-weight="normal" fill="#1F2937" text-anchor="middle">directory (CRC, written last)</text>
-<rect x="392" y="480" width="286" height="65" rx="12" ry="12" fill="#EAF7EE" stroke="#2E8B57" stroke-width="2"/>
-<text x="535.0" y="508" font-family="DejaVu Sans,sans-serif" font-size="14" font-weight="bold" fill="#2E8B57" text-anchor="middle">Code runs via XIP cache</text>
-<text x="535.0" y="532" font-family="DejaVu Sans,sans-serif" font-size="12" font-weight="normal" fill="#1F2937" text-anchor="middle">16 KB XIP cache (shared)</text>
-<rect x="735" y="70" width="200" height="500" rx="12" ry="12" fill="#E7F8F7" stroke="#1C8C86" stroke-width="2"/>
-<text x="835.0" y="98" font-family="DejaVu Sans,sans-serif" font-size="17" font-weight="bold" fill="#1C8C86" text-anchor="middle">SD card</text>
-<rect x="755" y="110" width="160" height="180" rx="12" ry="12" fill="#E7F8F7" stroke="#1C8C86" stroke-width="2"/>
-<text x="835.0" y="138" font-family="DejaVu Sans,sans-serif" font-size="14" font-weight="bold" fill="#1C8C86" text-anchor="middle">Partition 1 FAT32</text>
-<text x="835.0" y="162" font-family="DejaVu Sans,sans-serif" font-size="12" font-weight="normal" fill="#1F2937" text-anchor="middle">.elf apps</text>
-<text x="835.0" y="179" font-family="DejaVu Sans,sans-serif" font-size="12" font-weight="normal" fill="#1F2937" text-anchor="middle">.lib libraries</text>
-<text x="835.0" y="196" font-family="DejaVu Sans,sans-serif" font-size="12" font-weight="normal" fill="#1F2937" text-anchor="middle">user files</text>
-<rect x="755" y="315" width="160" height="170" rx="12" ry="12" fill="#F2ECFB" stroke="#7A4FB5" stroke-width="2"/>
-<text x="835.0" y="343" font-family="DejaVu Sans,sans-serif" font-size="14" font-weight="bold" fill="#7A4FB5" text-anchor="middle">Partition 2 raw</text>
-<text x="835.0" y="367" font-family="DejaVu Sans,sans-serif" font-size="12" font-weight="normal" fill="#1F2937" text-anchor="middle">swap pages</text>
-<text x="835.0" y="384" font-family="DejaVu Sans,sans-serif" font-size="12" font-weight="normal" fill="#1F2937" text-anchor="middle">cold VRAM after</text>
-<text x="835.0" y="401" font-family="DejaVu Sans,sans-serif" font-size="12" font-weight="normal" fill="#1F2937" text-anchor="middle">PSRAM swap fills</text>
-<rect x="965" y="70" width="190" height="500" rx="12" ry="12" fill="#F2ECFB" stroke="#7A4FB5" stroke-width="2"/>
-<text x="1060.0" y="98" font-family="DejaVu Sans,sans-serif" font-size="17" font-weight="bold" fill="#7A4FB5" text-anchor="middle">PSRAM / SRAM</text>
-<rect x="982" y="110" width="156" height="150" rx="12" ry="12" fill="#E8F1FB" stroke="#2F6FAB" stroke-width="2"/>
-<text x="1060.0" y="138" font-family="DejaVu Sans,sans-serif" font-size="13" font-weight="bold" fill="#2F6FAB" text-anchor="middle">PSRAM app area</text>
-<text x="1060.0" y="162" font-family="DejaVu Sans,sans-serif" font-size="11" font-weight="normal" fill="#1F2937" text-anchor="middle">0x11080000</text>
-<text x="1060.0" y="178" font-family="DejaVu Sans,sans-serif" font-size="11" font-weight="normal" fill="#1F2937" text-anchor="middle">256 KB fallback code/temp</text>
-<text x="1060.0" y="194" font-family="DejaVu Sans,sans-serif" font-size="11" font-weight="normal" fill="#1F2937" text-anchor="middle">256 KB Cache Data</text>
-<rect x="982" y="275" width="156" height="125" rx="12" ry="12" fill="#F2ECFB" stroke="#7A4FB5" stroke-width="2"/>
-<text x="1060.0" y="303" font-family="DejaVu Sans,sans-serif" font-size="13" font-weight="bold" fill="#7A4FB5" text-anchor="middle">PSRAM windows</text>
-<text x="1060.0" y="327" font-family="DejaVu Sans,sans-serif" font-size="11" font-weight="normal" fill="#1F2937" text-anchor="middle">0x11100000</text>
-<text x="1060.0" y="343" font-family="DejaVu Sans,sans-serif" font-size="11" font-weight="normal" fill="#1F2937" text-anchor="middle">6 × 64 KB lib win</text>
-<text x="1060.0" y="359" font-family="DejaVu Sans,sans-serif" font-size="11" font-weight="normal" fill="#1F2937" text-anchor="middle">1 MB ARM heap</text>
-<rect x="982" y="415" width="156" height="140" rx="12" ry="12" fill="#EAF7EE" stroke="#2E8B57" stroke-width="2"/>
-<text x="1060.0" y="443" font-family="DejaVu Sans,sans-serif" font-size="13" font-weight="bold" fill="#2E8B57" text-anchor="middle">SRAM</text>
-<text x="1060.0" y="467" font-family="DejaVu Sans,sans-serif" font-size="11" font-weight="normal" fill="#1F2937" text-anchor="middle">process table</text>
-<text x="1060.0" y="483" font-family="DejaVu Sans,sans-serif" font-size="11" font-weight="normal" fill="#1F2937" text-anchor="middle">SRAM arena 388/344 KB (pool up to 324/280)</text>
-<text x="1060.0" y="499" font-family="DejaVu Sans,sans-serif" font-size="11" font-weight="normal" fill="#1F2937" text-anchor="middle">TLB frames 64 KB floor (up to 97/86)</text>
-<text x="1060.0" y="515" font-family="DejaVu Sans,sans-serif" font-size="11" font-weight="normal" fill="#1F2937" text-anchor="middle">supervisor+mailbox</text>
-<path d="M 330 160 L 370 160" fill="none" stroke="#475569" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#arr)"/>
-<path d="M 700 160 L 735 160" fill="none" stroke="#475569" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#arr)"/>
-<path d="M 860 290 L 860 315" fill="none" stroke="#C94A46" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#arr)"/>
-<text x="895" y="305" font-family="DejaVu Sans,sans-serif" font-size="12" font-weight="normal" fill="#475569" text-anchor="middle">swap</text>
+<text x="590.0" y="34.0" font-family="DejaVu Sans,sans-serif" font-size="22" font-weight="bold" fill="#111827" text-anchor="middle">Step 1 — What is where at power-on (before exec)</text>
+<rect x="30.0" y="70.0" width="250.0" height="500.0" rx="12" ry="12" fill="#FFFFFF" stroke="#94A3B8" stroke-width="2"/>
+<text x="155.0" y="98.0" font-family="DejaVu Sans,sans-serif" font-size="16" font-weight="bold" fill="#94A3B8" text-anchor="middle">RP2350 Boot ROM</text>
+<rect x="45.0" y="118.0" width="220.0" height="130.0" rx="10" ry="10" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="2"/>
+<text x="155.0" y="145.0" font-family="DejaVu Sans,sans-serif" font-size="0" font-weight="bold" fill="#CBD5E1" text-anchor="middle"></text>
+<text x="155.0" y="165.0" font-family="DejaVu Sans,sans-serif" font-size="13" font-weight="normal" fill="#1F2937" text-anchor="middle">Reads image at 0x10000000</text>
+<text x="155.0" y="180.0" font-family="DejaVu Sans,sans-serif" font-size="13" font-weight="normal" fill="#1F2937" text-anchor="middle">Checks IMAGE_DEF:</text>
+<text x="155.0" y="195.0" font-family="DejaVu Sans,sans-serif" font-size="13" font-weight="normal" fill="#1F2937" text-anchor="middle">ARM Cortex-M33 or Hazard3 RV32</text>
+<text x="155.0" y="210.0" font-family="DejaVu Sans,sans-serif" font-size="13" font-weight="normal" fill="#1F2937" text-anchor="middle">Starts both cores</text>
+<rect x="310.0" y="70.0" width="360.0" height="500.0" rx="12" ry="12" fill="#F4F6F8" stroke="#64748B" stroke-width="2"/>
+<text x="490.0" y="96.0" font-family="DejaVu Sans,sans-serif" font-size="16" font-weight="bold" fill="#64748B" text-anchor="middle">Flash: 4 MB pico2 / 16 MB WeAct (XIP)</text>
+<rect x="330.0" y="112.0" width="320.0" height="120.0" rx="10" ry="10" fill="#E8F1FB" stroke="#2F6FAB" stroke-width="2"/>
+<text x="490.0" y="139.0" font-family="DejaVu Sans,sans-serif" font-size="13.5" font-weight="bold" fill="#2F6FAB" text-anchor="middle">Kernel image @ 0x10000000</text>
+<text x="490.0" y="159.0" font-family="DejaVu Sans,sans-serif" font-size="10.8" font-weight="normal" fill="#1F2937" text-anchor="middle">IMAGE_DEF, OS code/rodata; hot code copied to SRAM</text>
+<text x="490.0" y="174.0" font-family="DejaVu Sans,sans-serif" font-size="10.8" font-weight="normal" fill="#1F2937" text-anchor="middle">pico2 ends 0x100ec22c ARM / 0x100fde08 RV</text>
+<text x="490.0" y="189.0" font-family="DejaVu Sans,sans-serif" font-size="10.8" font-weight="normal" fill="#1F2937" text-anchor="middle">WeAct ends 0x100ece20 / 0x100fea08</text>
+<rect x="330.0" y="242.0" width="320.0" height="58.0" rx="10" ry="10" fill="#E8F1FB" stroke="#2F6FAB" stroke-width="2"/>
+<text x="490.0" y="269.0" font-family="DejaVu Sans,sans-serif" font-size="13" font-weight="bold" fill="#2F6FAB" text-anchor="middle">0x102F0000 (ARM root)</text>
+<text x="490.0" y="289.0" font-family="DejaVu Sans,sans-serif" font-size="10.8" font-weight="normal" fill="#1F2937" text-anchor="middle">rv_sup_xip 64 KB slot (33,864 B used)</text>
+<rect x="330.0" y="310.0" width="320.0" height="180.0" rx="10" ry="10" fill="#FFF4DD" stroke="#C98A1B" stroke-width="2"/>
+<text x="490.0" y="337.0" font-family="DejaVu Sans,sans-serif" font-size="14" font-weight="bold" fill="#C98A1B" text-anchor="middle">App store (XIP)</text>
+<text x="490.0" y="357.0" font-family="DejaVu Sans,sans-serif" font-size="10.2" font-weight="normal" fill="#1F2937" text-anchor="middle">pico2: 1 MB @0x10300000 (data files OFF)</text>
+<text x="490.0" y="372.0" font-family="DejaVu Sans,sans-serif" font-size="10.2" font-weight="normal" fill="#1F2937" text-anchor="middle">WeAct: 12 MB @0x10400000 (data files ON)</text>
+<text x="490.0" y="387.0" font-family="DejaVu Sans,sans-serif" font-size="10.2" font-weight="normal" fill="#1F2937" text-anchor="middle">FK_APP: streamed code + initial globals; FK_LIBFILE raw .lib</text>
+<text x="490.0" y="402.0" font-family="DejaVu Sans,sans-serif" font-size="10.2" font-weight="normal" fill="#1F2937" text-anchor="middle">FK_LIBSHARE fixed-VA units; FK_DATA only WeAct</text>
+<text x="490.0" y="417.0" font-family="DejaVu Sans,sans-serif" font-size="10.2" font-weight="normal" fill="#1F2937" text-anchor="middle">directory 2 x 16 KB copies, last 4 KB scratch</text>
+<text x="490.0" y="432.0" font-family="DejaVu Sans,sans-serif" font-size="10.2" font-weight="normal" fill="#1F2937" text-anchor="middle">oldest unused entries evicted</text>
+<rect x="330.0" y="500.0" width="320.0" height="55.0" rx="10" ry="10" fill="#EAF7EE" stroke="#2E8B57" stroke-width="2"/>
+<text x="490.0" y="527.0" font-family="DejaVu Sans,sans-serif" font-size="13.5" font-weight="bold" fill="#2E8B57" text-anchor="middle">Code runs via XIP cache</text>
+<text x="490.0" y="547.0" font-family="DejaVu Sans,sans-serif" font-size="10.8" font-weight="normal" fill="#1F2937" text-anchor="middle">16 KB shared XIP cache on both profiles</text>
+<rect x="690.0" y="70.0" width="200.0" height="500.0" rx="12" ry="12" fill="#E7F8F7" stroke="#1C8C86" stroke-width="2"/>
+<text x="790.0" y="98.0" font-family="DejaVu Sans,sans-serif" font-size="16" font-weight="bold" fill="#1C8C86" text-anchor="middle">SD card</text>
+<rect x="708.0" y="112.0" width="164.0" height="185.0" rx="10" ry="10" fill="#E7F8F7" stroke="#1C8C86" stroke-width="2"/>
+<text x="790.0" y="139.0" font-family="DejaVu Sans,sans-serif" font-size="13.5" font-weight="bold" fill="#1C8C86" text-anchor="middle">Partition 1 FAT32</text>
+<text x="790.0" y="159.0" font-family="DejaVu Sans,sans-serif" font-size="10.8" font-weight="normal" fill="#1F2937" text-anchor="middle">.elf apps</text>
+<text x="790.0" y="174.0" font-family="DejaVu Sans,sans-serif" font-size="10.8" font-weight="normal" fill="#1F2937" text-anchor="middle">.lib libraries</text>
+<text x="790.0" y="189.0" font-family="DejaVu Sans,sans-serif" font-size="10.8" font-weight="normal" fill="#1F2937" text-anchor="middle">user files; optional huge</text>
+<text x="790.0" y="204.0" font-family="DejaVu Sans,sans-serif" font-size="10.8" font-weight="normal" fill="#1F2937" text-anchor="middle">fixture copied here or seeded</text>
+<text x="790.0" y="219.0" font-family="DejaVu Sans,sans-serif" font-size="10.8" font-weight="normal" fill="#1F2937" text-anchor="middle">with --app</text>
+<rect x="708.0" y="315.0" width="164.0" height="180.0" rx="10" ry="10" fill="#F2ECFB" stroke="#7A4FB5" stroke-width="2"/>
+<text x="790.0" y="342.0" font-family="DejaVu Sans,sans-serif" font-size="13.5" font-weight="bold" fill="#7A4FB5" text-anchor="middle">Partition 2 raw</text>
+<text x="790.0" y="362.0" font-family="DejaVu Sans,sans-serif" font-size="10.8" font-weight="normal" fill="#1F2937" text-anchor="middle">optional 1 GB cold swap</text>
+<text x="790.0" y="377.0" font-family="DejaVu Sans,sans-serif" font-size="10.8" font-weight="normal" fill="#1F2937" text-anchor="middle">dirty VRAM pages evicted from</text>
+<text x="790.0" y="392.0" font-family="DejaVu Sans,sans-serif" font-size="10.8" font-weight="normal" fill="#1F2937" text-anchor="middle">SRAM frames; no PSRAM tier</text>
+<text x="790.0" y="407.0" font-family="DejaVu Sans,sans-serif" font-size="10.8" font-weight="normal" fill="#1F2937" text-anchor="middle">uncached fallback/workspace</text>
+<rect x="910.0" y="70.0" width="240.0" height="500.0" rx="12" ry="12" fill="#EAF7EE" stroke="#2E8B57" stroke-width="2"/>
+<text x="1030.0" y="96.0" font-family="DejaVu Sans,sans-serif" font-size="15" font-weight="bold" fill="#2E8B57" text-anchor="middle">SRAM 520 KB (both profiles)</text>
+<rect x="925.0" y="112.0" width="210.0" height="440.0" rx="10" ry="10" fill="#F8FAFC" stroke="#C4E3D0" stroke-width="2"/>
+<text x="1030.0" y="139.0" font-family="DejaVu Sans,sans-serif" font-size="0" font-weight="bold" fill="#C4E3D0" text-anchor="middle"></text>
+<text x="1030.0" y="159.0" font-family="DejaVu Sans,sans-serif" font-size="11.0" font-weight="normal" fill="#1F2937" text-anchor="middle">s_sram arena: pico2 224/192 KB</text>
+<text x="1030.0" y="174.0" font-family="DejaVu Sans,sans-serif" font-size="11.0" font-weight="normal" fill="#1F2937" text-anchor="middle">(56/48 x 4 KB); WeAct 224/184 KB</text>
+<text x="1030.0" y="189.0" font-family="DejaVu Sans,sans-serif" font-size="11.0" font-weight="normal" fill="#1F2937" text-anchor="middle">(56/46)</text>
+<text x="1030.0" y="204.0" font-family="DejaVu Sans,sans-serif" font-size="11.0" font-weight="normal" fill="#1F2937" text-anchor="middle">TLB floor 64 KB (16 frames) + pool</text>
+<text x="1030.0" y="219.0" font-family="DejaVu Sans,sans-serif" font-size="11.0" font-weight="normal" fill="#1F2937" text-anchor="middle">160/128 KB (160/120 WeAct)</text>
+<text x="1030.0" y="234.0" font-family="DejaVu Sans,sans-serif" font-size="11.0" font-weight="normal" fill="#1F2937" text-anchor="middle">24 KB SRAM cache globals: cached</text>
+<text x="1030.0" y="249.0" font-family="DejaVu Sans,sans-serif" font-size="11.0" font-weight="normal" fill="#1F2937" text-anchor="middle">app/lib globals + lib_hdr_t</text>
+<text x="1030.0" y="264.0" font-family="DejaVu Sans,sans-serif" font-size="11.0" font-weight="normal" fill="#1F2937" text-anchor="middle">48 x 2 KB SRAM page tables = 96 KB</text>
+<text x="1030.0" y="279.0" font-family="DejaVu Sans,sans-serif" font-size="11.0" font-weight="normal" fill="#1F2937" text-anchor="middle">(32 cover 32 MB window + L1/VMA)</text>
+<text x="1030.0" y="294.0" font-family="DejaVu Sans,sans-serif" font-size="11.0" font-weight="normal" fill="#1F2937" text-anchor="middle">32 KB swap bitmap (1 GB max)</text>
+<text x="1030.0" y="309.0" font-family="DejaVu Sans,sans-serif" font-size="11.0" font-weight="normal" fill="#1F2937" text-anchor="middle">process table 3 pico2 / 5 WeAct;</text>
+<text x="1030.0" y="324.0" font-family="DejaVu Sans,sans-serif" font-size="11.0" font-weight="normal" fill="#1F2937" text-anchor="middle">supervisors + mailbox at top</text>
+<text x="1030.0" y="339.0" font-family="DejaVu Sans,sans-serif" font-size="11.0" font-weight="normal" fill="#1F2937" text-anchor="middle">heap 32 KB ARM / 55,360 B (63,392 B</text>
+<text x="1030.0" y="354.0" font-family="DejaVu Sans,sans-serif" font-size="11.0" font-weight="normal" fill="#1F2937" text-anchor="middle">WeAct) RV; boot stack 8 KB</text>
+<path d="M300 180 L310 180" fill="none" stroke="#475569" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#arr)"/>
+<path d="M670 180 L690 180" fill="none" stroke="#475569" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#arr)"/>
+<text x="590.0" y="602.0" font-family="DejaVu Sans,sans-serif" font-size="12.0" font-weight="bold" fill="#7A4FB5" text-anchor="middle">PSRAM: none on pico2 / weact-rp2350 (PICO2_NO_PSRAM=1). The upstream 8 MB PSRAM map (L2 tables, app area, library windows, heap, swap) is reference only and disabled.</text>
+<text x="590.0" y="628.0" font-family="DejaVu Sans,sans-serif" font-size="11.4" font-weight="normal" fill="#475569" text-anchor="middle">Kernel code runs XIP from flash; .data, hot libtlb_smmu code and SRAM flash writer are copied to SRAM. Flash writes park Core 1 and run from SRAM.</text>
 </svg>

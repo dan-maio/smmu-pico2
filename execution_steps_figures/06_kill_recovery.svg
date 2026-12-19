@@ -56,5 +56,5 @@
 <text x="914" y="442" font-family="DejaVu Sans,sans-serif" font-size="14" font-weight="normal" fill="#334155" text-anchor="start">Flash app store + SD</text>
 <text x="914" y="461" font-family="DejaVu Sans,sans-serif" font-size="14" font-weight="normal" fill="#334155" text-anchor="start">remain intact across</text>
 <text x="914" y="480" font-family="DejaVu Sans,sans-serif" font-size="14" font-weight="normal" fill="#334155" text-anchor="start">reboot; process table,</text>
-<text x="914" y="499" font-family="DejaVu Sans,sans-serif" font-size="14" font-weight="normal" fill="#334155" text-anchor="start">pool and globals rebuilt.</text>
+<text x="914" y="499" font-family="DejaVu Sans,sans-serif" font-size="14" font-weight="normal" fill="#334155" text-anchor="start">pool rebuilt; cached globals restore from flash.</text>
 </svg>

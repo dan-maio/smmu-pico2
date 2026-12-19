@@ -1,19 +1,19 @@
-// exec of an app that uses libraries on the Pico 2 no-PSRAM port.
+// exec of an app that uses libraries on the no-PSRAM profiles.
 digraph shlibflow {
   graph [rankdir=TB, fontname="DejaVu Sans", nodesep=0.3, ranksep=0.25, bgcolor=white,
-         label="exec on Pico 2: libraries found by symbol and linked in the process SRAM pool block (no flash cache)", labelloc=t, fontsize=13];
+         label="exec on pico2 / weact-rp2350: libraries cached, linked into FK_APP or shared globally as FK_LIBSHARE", labelloc=t, fontsize=13];
   node  [shape=box, style="rounded,filled", fontname="DejaVu Sans", fontsize=10.5, margin="0.16,0.06"];
   edge  [fontname="DejaVu Sans", fontsize=9.5, color="#666666"];
 
-  rd    [label=<<b>exec app</b>: file read into the largest free block of the SRAM pool, slot chosen>, fillcolor="#dbe9f6", color="#4a78a8"];
-  miss  [label=<<b>1. Missing</b>: the app's undefined symbols the OS (or arm_sup/rv_sup) does not give>, fillcolor="#dbe9f6", color="#4a78a8"];
-  files [label=<<b>2. Library files</b> of the app's ISA on the card (*-arm.lib / *-riscv.lib, at most 24),<br/>read into the same pool block below the app file and module sets>, fillcolor="#f6dede", color="#a84a4a"];
+  rd    [label=<<b>exec app</b>: cache lookup in flash app store (pico2 1 MB / WeAct 12 MB); slot chosen>, fillcolor="#dbe9f6", color="#4a78a8"];
+  miss  [label=<<b>1. MISS: Missing</b>: the app's undefined symbols the OS (or arm_sup/rv_sup) does not give>, fillcolor="#dbe9f6", color="#4a78a8"];
+  files [label=<<b>2. Library files</b> of the app's ISA on the card (*-arm.lib / *-riscv.lib, dynamic list),<br/>copied once into the app store as <b>FK_LIBFILE</b> and read from XIP>, fillcolor="#f6dede", color="#a84a4a"];
   clos  [label=<<b>3. Closure</b>: each missing name from the first file that defines it,<br/>then that file's own imports, the same way (at most 15 libraries)>, fillcolor="#dbe9f6", color="#4a78a8"];
-  cls   [label=<<b>4. Classify</b>: a library that imports from the app, and every library that<br/>reaches one, is <b>per app</b>; the others are <b>shared</b>. Cycles make <b>units</b>>, fillcolor="#fff6c8", color="#b39400"];
-  chk   [label=<<b>5. Check layout</b>: linked code + lib_hdr_t/globals + app globals + heap + stack<br/>must fit below files_lo in the same block>, fillcolor="#fbe5cc", color="#c07a24"];
-  app   [label=<<b>6. Link</b> shared libraries as one group, then the app + per-app libraries<br/>(app last) with SCL load_split_set_no_init / load_split_no_init>, fillcolor="#dff0d8", color="#4f8a3c"];
-  setup [label=<<b>7. Shrink and start</b>: block shrinks to code + libraries/globals + heap + stack;<br/>constructors run dependency-first, then app_entry -&gt; main>, fillcolor="#dff0d8", color="#4f8a3c"];
-  run   [label=<<b>8. Run and exit</b>: syscalls/VRAM traps; at exit app destructors then<br/>libraries' in reverse; the process block and address space are freed>, fillcolor="#e8dff5", color="#7a5aa8"];
+  cls   [label=<<b>4. Classify</b>: app-importing libraries stay with the app; ordinary shared libraries<br/>link with the app in its FK_APP extent; marked <b>.unix_share</b> self-contained units<br/>become global <b>FK_LIBSHARE</b> (fixed VA 0x61B01000+, 4 MB window)>, fillcolor="#fff6c8", color="#b39400"];
+  app   [label=<<b>5. Link / stream</b>: app + ordinary libraries streamed into the FK_APP flash extent<br/>(measure_split_set_no_init / load_split_set_stream_no_init); FK_LIBSHARE linked once per ISA/build>, fillcolor="#fbe5cc", color="#c07a24"];
+  setup [label=<<b>6. Globals + launch</b>: globals and lib_hdr_t in the 24 KB SRAM cache region<br/>(FK_LIBSHARE fixed data mapped CoW at launch); heap + main stack blocks from the SRAM pool>, fillcolor="#dff0d8", color="#4f8a3c"];
+  run   [label=<<b>7. Run and exit</b>: code XIP from flash; syscalls/VRAM traps; constructors dependency-first,<br/>then app_entry -&gt; main; destructors reverse; heap/stack blocks freed, cache entry reused>, fillcolor="#e8dff5", color="#7a5aa8"];
 
-  rd -> miss -> files -> clos -> cls -> chk -> app -> setup -> run;
+  rd -> miss -> files -> clos -> cls -> app -> setup -> run;
+  rd -> run [label="cache hit", color="#047857", fontcolor="#047857"];
 }

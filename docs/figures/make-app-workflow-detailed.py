@@ -138,10 +138,10 @@ common_cards = [
     ]),
     ('2 · Discover shared libraries', C['yel_f'], C['yel_s'], [
         ('b', 'Look at the app’s undefined symbols that the OS / guest supervisor does not export. If none, no library scan is needed.'),
-        ('b', 'Scan FAT32 root for *-arm.lib or *-riscv.lib (up to 24 files), check ELF ET_REL and matching machine; read each candidate through lib_scan / libfile_get.'),
+        ('b', 'Scan FAT32 root for *-arm.lib or *-riscv.lib (dynamic file list, no fixed 24-file cap), check ELF ET_REL and matching machine; read each candidate through lib_scan / libfile_get.'),
         ('b', 'Build the closure: for each missing name pick the first library defining it, then its imports transitively. At most 15 libraries (kMaxLibs = 16 with the app taking one slot). Cycles are supported.'),
         ('b', 'Classify: a library that imports from the app (directly or through reachability) is per-app and is linked with the app; the rest are shared and are placed in groups called units.'),
-        ('b', 'On WeAct with flash cache ON, libfile_get copies each raw library file into the flash app store as FK_LIBFILE (key = name + size + CRC32), pins it during this link, and returns an XIP pointer. On Pico 2 the files are read directly into SRAM.'),
+        ('b', 'On both no-PSRAM profiles (flash_libfile_cache=1), libfile_get copies each raw library file into the flash app store as FK_LIBFILE (key = name + size + CRC32), pins it during this link, and returns an XIP pointer: 1 MB store at 0x10300000 on pico2, 12 MB at 0x10400000 on WeAct.'),
     ]),
     ('3 · SCL link (scl::reloc)', C['grn_f'], C['grn_s'], [
         ('b', 'Symbol resolution order: guest supervisor/OS exports first, then shared library units, then the group linked with the app, then the app itself last. __unix_sys is set to the OS table (or supervisor API pointer for a guest).'),
@@ -155,7 +155,7 @@ common_cards = [
         ('b', 'Guest path: Core 1 is taken offline from µOS++, ARCHSEL is switched on the fly, and the opposite-ISA supervisor runs on Core 1: rv_sup at 0x2007C000 (ARM root; its C++ runtime at 0x102F0000 flash) or arm_sup at 0x2007A000 (RISC-V root).'),
         ('b', 'Guest RPC: syscalls, file access, mmap, VRAM traps, SHM and flash data calls go through the 1 KB mailbox at 0x2007F000 to the Core 0 proxy thread; native apps call the OS directly or through traps.'),
         ('b', 'Execution order: libraries’ constructors dependency-first (lib_run_init), then app constructors (elf_run_init), then app_entry → crt0 → main(argc, argv); on exit app destructors/atexit then library destructors in reverse (lib_run_fini).'),
-        ('b', 'Every app gets a private VRAM address space (0x60000000–0x61EFFFFF, 31 MB) + global SHM at 0x61F00000 (1 MB); code cannot execute from VRAM.'),
+        ('b', 'Every app gets a private VRAM address space in the 32 MB window: 27 MB general private + 4 MB fixed shared-VA window 0x61B00000–0x61EFFFFF + 1 MB global SHM at 0x61F00000; code cannot execute from VRAM.'),
     ]),
 ]
 # draw common cards 2 columns
@@ -186,11 +186,11 @@ s.rect(colA_x, y, colA_w, 78, C['org_f'], C['org_s'], rx=12)
 s.text(colA_x+colA_w/2, y+38, 'WITH PSRAM — upstream PSRAM board (reference)', 24, 'bold', anchor='middle')
 s.text(colA_x+colA_w/2, y+62, '8 MB PSRAM, 16 MB flash; 256 MB window; PSRAM L2 pool + swap tier', 15, 'normal', C['muted'], anchor='middle')
 s.rect(colB_x, y, colB_w, 78, C['grn_f'], C['grn_s'], rx=12)
-s.text(colB_x+colB_w/2, y+38, 'WITHOUT PSRAM — Pico 2 (default lean)', 24, 'bold', anchor='middle')
-s.text(colB_x+colB_w/2, y+62, '4 MB flash; flash app cache OFF; flash data files OFF; pools 160/128 KB', 15, 'normal', C['muted'], anchor='middle')
+s.text(colB_x+colB_w/2, y+38, 'WITHOUT PSRAM — Pico 2 (default, streamed cache)', 23, 'bold', anchor='middle')
+s.text(colB_x+colB_w/2, y+62, '4 MB flash; 1 MB app store at 0x10300000; cache ON, data files OFF; pools 160/128 KB', 14.5, 'normal', C['muted'], anchor='middle')
 s.rect(colC_x, y, colC_w, 78, C['pur_f'], C['pur_s'], rx=12)
-s.text(colC_x+colC_w/2, y+38, 'WITHOUT PSRAM — WeAct RP2350B (flash cache ON)', 24, 'bold', anchor='middle')
-s.text(colC_x+colC_w/2, y+62, '16 MB flash; 12 MB app store; 24 KB SRAM cache globals; data files ON', 15, 'normal', C['muted'], anchor='middle')
+s.text(colC_x+colC_w/2, y+38, 'WITHOUT PSRAM — WeAct RP2350B (streamed cache + data files)', 22, 'bold', anchor='middle')
+s.text(colC_x+colC_w/2, y+62, '16 MB flash; 12 MB app store at 0x10400000; cache ON; data files ON; pools 160/120 KB', 14.5, 'normal', C['muted'], anchor='middle')
 y_cols = y + 100
 
 A = [
@@ -225,7 +225,7 @@ A = [
         ('b', 'Native apps: µOS++ thread bound to p->space (TLB address space); unpinned (affinity 0x3) so it can run on either core; scheduler SMP spinlock/IRQ/timer supply kernel services.'),
         ('b', 'Guest apps: Core 1 switches to the other ISA; supervisor enters guest loop, receives task slots from mailbox at 0x2007F000, forwards syscalls/VRAM traps through Core 0 guest-proxy thread.'),
         ('b', 'Runtime order on both: lib_run_init (each library’s .init_array in dependency order), elf_run_init (app .init_array), app_entry (crt0 sets __unix_sys then calls main(argc, argv)), then atexit, app .fini_array, lib_run_fini.'),
-        ('b', 'During run each VRAM access traps to libtlb_smmu: L1 → L2 page table walk, hardware-backed cache of 32 entries per core, 64 KB SRAM frames + microSD swap (or PSRAM fast tier on upstream).'),
+        ('b', 'During run each VRAM access traps to libtlb_smmu: L1 → L2 page table walk, hardware-backed cache of 32 entries per core, 128 KB SRAM frames (32) + PSRAM fast swap + microSD swap on upstream.'),
     ]),
     ('A6 · Exit and cache reuse', C['grn_f'], C['grn_s'], [
         ('b', 'Exit path (normal, sys_exit, kill): stop/destroy app-created µOS++ threads and objects; run destructors reverse; unregister .ARM.exidx ranges (dl_exidx_unregister) and free process heap-growth blocks.'),
@@ -239,54 +239,72 @@ A = [
         ('h', 'PSRAM (8 MB; 0x11000000 cached, 0x15000000 uncached):'),
         ('b', '0–512 KB: L2 page tables (256 × 2 KB = 256 MB window). 0x11080000–0x110FFFFF: 512 KB app area (256 KB code + 256 KB cached globals). 0x11100000 + slot×64 KB: library windows. ARM root: PSRAM heap area after windows. Then PSRAM swap tier to end of 8 MB.'),
         ('h', 'SRAM (520 KB):'),
-        ('b', 'Process pool: heap + main stack (+ thread stacks). On upstream PSRAM L2 tables are in PSRAM; on no-PSRAM profiles the same 32 L2 tables (64 KB) and 16/24 4 KB frames are in SRAM. Guest supervisor/mailbox occupy the top of RAM (0x2007A000/0x2007C000 + 0x2007F000).'),
+        ('b', 'Process pool: heap + main stack (+ thread stacks). Upstream L2 tables are in PSRAM; no-PSRAM profiles keep 48 x 2 KB tables (96 KB SRAM: 32 cover the 32 MB window, rest L1/VMA), shared arena 224/192 KB pico2 (224/184 WeAct; floor 64 KB = 16 frames), 24 KB cache globals. Guest supervisor/mailbox occupy the top of RAM.'),
     ]),
 ]
 
 B = [
-    ('B1 · Read app into the SRAM pool', C['org_f'], C['org_s'], [
-        ('b', 'No PSRAM: blk_take_largest(pool, 4096) reserves the whole largest free SRAM pool block as the loading area; p->blk points at it until the process exits.'),
-        ('b', 'fat32_read_file reads APP.ELF; the file is memmove’d to the top of the block (4-byte aligned) and the app code will be placed from the block start. File limit = largest free block − 1; pool sizes 160 KB ARM / 128 KB RISC-V on pico2.'),
-        ('b', 'The file must stay above placed code and module sets: if the ELF is too large for the remaining space, exec refuses with the required size and largest free block.'),
-        ('b', 'If the app has UNIX_CODE_IN_SRAM, the whole app is forced into a pool block and never cached; otherwise a no-PSRAM load uses this same block for code + libraries + globals + heap + stack.'),
+    ('B1 · Cache lookup (flash_app_cache = 1)', C['blue_f'], C['blue_s'], [
+        ('b', 'Both active no-PSRAM profiles stream cached apps. Pico 2 uses the 1 MB app store at 0x10300000–0x103FFFFF with flash_app_cache=1, flash_libfile_cache=1 and flash_data_files=0; cache-enabled needs >= 4 KB SRAM cache globals (profile sets 24 KB).'),
+        ('b', 'Key match for FK_APP: name hash (case-insensitive), file size + CRC32, ISA, build_id, and directory entry state/CRC valid. On a blank store s_dir_copy < 0 is treated as a miss so the first exec creates the directory.'),
+        ('b', 'Library validation: libfiles_same() re-reads each listed .lib from FAT32 and checks size + CRC; referenced FK_LIBSHARE entries must still exist. slot restriction: reserved[0] == 0 for all no-PSRAM apps (no per-slot FK_LIBUNIT entries).'),
+        ('b', 'Availability: the entry’s block in the 24 KB SRAM cache region must be reserved (s_blk_owned[i]); extent_running(entry) must be false (one running instance per app entry; a second simultaneous copy falls back to the normal loader).'),
+        ('m', 'return 1 = HIT (g_cache_hits++)    return 0 = MISS (g_cache_misses++)    return -1 = cache off/disabled → normal loader'),
     ]),
-    ('B2 · Read .lib files from the card', C['red_f'], C['red_s'], [
-        ('b', 'lib_scan scans FAT32 root for matching ISA suffix (*-arm.lib / *-riscv.lib), checks ELF ET_REL/machine, rejects malformed files with a message, and caps the candidate list at 24 files.'),
-        ('b', 'On pico2 flash_libfile_cache=1: raw .lib files are copied once into the 1 MB app store as FK_LIBFILE extents and pinned during linking; lib_scan reads them from flash XIP, so no library file consumes the 128 KB SRAM block.'),
-        ('b', 'The closure finds at most 15 libraries; each file’s globals/imports are classified as per-app or shared exactly as in the common step. Unresolved imports are reported at link time.'),
-        ('b', 'Data files and flash app code cache are disabled on pico2 (flash_app_cache=0, flash_data_files=0); the 1 MB app store at 0x10300000 is used for FK_LIBFILE library-file copies (flash_libfile_cache=1).'),
+    ('B2a · HIT — run existing entry', C['grn_f'], C['grn_s'], [
+        ('b', 'cache_lookup returns cache_hit_t {flash_dir_ent ent, flash_obj_hdr hdr, idx}; cache_start(slot, filename, hit, nd, guest) is called directly. No library scan and no linking are performed.'),
+        ('b', 'Allocate the process heap block and main stack block from the SRAM pool via proc_take_sram(p, nd.heap, nd.stack); the app’s globals block was reserved separately in the 24 KB SRAM cache region. If unavailable, fall back to the normal loader.'),
+        ('b', 'Get data_blk = cache_data_addr(ent.data_blk): address in the 24 KB SRAM cache region on both profiles. Copy h.data_bytes initial globals from the flash extent to data_blk and zero the remaining h.data_bytes_mem bytes (.bss).'),
+        ('b', 'cache_setup fills lib_hdr_t (sys = &g_unix_api native or 0 guest), populates rt[] offsets from h.libs[], records unwind ranges and registers exidx; sets p->from_flash=true, code_base = app store base + extent + code_off, code_len, globals_blk/len, and stack/globals pointers.'),
+        ('b', 'On success proc_launch starts it; for a guest, fixed-VA FK_LIBSHARE units are mapped at their share_va after tlb_space_init. If cache_setup finds a missing unit it returns 1 and falls back to rebuilding/loading normally.'),
     ]),
-    ('B3 · Check the single-block fit', C['yel_f'], C['yel_s'], [
-        ('b', 'Compute app code/data with elf_split_bytes; add per-app library code/data and shared library code/data quotas with lib_split_bound; account for lib_hdr_t and 64-byte alignment slack per library.'),
-        ('b', 'Final block layout: shared library code | lib_hdr_t + shared library globals | per-app libs + app code | app + per-app globals | heap | main stack. All must end below files_lo (app + module sets + library files).'),
-        ('b', 'If code_sz == 0 or total > files_lo, exec fails with "needs N bytes of SRAM ... but only M bytes fit below its files and library files"; the app is not launched.'),
-        ('b', 'Stack/heap fields are capped at 64 KB / pool size; sizing is deterministic and reported by exec on failure and by free for ongoing pool use.'),
+    ('B2b · MISS — build cache entry', C['yel_f'], C['yel_s'], [
+        ('b', 'In proc_spawn_cached_nopsram, read APP.ELF into a pool workspace sized file + 2 x module_set + local slack, validate ELF/machine, compute elf_needs; if UNIX_CODE_IN_SRAM or no workspace, fall back to the normal full-SRAM loader.'),
+        ('b', 'lib_scan runs with libfile_get on the flash store: needed raw .lib files are copied to FK_LIBFILE extents first if not already cached. Ordinary unmarked libraries are linked with the app into its FK_APP extent; self-contained .unix_share units are linked once globally as FK_LIBSHARE.'),
+        ('b', 'Allocate the globals block from the 24 KB SRAM cache area (data_mem includes lib_hdr_t + app/library data; if full, cache_evict_one drops the oldest non-running FK_APP and frees its block). Code is streamed to flash via measure_split_set_no_init / load_split_set_stream_no_init, so no full code buffer is needed.'),
+        ('b', 'app_link/unit_get link the app + ordinary libraries for flash address app store base + extent + code_off (data at data_blk + kLibHdrBytes); record h fields; allocate p->blk heap and stack_blk from the pool; write extent + directory entry; set s_blk_owned[new_idx] = true; cache_setup.'),
+        ('b', 'If any step fails or the flash park/write fails, temp buffers are freed and exec falls back to the normal SRAM loader (no broken entry is added); old same-name cache entries are dropped in the same directory write.'),
     ]),
-    ('B4 · Link everything in the block', C['grn_f'], C['grn_s'], [
-        ('b', 'Two SCL link stages inside the process block: (1) lib_link_shared links shared libraries as one group with reloc::load_split_set_no_init at code offset code_sz; their globals start after lib_hdr_t in the block.'),
-        ('b', '(2) elf_load / app_link links the app + per-app libraries in another reloc::load_split_set_no_init group (load_split_no_init if no libraries); the app is last so imports resolve to libraries first.'),
-        ('b', 'link_resolve searches OS exports, then shared group module_set, then app group; libunix __unix_sys is set to &hdr->sys for libraries and to &g_unix_api (or guest supervisor pointer) for the app.'),
-        ('b', 'Arm exidx tables are sorted and registered with dl_exidx_register; runtime metadata (p->init_base/fini_base, lib_hdr->rt[], p->nux/ux[]) is stored in proc_slot_t.'),
+    ('B3 · Write FK_APP extent to the 1 MB app store', C['red_f'], C['red_s'], [
+        ('m', 'Extent @ 0x10300000..0x103FFFFF: [4 KB header][linked code (XIP) ...][initial globals image ...]'),
+        ('b', 'flash_obj_hdr: magic, header_bytes, name, kind=FK_APP, ISA, file size/CRC, build_id, code_off=4 KB, code_bytes, data_off (4 KB aligned), data_bytes=data_mem, data_blk (biased SRAM cache offset), data_bytes_mem, entry_off, app_data_bytes, lib_data_off, lib_hdr_off, init/fini ranges, app/lib exidx, unix_sys_off/has_unix_sys, needs, libs[16] rt offsets, nlibfiles + names/sizes/CRCs, slot=0, nunits=0, crc.'),
+        ('b', 'Store writes: flash_txn_begin parks Core 1 and locks flash; SRAM-resident mu_flash_run erases/programs header, code and data sectors using 4 KB staging; flash_txn_end re-enters XIP. Two alternating 16 KB directory copies (253 usable entries each) are CRC-checked; the new entry is written last in the new copy.'),
+        ('b', 'Directory entry: magic/state=live/kind/ISA/name_hash/key_size/key_crc/key_build/extent/extent_bytes/data_blk/data_bytes/generation/reserved[0]=0/crc. Extent allocation is first-fit 4 KB aligned; when full, oldest non-running FK_APP (then FK_LIBFILE/FK_LIBSHARE) is evicted and retried.'),
+        ('b', 'Last 4 KB of the store is the writer scratch/test sector; power-cut metadata keeps the old directory copy valid if a write is interrupted. On Pico 2 the 1 MB store holds streamed app code, raw .lib copies and FK_LIBSHARE units; data files (FK_DATA) are disabled and flash put refuses.'),
     ]),
-    ('B5 · Record and shrink', C['blue_f'], C['blue_s'], [
-        ('b', 'proc_slot_t fields filled: code_base/code_len/entry_off, from_flash=false, globals_blk=null, lib_hdr pointer, heap_lo/heap_hi (app_heap_init on ARM root or raw bounds), stack_lo = p->blk + total − stack_sz, stack_sz, tstack_sz.'),
-        ('b', 'The block is shrunk with blk_shrink(pool, p->blk, total) so the dead file/module-set area returns to the pool; total = placed code/libs/globals + heap + main stack.'),
-        ('b', 'The address space / TLB space is initialized and the process name/pid/args/tty ring are prepared; p->is_elf = true.'),
-        ('b', 'No pointers to the file or module sets are kept after this step; the stored run addresses stay valid for the life of the process.'),
+    ('B4 · Prepare globals and SRAM pool', C['blue_f'], C['blue_s'], [
+        ('b', 'HIT path copied the initial globals image from the flash extent into the entry’s reserved 24 KB SRAM cache block and zeroed .bss. MISS path already linked globals into that block; both paths now have data_blk ready.'),
+        ('b', 'proc_take_sram allocates the heap block and main stack block from the SRAM pool (160 KB ARM / 128 KB RISC-V on pico2) — only heap + main stack, because code is in flash and globals are in the cache block.'),
+        ('b', 'cache_setup sets p->globals_blk=data_blk, globals_len=data_bytes_mem, p->stack_blk=stack_blk, stack_lo/stack_sz, tstack_sz, from_flash=true, flash_extent=e.extent, code_base = app store base + e.extent + h.code_off.'),
+        ('b', 'p->is_elf=true; app init/fini bases are data_blk_addr + h.app_init/fini_off; lib_hdr_t is inside data_blk when h.slot==0 and h.nlibs>0; lib_run_init/lib_run_fini use hdr->rt[]. Fixed-VA shared units keep their __unix_sys word at 0x61B00000 mapped at launch.'),
+        ('b', 'The 24 KB SRAM cache region is a separate static array; its block remains owned by the cache entry across runs (s_blk_owned) and is not part of the process pool blocks, so exiting the app does not free it.'),
     ]),
-    ('B6 · Run and free', C['pur_f'], C['pur_s'], [
-        ('b', 'proc_launch starts a native µOS++ thread or a guest task. Libraries’ constructors run in dependency order, then app constructors, then app_entry → main; syscalls and VRAM traps behave identically to the PSRAM path.'),
-        ('b', 'On normal exit, sys_exit or kill: app destructors, atexit, library destructors reverse; threads created by app are stopped/destroyed; dl_exidx registrations removed.'),
-        ('b', 'elf_release frees the single SRAM pool block (code + libs + globals + heap + stack), the address space/ASID and process slot; no cached flash entry or persistent globals block exists to retain.'),
-        ('b', 'Repeating exec re-reads and re-links the app and its library files from the SD card every time (unless UNIX_CODE_IN_SRAM still uses the same SRAM load path).'),
+    ('B5 · Run code in place from flash (XIP)', C['pur_f'], C['pur_s'], [
+        ('b', 'Code executes in place from the 4 MB QSPI flash XIP window (kernel image ends 0x100ec22c ARM / 0x100fde08 RISC-V with 58 seeds; rv_sup_xip at 0x102F0000; app store at 0x10300000). No RAM copy of code is made for a cache hit.'),
+        ('b', 'Globals are in the 24 KB SRAM cache block; heap and stacks are in the SRAM pool. p->from_flash=true identifies the slot; extents in the app store are read-only at runtime and never modified while running (flash rm/put refuse entries with extent_running).'),
+        ('b', 'Guest apps run from the same flash extent on Core 1 after ISA switch; rv_sup_xip at 0x102F0000 (ARM root) provides RISC-V C++ runtime from flash; arm_sup at 0x2007A000 lives in SRAM on the RISC-V root. Syscalls/RPC use the mailbox at 0x2007F000.'),
+        ('b', 'Constructors: lib_run_init runs each library’s .init_array in dependency order (from hdr->rt or h.libs offsets); elf_run_init runs app init_array; app_entry -> crt0 -> main; destructors reverse.'),
+        ('b', 'Cache hits skip all flash writes and linking; only the initial globals copy into SRAM and small bookkeeping run per exec, making repeated launches fast.'),
+    ]),
+    ('B6 · Exit and persistence', C['grn_f'], C['grn_s'], [
+        ('b', 'On exit/kill: destructors run, dl_exidx ranges unregistered, app-created µOS++ threads/objects destroyed; elf_release frees the heap/stack pool blocks, TLB space and process slot. p->globals_blk is the cache entry block and is not freed here.'),
+        ('b', 'The directory entry and its SRAM cache globals block remain reserved (s_blk_owned=true) across process runs; the code extent stays in flash. A later exec of the same app finds a HIT and reuses it.'),
+        ('b', 'Across reboot/power cycle: flash_store_init computes build_id, dir_load picks the newest valid directory copy, and reserves globals blocks for all FK_APP entries (up to 48); cache hits survive reset as long as firmware build id and file/library CRCs match.'),
+        ('b', 'Invalidation/eviction: changed file/library CRC or build_id => miss and new entry (old dropped); cache_evict_one drops oldest non-running FK_APP when globals area/directory full; extent_alloc drops entries when store full; flash clear / lib rm removes entries; flash rm refuses running extent.'),
+    ]),
+    ('Fallback on Pico 2', C['yel_f'], C['yel_s'], [
+        ('b', 'Fallback to the normal full-SRAM loader happens when: flash_app_cache=0; UNIX_CODE_IN_SRAM flag set; flash not ready/directory invalid and cache build fails; no SRAM workspace/globals/pool block; app link or flash transaction fails.'),
+        ('b', 'The loader reads APP.ELF into the largest free pool block, links app + needed libraries there (collectively the placed code/globals/first heap block), and takes the main stack as a separate pool block.'),
+        ('b', 'Fallback library files still come from the card or FK_LIBFILE cache; .unix_share self-contained units can still be FK_LIBSHARE if the flash store works. The process pool is 160 KB ARM / 128 KB RISC-V (pico2).'),
+        ('b', 'No PSRAM and no PSRAM fallback: L2 tables and frames are in SRAM; SD cold swap is optional. Data files are disabled on pico2: flash put refuses and sys_flash_map returns NULL.'),
     ]),
     ('Where things live — WITHOUT PSRAM / Pico 2 (expanded map)', '#ffffff', '#64748b', [
-        ('h', 'SRAM pool (160 KB ARM / 128 KB RISC-V; 3 slots):'),
-        ('b', 'One contiguous block per process: app code + linked shared/per-app library code + lib_hdr_t and library globals + app globals + heap + main stack. Second-thread stacks are separate pool blocks taken at thread_create. Block freed on exit.'),
         ('h', 'FLASH (4 MB, 0x10000000–0x103FFFFF):'),
-        ('b', 'Kernel image + rv_sup_xip at 0x102F0000 (ARM root) + seeded apps/libs. 1 MB app store at 0x10300000–0x103FFFFF caches FK_LIBFILE .lib files (flash_libfile_cache=1); app code cache and data files are disabled (flash_app_cache=0, flash_data_files=0).'),
+        ('b', 'Kernel image ends 0x100ec22c ARM / 0x100fde08 RISC-V (58 seeds), rv_sup_xip 33,864 B at 0x102F0000 (ARM root), 1 MB app store at 0x10300000–0x103FFFFF for FK_APP/FK_LIBFILE/FK_LIBSHARE extents; data files disabled (flash_data_files=0).'),
+        ('h', 'SRAM (520 KB):'),
+        ('b', 'SRAM arena 224 KB ARM / 192 KB RISC-V (56/48 x 4 KB frames idle; floor 64 KB + pool 160/128 KB); 24 KB cache-globals region (FK_APP globals + lib_hdr_t); 48 x 2 KB page tables (96 KB SRAM: 32 window + L1/VMA); 32 KB swap bitmap; max_procs 3, defaults 8/4/2 KB, uos_threads_per_proc 1.'),
         ('h', 'Other resources:'),
-        ('b', 'No PSRAM (PICO2_NO_PSRAM=1): L2 tables (32 × 2 KB) and 16 × 4 KB TLB frames are in SRAM; swap is raw microSD Partition 2 (optional); VRAM window 32 MB (31 MB private + 1 MB SHM at 0x61F00000).'),
+        ('b', 'No PSRAM (PICO2_NO_PSRAM=1); 32 MB VRAM window (27 MB general private + 4 MB fixed shared-VA + 1 MB SHM at 0x61F00000); optional raw SD swap Partition 2.'),
     ]),
 ]
 
@@ -300,16 +318,16 @@ Ccards = [
     ]),
     ('C2a · HIT — run existing entry', C['grn_f'], C['grn_s'], [
         ('b', 'cache_lookup returns cache_hit_t {flash_dir_ent ent, flash_obj_hdr hdr, idx}; cache_start(slot, filename, hit, nd, guest) is called directly. No library scan and no linking are performed.'),
-        ('b', 'Allocate p->blk = blk_alloc(pool(), nd.heap + nd.stack) for heap + main stack only; if the globals block was invalid or pool full, return fallback to normal loader.'),
-        ('b', 'Get data_blk = cache_data_addr(ent.data_blk): SRAM cache address (biased offset) on no-PSRAM WeAct, PSRAM cache-data address on upstream. Copy h.data_bytes initial globals from flash extent data_off to data_blk and zero the remaining h.data_bytes_mem bytes (.bss).'),
+        ('b', 'Allocate the heap block and main stack block via proc_take_sram(p, nd.heap, nd.stack); if a pool block is unavailable, return fallback to the normal loader.'),
+        ('b', 'Get data_blk = cache_data_addr(ent.data_blk): address in the 24 KB SRAM cache region on both no-PSRAM profiles (upstream: PSRAM cache-data address). Copy h.data_bytes initial globals from flash extent data_off to data_blk and zero the remaining h.data_bytes_mem bytes (.bss).'),
         ('b', 'cache_setup fills lib_hdr_t: sys = &g_unix_api (native) or 0 (guest), copies any unit globals into slot window (upstream), populates rt[] offsets from h.libs[], records unwind ranges and registers exidx; sets p->from_flash=true, code_base = kAppStoreBase+extent+code_off, code_len=file_size, globals_blk/len.'),
         ('b', 'On success proc_launch starts it; if cache_setup finds a missing unit it returns 1, cache_unsetup is called and the exec falls back to rebuilding/loading normally.'),
     ]),
     ('C2b · MISS — build cache entry', C['yel_f'], C['yel_s'], [
         ('b', 'In proc_spawn_cached_nopsram, read APP.ELF into a pool workspace sized file + 2 × module_set + local slack, validate ELF/machine, compute elf_needs; if UNIX_CODE_IN_SRAM or no workspace, fall back to the normal full-SRAM loader.'),
-        ('b', 'lib_scan runs with libfile_get on the flash store: needed raw .lib files are copied to FK_LIBFILE extents first if not already cached. Then all libraries are marked non-shared / linked with the app (no FK_LIBUNIT, no PSRAM library window in no-PSRAM cache mode).'),
-        ('b', 'Allocate code_buf from the SRAM pool (code size of app + all needed libs + 64 B slack each) and a globals block from the 24 KB SRAM cache area (data_mem includes lib_hdr_t + app/library data; if full, cache_evict_one drops the oldest non-running FK_APP and frees its block).'),
-        ('b', 'app_link with reloc::load_split_set_no_init links app + all libraries for flash address kAppStoreBase + extent + code_off; data starts at data_blk + kLibHdrBytes. Record h fields; free code_buf; allocate p->blk heap+stack from the pool; write extent; add directory entry; set s_blk_owned[new_idx] = true; cache_setup.'),
+        ('b', 'lib_scan runs with libfile_get on the flash store: needed raw .lib files are copied to FK_LIBFILE extents first if not already cached. Ordinary libraries are linked with the app into FK_APP (no FK_LIBUNIT / no PSRAM window); self-contained .unix_share units become global FK_LIBSHARE.'),
+        ('b', 'Stream code with measure_split_set_no_init / load_split_set_stream_no_init (no full code buffer) into the app-store extent, and allocate a globals block from the 24 KB SRAM cache area (data_mem includes lib_hdr_t + app/library data; if full, cache_evict_one drops the oldest non-running FK_APP and frees its block).'),
+        ('b', 'app_link links app + ordinary libraries for flash address app store base + extent + code_off (data at data_blk + kLibHdrBytes); unit_get links FK_LIBSHARE units once globally. Record h fields; allocate heap + stack pool blocks; write extent; add directory entry; set s_blk_owned[new_idx] = true; cache_setup.'),
         ('b', 'If any step fails or the flash park/write fails, the temp buffers are freed and the exec falls back to the normal SRAM loader (no broken entry is added); the old same-name cache entries are dropped in the same directory write.'),
     ]),
     ('C3 · Write FK_APP extent to the 12 MB app store', C['red_f'], C['red_s'], [
@@ -318,12 +336,12 @@ Ccards = [
         ('b', 'Store writes: flash_txn_begin parks Core 1 and locks flash; SRAM-resident mu_flash_run erases/programs header, code and data sectors using 4 KB staging; flash_txn_end re-enters XIP. Two alternating 16 KB directory copies (253 entries each) are CRC-checked; the new entry is written last in the new copy.'),
         ('b', 'Directory entry: magic/state=live/kind/ISA/name_hash/key_size/key_crc/key_build/extent/extent_bytes/data_blk/data_bytes/generation/reserved[0]=slot/crc. Extent allocation is first-fit 4 KB aligned; when full, oldest non-running FK_APP (then FK_LIBFILE/FK_LIBUNIT) is evicted and retried.'),
         ('b', 'Last 4 KB of the store is the writer scratch/test sector (flash test); power-cut metadata makes the old directory copy remain valid if a write is interrupted. Data files use the same extent allocator and directory (FK_DATA).'),
-        ('b', 'On WeAct this 12 MB store is also used for flash put data files and FK_LIBFILE copies; on Pico 2 the whole store is disabled/reserved.'),
+        ('b', 'On WeAct this 12 MB store is also used for flash put data files and FK_LIBFILE copies; on Pico 2 the 1 MB store at 0x10300000 holds FK_APP/FK_LIBFILE/FK_LIBSHARE entries and data files are disabled.'),
     ]),
     ('C4 · Prepare globals and SRAM pool', C['blue_f'], C['blue_s'], [
         ('b', 'HIT path copied the initial globals image from the flash extent into the entry’s reserved SRAM cache block and zeroed .bss. MISS path already linked globals into that block; both paths now have data_blk ready.'),
-        ('b', 'Allocate the process block p->blk = blk_alloc(pool(), nd.heap + nd.stack) from the SRAM pool (160 KB ARM / 120 KB RISC-V on WeAct) — only heap + main stack, because code is in flash and globals are in the cache block.'),
-        ('b', 'cache_setup sets p->globals_blk=data_blk, globals_len=data_bytes_mem, p->blk_len=heap+stack, p->stack_lo=p->blk+heap, p->stack_sz=stack, p->tstack_sz=thread_stack, p->from_flash=true, p->flash_extent=e.extent, p->code_base = kAppStoreBase + e.extent + h.code_off.'),
+        ('b', 'proc_take_sram allocates the heap block and main stack block from the SRAM pool (160 KB ARM / 120 KB RISC-V on WeAct) — only heap + main stack, because code is in flash and globals are in the cache block.'),
+        ('b', 'cache_setup sets p->globals_blk=data_blk, globals_len=data_bytes_mem, p->stack_blk/stack_lo/stack_sz, p->tstack_sz, p->from_flash=true, p->flash_extent=e.extent, p->code_base = app store base + e.extent + h.code_off.'),
         ('b', 'p->is_elf=true; app init/fini bases are data_blk_addr + h.app_init/fini_off; lib_hdr_t is inside data_blk when h.slot==0 and h.nlibs>0; lib_run_init/lib_run_fini use hdr->rt[].'),
         ('b', 'The 24 KB SRAM cache region is a separate static array; its block remains owned by the cache entry across runs (s_blk_owned) and is not part of p->blk, so exiting the app does not free it.'),
     ]),
@@ -342,17 +360,17 @@ Ccards = [
         ('b', 'No SWAP/PSRAM cache is involved; flash app cache code and data are unaffected by SD swap cleanup.'),
     ]),
     ('Fallback + flash data files (WeAct only)', C['yel_f'], C['yel_s'], [
-        ('b', 'Fallback to normal full-SRAM loader happens when: flash_app_cache=0; UNIX_CODE_IN_SRAM flag set; flash not ready/directory invalid and cache build fails; no SRAM workspace/code buffer/pool block; no globals block after eviction; app link or flash transaction fails.'),
-        ('b', 'If a cache_build attempted write fails, temp code/data buffers are freed; the caller returns kProcCacheFallback and proc_spawn re-runs the Pico 2-style path (read file into pool largest block, link app + libs in SRAM).'),
+        ('b', 'Fallback to the normal full-SRAM loader happens when: flash_app_cache=0; UNIX_CODE_IN_SRAM flag set; flash not ready/directory invalid and cache build fails; no SRAM workspace/pool block; no globals block after eviction; app link or flash transaction fails.'),
+        ('b', 'If a cache_build attempted write fails, temp buffers are freed; the caller returns kProcCacheFallback and proc_spawn runs the normal full-SRAM loader (read file into the largest pool block, link app + needed libs in SRAM; main stack is a separate pool block).'),
         ('b', 'Data files (FLASH_DATA_FILES=1 on WeAct): flash put FILE [NAME] streams FAT32 file in 4 KB chunks into an FK_DATA extent (no whole-file SRAM/PSRAM buffer), CRC32 computed streaming; flash rm NAME drops it unless running; flash check verifies bytes/CRC.'),
         ('b', 'Apps access data files: sys_flash_map(name,&size) returns pointer in flash XIP; sys_flash_mmap(name,&size) maps read-only VRAM via TLB_MAP_DIRECT; sys_flash_mmap_rw makes a private copy-on-write VRAM view. All return NULL if missing; on Pico 2 flash_data_find returns false and flash put refuses.'),
-        ('b', 'Data files use the same directory/extent store as cache entries; 12 MB store at 0x10400000–0x10FFFFFF on WeAct; Pico 2 has 1 MB reserved at 0x10300000 with both features disabled.'),
+        ('b', 'Data files use the same directory/extent store as cache entries; 12 MB store at 0x10400000–0x10FFFFFF on WeAct; Pico 2 has a 1 MB store at 0x10300000 for the active app-cache/libfile/share extents, with data files disabled.'),
     ]),
     ('Where things live — WITHOUT PSRAM / WeAct (expanded map)', '#ffffff', '#64748b', [
         ('h', 'FLASH APP STORE (12 MB at 0x10400000–0x10FFFFFF):'),
         ('b', 'FK_APP: linked app + all needed libraries code (XIP) + initial globals image; FK_LIBFILE: raw .lib file copies; FK_DATA: flash put data files; directory copies 16 KB ×2; scratch last 4 KB. Kernel image ends well below 0x10400000; rv_sup_xip still at 0x102F0000.'),
         ('h', 'SRAM (520 KB):'),
-        ('b', '24 × 4 KB VRAM frames (96 KB); 32 × 2 KB L2 tables (64 KB) giving 32 MB window; 32 KB swap bitmap; 24 KB cache-globals region (FK_APP globals + lib_hdr_t); SRAM process pool 160 KB ARM / 120 KB RISC-V (heap + stack for cached apps; full globals/code/heap/stack for uncached/fallback apps); max_procs 5, defaults 12/6/3 KB, uos_threads_per_proc 2.'),
+        ('b', 'Shared SRAM arena 224 KB ARM / 184 KB RISC-V (56/46 x 4 KB frames idle; floor 64 KB + pool 160/120 KB); 48 x 2 KB SRAM page tables (96 KB: 32 for the 32 MB window + L1/VMA); 32 KB swap bitmap; 24 KB cache-globals region (FK_APP globals + lib_hdr_t); max_procs 5, defaults 12/6/3 KB, uos_threads_per_proc 2.'),
         ('h', 'Other:'),
         ('b', 'No PSRAM; UART0 GPIO0/1, LED GPIO25, microSD SPI0 GPIO16–19 @12 MHz; 32 MB VRAM window with SHM at 0x61F00000; optional raw SD swap Partition 2.'),
     ]),
@@ -362,8 +380,8 @@ Ccards = [
 # Runtime details (VRAM / Soft-TLB / SMMU) after the three memory-path columns
 runtime_cards = [
     ('1 · VRAM window (expanded)', C['blue_f'], C['blue_s'], [
-        ('b', 'Window base 0x60000000. On pico2 and weact (no PSRAM) VRAM_WINDOW_MB=32: 0x60000000–0x61FFFFFF = 31 MB private per ASID + top 1 MB global SHM at 0x61F00000–0x61FFFFFF. On upstream PSRAM builds the 256 MB window uses PSRAM L2 pool (256 MB).'),
-        ('b', 'Per process: tlb_space_t has a 1 KB L1 directory, VMAs and ASID; each ASID gives a private 0x60000000–0x61EFFFFF range; SHM region is ASID 0 and mapped identically in every process at window_base + window_size − 1 MB.'),
+        ('b', 'Window base 0x60000000. On pico2 and weact (no PSRAM) VRAM_WINDOW_MB=32: 0x60000000–0x61FFFFFF = 27 MB general private per ASID + 4 MB fixed shared-VA 0x61B00000–0x61EFFFFF + top 1 MB global SHM at 0x61F00000–0x61FFFFFF. Upstream PSRAM builds used the 256 MB window.'),
+        ('b', 'Per process: tlb_space_t holds an ASID plus pointers to an on-demand L1 table and VMA table (2 KB tables from the shared 48-table SRAM pool); each ASID has its private 0x60000000–0x61AFFFFF range; fixed shared-VA libs use 0x61B00000–0x61EFFFFF; SHM is ASID 0 at 0x61F00000.'),
         ('b', 'User APIs: mmap/munmap/mprotect/msync/madvise/vmalloc/vfree/tlb_shm_open/close/unlink; sys_vmalloc adds guard pages; malloc/new ≥ 8 KB (malloc_vram_threshold=8192) goes through tlb_hybrid_memory_resource -> tlb_vmalloc_global; smaller allocations use SRAM heap.'),
         ('b', 'Linker .vram_data/.vram_bss live in VRAM (kernel scratch g_kbuf_vram 1 MB in this port; vtest maps 1 MiB new[]/delete[] + 1 MiB .vram_bss). Code can never execute from VRAM; only Flash (XIP) or SRAM.'),
         ('b', 'A data file in flash can be mapped into VRAM with TLB_MAP_DIRECT (read-only pages copied from flash on first touch; writable view is copy-on-write and goes to swap when evicted).'),
@@ -382,14 +400,14 @@ runtime_cards = [
         ('b', 'free prints Soft-TLB stats: hits, misses, shootdowns, swaps out/in; sys_cycles/getcpu counters are available to apps.'),
     ]),
     ('4 · Page tables: L1 -> L2 (expanded)', C['grn_f'], C['grn_s'], [
-        ('b', 'Two-level demand paging: L1 directory (1 KB = 256 × 4-byte pointers, one per 1 MB); VA split = L1 index (5 bits for 32 MB / 8 bits for 256 MB) + L2 index (8 bits) + 12-bit offset inside 4 KB page.'),
+        ('b', 'Two-level demand paging: L1 table (256 entries, 1.5 KB payload in a 2 KB table, one per 1 MB); VA split = L1 index (5 bits for 32 MB / 8 bits for 256 MB upstream) + L2 index (8 bits) + 12-bit offset inside 4 KB page.'),
         ('b', 'Each L2 table is 2 KB (256 × 8-byte PTEs): frame index + present/dirty/accessed/protection bits. Allocated lazily on first touch in a 1 MB region, freed when a space is destroyed; bitmap in tlb_core.c tracks pool usage.'),
-        ('b', 'No-PSRAM setup: tlb_uos_smp_init sets tc.l2_pool = g_l2_sram (static SRAM array), tc.nl2_tables = TLB_SRAM_L2_TABLES = 32, window_size = 32 MB. Pool = 32 × 2 KB = 64 KB SRAM (same on pico2 and weact).'),
+        ('b', 'No-PSRAM setup: tlb_uos_smp_init sets tc.l2_pool = g_l2_sram (static SRAM array), tc.nl2_tables = L2_TABLES = 48, window_size = 32 MB. Pool = 48 × 2 KB = 96 KB SRAM on both pico2 and weact: 32 tables cover the 32 MB window, the rest hold per-space L1/VMA tables.'),
         ('b', 'With PSRAM: pool at 0x11000000, 256 × 2 KB = 512 KB PSRAM, window 256 MB. Dense/sparse mappings both cheap; L1 entries for unused 1 MB chunks stay null and cost no L2 table.'),
         ('b', 'SHM lives in the top 1 MB of the window (global ASID 0 space), separate from private mappings; page tables are copied/updated under the TLB lock.'),
     ]),
     ('5 · Frames + swap + emulate/return (expanded)', C['pur_f'], C['pur_s'], [
-        ('b', 'Physical frame pool: s_frames[FRAMES_KB] in SRAM; nframes = FRAMES_KB >> 2. pico2: 16 × 4 KB = 64 KB; weact: 24 × 4 KB = 96 KB; upstream PSRAM config: 128 KB / 32 frames. Frames are the only hot resident physical VRAM pages.'),
+        ('b', 'Physical frame pool: shared SRAM arena s_sram, floor frames_min_kb = 64 KB (16 frames), max frames borrowed from pool space: pico2 ARM 224 KB / 56 frames, RV 192 KB / 48; WeAct ARM 224 KB / 56, RV 184 KB / 46. Upstream PSRAM config: 128 KB / 32 fixed frames. Frames are the only hot resident physical VRAM pages.'),
         ('b', 'Clock-LRU eviction (tlb_core.c): sweep reference bits; pick unaccessed victim. Dirty page -> write to backing store; clean page or direct flash-data page -> drop without writeback.'),
         ('b', 'Backing hierarchy (UNIX_SWAP_KIND = TLB_SWAP_TIERED): with PSRAM, a fast PSRAM swap tier (5.5 MB ARM / 6.5 MB RISC-V at uncached 0x15000000 alias via QMI DMA) then raw microSD Partition 2; without PSRAM (pico2/weact) only raw SD Partition 2 over SPI0 GPIO16–19 @ 12 MHz.'),
         ('b', 'Boot cleans swap metadata; SD swap is optional — if Partition 2 is absent, no swap backend exists and only the SRAM frames hold dirty pages (app writes beyond capacity fail or are dropped depending on flags).'),

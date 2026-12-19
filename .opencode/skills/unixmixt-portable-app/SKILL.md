@@ -73,10 +73,13 @@ rules). Read that too for build addresses, profiles and commit bookkeeping.
    in blocks with `sys_vread`/`sys_vwrite` (one call per tile/block, not
    per element). Keep tile/block buffers, small tables and stacks in SRAM.
    Watch the pico2 pool (160 KB ARM / 128 KB RISC-V) and `weact-rp2350`
-   pool (160 / 120 KB) plus 24 KB SRAM cache globals. `app file <= pool-1`;
-   seeded `.lib <= 1 MB`; total linked code+libs+globals+heap+stack must fit
-   at `exec`. On WeAct cached apps run code XIP from flash and globals in
-   the 24 KB SRAM cache region; pico2 always SRAM pool.
+   pool (160 / 120 KB) plus 24 KB SRAM cache globals. On both profiles the
+   active streamed flash cache runs cached app/ordinary-library code XIP
+   from the app store (pico2 1 MB at `0x10300000`; WeAct 12 MB at
+   `0x10400000`), keeps globals/lib_hdr in the 24 KB SRAM cache region and
+   takes heap + stack from the SRAM pool. A seeded app file is limited by
+   the app store (1 MB / 12 MB); fallback/`UNIX_CODE_IN_SRAM` puts the whole
+   group in one pool block (file ≤ pool−1). Seeded `.lib` ≤ 1 MB.
 8. **Progress/stop:** on UnixLite use `usleep`, `sched_yield`,
    `sys_cycles`, `sys_should_stop`; count progress with `printf` lines
    (`[TAG] ...`) so tests/timeouts can match markers. Avoid
@@ -193,12 +196,13 @@ ISA and loaded on the SD card as `name-arm.lib` / `name-riscv.lib`.
 - Library that imports symbols defined by the **app** is linked with that
   app (not shared); dependency cycles form one unit. The loader resolves
   closure automatically from symbols; no manifest list.
-- pico2 no-PSRAM: library files are cached in the 1 MB flash app store as
-  `FK_LIBFILE` (`flash_libfile_cache=1`) and linked code/globals are placed
-  in the process SRAM pool; keep library set small enough to fit with app.
-  WeAct: library files also cached and linked code/globals use flash
-  XIP + 24 KB SRAM cache globals; link must still fit pool for uncached
-  paths.
+- No-PSRAM profiles (both pico2 and WeAct): raw library files are cached in
+  the flash app store as `FK_LIBFILE` (`flash_libfile_cache=1`). Ordinary
+  libraries link with the app into its `FK_APP` flash extent (code XIP;
+  globals in 24 KB SRAM cache region); `.unix_share` libraries become global
+  fixed-VA `FK_LIBSHARE` units. Fallback/`UNIX_CODE_IN_SRAM` links the app
+  and libraries in one SRAM pool block; keep that fallback set small enough
+  to fit the pool.
 
 ### Standalone library build (Makefile style)
 
@@ -230,7 +234,9 @@ Use `tests/rp2350-unix-mixt/libs/Makefile` and `elf-app.mk`:
 3. `app_elf(...)` creates
    `build/<preset>/apps/<buildname>.ELF` and queues seed file
    `<FAT>.elf`; `seed-apps.py` embeds it; `main.cpp` writes it to SD at
-   boot. Check size ≤ `SRAM_POOL_KB*1024 - 1`.
+   boot. With the flash app cache on, check app size ≤ `app_store_mb` (1 MB
+   pico2 / 12 MB WeAct); cache-off/fallback limit is
+   `SRAM_POOL_KB*1024 - 1`.
 4. Add test expectations in `tests/rp2350-unix-mixt/test-shell.py` (or
    mux) if the app should be part of `--test`; long solvers are under
    `--mat`. Keep the default timing/timeout tolerances.
@@ -279,9 +285,11 @@ Before claiming an app/lib done:
 4. **Guest fallback:** single-thread path is tested/reviewed; progress
    output placed after each meaningful row/step; `sys_should_stop()` is
    checked periodically; no `sys_thread_join` assumption on `-1`.
-5. **Memory:** check app file ≤ pool−1; placed code+globals+heap+stack
-   within pico2/WeAct pools; library set fits; inspect sizes if near
-   limits. Remember WeAct XIP cache vs pico2 SRAM loading.
+5. **Memory:** check seeded app file ≤ app store (1 MB pico2 / 12 MB
+   WeAct) on the active cache path; cached app heap+stack within the SRAM
+   pool and globals within 24 KB cache region; fallback/`UNIX_CODE_IN_SRAM`
+   code+globals+heap+stack within the pool; library set fits; inspect sizes
+   if near limits. Cache code XIP is active on both profiles.
 6. **Docs:** if seed set/count/names/image end changes, update all docs and
    regenerate figures (`python3 docs/figures/make-figures.py`) and grep for
    old addresses/counts; update `docs/TLB-SMMU-MIXT.md` app table and
@@ -316,8 +324,9 @@ Before claiming an app/lib done:
   script.
 - Use project `xpacks/.bin` compilers and `elf-app.mk` flags; host gcc/g++
   only for Linux portability check, not board binaries.
-- `app_lib` on Pico2 caches raw `.lib` as `FK_LIBFILE` in flash; WeAct
-  caches apps/libraries XIP, with globals in 24 KB SRAM cache region. Do not
+- Both profiles cache raw `.lib` as `FK_LIBFILE` and stream apps/ordinary
+  libraries into flash XIP extents with globals in the 24 KB SRAM cache
+  region; fallback/`UNIX_CODE_IN_SRAM` uses the SRAM pool block. Do not
   confuse raw lib file caching with linked code execution.
 - Read the output of `seed-apps.py`: FAT name duplicate/limit errors fail
   the configure/build; `README.TXT` is reserved.

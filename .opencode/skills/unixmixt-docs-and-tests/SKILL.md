@@ -1,133 +1,151 @@
 ---
 name: "UnixMixt Documentation and Test Maintenance"
-description: "Keep RP2350-UnixMixt dyn documentation, figures, PDFs, seed/app/library counts and flash image-end addresses consistent; run host-Linux portability tests and guide board tests (mux.py --test, test-shell.py, shell.sh --test) without touching hardware unless authorized. Use for docs/PDF/figure updates, count/address bookkeeping, image changes, host tests, test scripts and release/commit checks."
+description: "Keep RP2350-UnixMixt documentation, figures, PDFs, seed/app/library counts and flash image-end addresses consistent for the no-PSRAM pico2 and weact-rp2350 profiles; run the Linux host portability gate and guide board tests (mux.py --test, test-shell.py, shell.sh --test) without touching hardware unless authorized. Use for docs/PDF/figure updates, count/address bookkeeping, image changes, host tests, test scripts and release/commit checks."
 ---
 
-> **Pico 2 / WeAct port note:** This skill file is shared with the
-> upstream PSRAM dyn-share-stream_reloc tree. In this repository the
-> active profiles are no-PSRAM Pico 2 (4 MB flash) and WeAct RP2350B
-> (16 MB flash); authoritative profile values and commands are in
-> `.opencode/skills/pico2-unixmixt-dev/SKILL.md`, `README-PICO2.md`
-> and `docs/code_organization_and_build.md`.
+> **Pico 2 / WeAct port note:** This repository builds two no-PSRAM board
+> profiles from one source: `pico2` (default, 4 MB flash) and
+> `weact-rp2350` (16 MB flash). Authoritative profile values and commands are
+> in `.opencode/skills/pico2-unixmixt-dev/SKILL.md`, `README-PICO2.md` and
+> `docs/code_organization_and_build.md`. Current profile values override any
+> upstream PSRAM text retained in imported design notes.
 
 # UnixMixt Documentation and Test Maintenance
 
-Repository:
-`/home/dan/Downloads/cortex-m33/mmu/micro-os-tlb-smmu-elf-opt-dyn-share-stream_reloc`
-(branch `micro-os-tlb-smmu-elf-opt-dyn-share-stream_reloc`). For OS/app changes also load
+Repository: `/home/dan/Downloads/PICO2/mmu-pico2`
+(branch `dyn-share-stream_reloc`). For OS/app changes also load
 `unixmixt-dyn-dev` (and `unixmixt-portable-app` for apps/libraries).
 
 ## 1. Documentation map
 
-Current docs (all `.md` with generated `.pdf` except `PIC` is root):
-
 | Path | Contents / when to update |
 |---|---|
-| `README.md` | Overview, build/flash commands, CMake options, `os_config.json`, shell/test usage, app list/counts, folder layout, troubleshooting |
-| `summary.md`, `summary.pdf` | Condensed TLB/SMMU, shared-app, build and run summary |
-| `docs/ABSTRACT.md`, `docs/ABSTRACT_explained.md` | Executive summary, SMMU/OS/performance counts, memory maps, app/library lists, glossary |
-| `docs/TLB-SMMU-MIXT.md` | Full OS handbook: roots, guests, shell, mux, SMMU, build/OpenOCD, writing apps, troubleshooting |
-| `docs/new_app.md` | App rules, host portability, build categories, examples, `exec`/flash cache/data files, C++/EH, µOS++ API, `UNIX_APP_NEEDS`, troubleshooting |
+| `README-PICO2.md` | Primary no-PSRAM port summary: both profiles, memory/flash/SD, build/flash/test commands, limits, validation, optional `huge` fixture |
+| `README.md` | Full upstream-derived README adapted to both profiles: build/options, `os_config*.json`, shell/test usage, app list/counts, folder layout, troubleshooting |
+| `BUILD_AND_TEST_COMMANDS.md`, `BUILD_AND_TEST_COMMANDS.pdf` | Full build/flash/test command reference for both profiles; only tracked PDF in the repo |
+| `docs/code_organization_and_build.md` | Source tree, CMake/profile JSON pipeline, generated files, app/library/supervisor build rules, `.opencode` catalog |
+| `summary.md`, `PIC.md`, `example.md`, `execution_steps.md` | Condensed/worked-reference docs (imported upstream analysis sections are explicitly marked reference; keep current-profile facts synced) |
+| `docs/ABSTRACT.md`, `docs/ABSTRACT_explained.md` | Executive/explained overview, SMMU/OS/memory tables, seeded app/library lists, glossary |
+| `docs/TLB-SMMU-MIXT.md` | Full OS handbook: roots/profiles, guests, shell, mux, SMMU, build/OpenOCD, writing apps, troubleshooting |
+| `docs/new_app.md` | App rules, host portability, build categories, `exec`/streamed flash cache/data files, C++/EH, µOS++ API, `UNIX_APP_NEEDS`, troubleshooting |
 | `docs/cpp_apps_design.md` | ELF app/loader `scl::reloc`, C++ runtime, ARM/RISC-V and native/guest, memory, tests |
 | `docs/elf_combinations.md` | Four ISA/root combinations and limits §9 |
-| `docs/psram_flash_apps_design.md` | PSRAM app area/flash writer/code cache/data files/store/guests/libraries/µOS++ API; historical intro + as-implemented §9 notes |
-| `docs/libraries.md` | `.lib` build/rules, shared units, flash store, newlib, PSRAM, fixtures/tests |
-| `docs/dynamic_design.md` | Dynamic SRAM/PSRAM/count analysis; only paragraphs marked *Implemented* reflect current code; §10.5 has latest implemented sizes/learning/arena/guest growth |
-| `PIC.md` | Shared-library PIC/GOT/PLT/`scl::static` analysis and ARM/RISC-V two-version strategies |
-| `example.md`, `execution_steps.md` | Worked examples, memory/address explanations, build/flash/setup steps |
+| `docs/libraries.md` | `.lib` build/rules, shared units, flash store/cache, newlib, no-PSRAM layout, fixtures/tests |
+| `docs/psram_flash_apps_design.md` | Flash writer/code cache/data files/store; active no-PSRAM layouts near the top, upstream PSRAM design retained and marked reference |
+| `docs/dynamic_design.md` | Dynamic memory/count analysis; imported reference, current profile facts in top note / §10.5 |
+| `PIC.md` | Shared-library PIC/GOT/PLT/`scl::static` analysis and ARM/RISC-V strategies; current fixed-VA window is 4 MB at `0x61B00000`–`0x61EFFFFF` |
 | `tests/rp2350-unix-mixt/host/README.md` | Host portability gate and shim rules |
 | `tests/rp2350-unix-mixt/shm_cpp/README.md` | C++ SHM pair example |
-| `docs/figures/*.svg`, `docs/figures/make-figures.py` | Generated figures/memory maps; regenerate when layout/addresses change. `diagrams/*.dot` and `execution_steps_figures/*.svg` also carry memory/flow labels; keep them in sync with streaming relocation (patch 0007). |
-| `docs/build-pdf.sh`, `docs/pdf-style.typ` | PDF generator (pandoc + Typst) and style; root loop includes `summary`, `example`, `execution_steps`, `PIC`, and regenerates figures/diagrams |
+| `docs/figures/*.svg`, `docs/figures/make-figures.py`, `docs/figures/make-app-workflow*.py` | Memory maps and workflow SVGs/PNGs; regenerate when layout/addresses/labels change |
+| `diagrams/*.dot`, `diagrams/*.svg`, `execution_steps_figures/*.svg` | DOT/SVG diagrams used by `example.md`/`execution_steps.md`; keep labels in sync (no generator for hand-drawn SVGs) |
+| `docs/build-pdf.sh`, `docs/pdf-style.typ` | PDF generator (pandoc + Typst); docs loop also includes `dynamic_design`; tracked PDF is `BUILD_AND_TEST_COMMANDS.pdf` |
 
-Keep details in detail references:
-`../unixmixt-dyn-dev/references/configuration-and-build-reference.md` and
-`../unixmixt-dyn-dev/references/runtime-memory-storage-reference.md`.
+Keep detailed references in:
+`../pico2-unixmixt-dev/references/configuration-and-build-reference.md` and
+`../unixmixt-dyn-dev/references/*` (the dyn-dev references retain upstream
+PSRAM numbers in places — cross-check with the pico2 reference and selected
+JSON before copying).
 
-**Stale-doc caution:** design docs (`psram_flash_apps_design.md`,
-`dynamic_design.md`) keep historical analysis sections; use their
-*as implemented* / *Implemented* notes for current behavior. `shell.sh`
-header still says 18 built-in apps (current 20). Always verify numbers
-against current source (`os_config.json`, CMake, maps, generated seed
-headers, `main.cpp`) before copying them.
+**Stale-doc caution:** `summary.md`, `PIC.md`, `dynamic_design.md` and
+`psram_flash_apps_design.md` retain upstream PSRAM analysis; mark it clearly
+and never let upstream values (`0x6F000000`, 15 MB, 256 MB, 92 files,
+`max_procs=6`, `rv_sup_xip@0x103F0000`, etc.) appear as current profile
+facts. Generated doc PDFs (`docs/*.pdf`, `README.pdf`, `summary.pdf`,
+`PIC.pdf`, `example.pdf`, `execution_steps.pdf`) are not tracked in git; do
+not accidentally commit them. Only `BUILD_AND_TEST_COMMANDS.pdf` is tracked
+and must be regenerated when its Markdown changes.
 
 ## 2. Source of truth for numbers and addresses
 
-1. `os_config.json` + `cmake/os-config.cmake` → generated
-   `build/<root>/gen/os_config.h` / `CFG_*` (pools, stacks, app area,
-   library windows, heap, flash/app store).
-2. Build both roots, then read actual:
-   - `__flash_image_end` from linker maps:
-     `build/arm/rp2350-unix-lite.map`,
-     `build/riscv/rp2350-unix-mixt-rv.map`;
-   - `.rv_sup_xip` address/size, supervisor bins in `build/arm/apps/`,
-     `build/riscv/apps/`;
-   - seed count `SEED_NAPPS` + generated arrays in
-     `build/arm/gen/seed_apps.h` / `build/riscv/gen/seed_apps_rv.h`;
+1. `os_config.json` (`pico2`) and `os_config-weact-rp2350.json`
+   (`weact-rp2350`) + `cmake/os-config.cmake` → generated
+   `build/<preset>/gen/os_config.h` and `CFG_*`; `xfer.py` reads the selected
+   JSON for limits.
+2. Build all four presets (`arm`, `riscv`, `weact-arm`, `weact-riscv`), then
+   read actual:
+   - `__flash_image_end`, `__StackTop`, `_Heap_Begin`/`_Heap_Limit` from
+     maps/`nm` in `build/<preset>/`;
+   - `rv_sup_xip` address/size, supervisor bins in `build/<preset>/apps/`;
+   - `SEED_NAPPS` + generated arrays in `build/<preset>/gen/seed_apps*.h`;
    - app/library lists from `tests/rp2350-unix-mixt/libs/Makefile`,
-     `cmake/guest-apps.cmake`, `shell.sh --all` list and README §7.7.
+     `cmake/guest-apps.cmake`, and README §7.7.
 3. Current baseline (verified 19 Dec 2026):
-   - 20 built-in apps; 18 standalone examples; 20 library test apps;
-     34 libraries (17 per ISA); `--all` seeds **58 `.elf` + 34 `.lib` =
-     92 files** (`SEED_NAPPS 92u`).
-   - ARM image end `0x1021d470`; RISC-V `0x1022f700`;
-     `rv_sup_xip` at `0x103F0000` size `0x8448` (33,864 B);
-     `rv_sup.bin` 5,688 B; `arm_sup.bin` 19,008 B.
-   - SRAM arena ARM 388 KB (97 frames) / RV 344 KB (86), floor 64 KB
-     (16), max pool 324/280 KB; max_procs 6; guest_max_tasks 6;
-     app area 512 KB; lib windows 512 KB (6×64 KB); PSRAM heap 1 MB ARM;
-     swap 5.5/6.5 MB; app store 12 MB at `0x10400000`.
-   - Boot self-test counts with `--all` are quoted in README/ABSTRACT
-     (~327 ARM / ~323 RISC-V, with first-boot skips varying); always
-     record actual board output rather than assuming a hard count.
-   - Host gate currently 42 checks (verified 42 passed / 0 failed; includes
-     the `huge` fixture); the standalone `tests/reloc-stream-test.cpp` in
-     SCL compares streamed vs RAM relocation on ARM/RISC-V/exidx/huge.
-     Run and report actual summary lines.
-   - `test-shell.py` default covers shell/FAT32, apps, `shm_cpp` pair,
-     14 shared-library/multi-library app runs (including `shx`) plus the
-     concurrent `cb` + `shx` pair for both ISAs, line editing; `--mat`
-     adds `mat-arm`, `mat-riscv`, native `smp_mat_cpp`; exact count
-     printed in summary.
+   - `pico2`: 4 MB flash, app store 1 MB at `0x10300000`, `flash_app_cache=1`,
+     `flash_data_files=0`, `flash_libfile_cache=1`,
+     `flash_cache_globals_kb=24`; 3 processes / 3 guest tasks; defaults
+     8 KB stack / 4 KB heap / 2 KB thread stack; `uos_threads_per_proc=1`;
+     pools 160 KB ARM / 128 KB RISC-V; arena 224 KB ARM / 192 KB RV
+     (56/48 × 4 KB frames idle; floor 64 KB); 48 page tables = 96 KB;
+     32 MB window, fixed shared-VA data window 4 MB
+     `0x61B00000`–`0x61EFFFFF`, SHM at `0x61F00000`; image ends ARM
+     `0x100ec22c`, RV `0x100fde08`; ARM spare 19,624 B; RV heap 55,360 B
+     (link assert ≥46 KB).
+   - `weact-rp2350`: 16 MB flash, app store 12 MB at `0x10400000`,
+     `flash_app_cache=1`, `flash_data_files=1`, `flash_libfile_cache=1`,
+     `flash_cache_globals_kb=24`; 5 processes / 5 guest tasks; defaults
+     12/6/3 KB; `uos_threads_per_proc=2`; pools 160/120 KB; arena
+     224 KB ARM / 184 KB RV (56/46 frames); same 48 tables/32 MB window;
+     image ends ARM `0x100ece20`, RV `0x100fea08`; ARM spare 17,296 B;
+     RV heap 63,392 B.
+   - Both: 520 KB SRAM, no PSRAM, microSD SPI0 GPIO16–19 @12 MHz, UART0
+     GPIO0/1, LED GPIO25, `PICO2_NO_PSRAM=1`; `rv_sup.bin` 5,676 B at
+     `0x2007C000`, `rv_sup_xip.bin` 33,864 B at `0x102F0000` (ARM roots),
+     `arm_sup.bin` ~19 KB (19,004 B `pico2` / 19,012 B WeAct) at
+     `0x2007A000` (20 KB slot), mailbox `0x2007F000`, stack top `0x20080000`.
+   - Seed set (`APPS=all`, default): 58 files = 14 built-in apps (7 × 2
+     ISAs) + 6 mat/smp_mat solvers + 2 `shm_cpp` apps + 14 shared-library
+     test apps (`sa`, `sb`, `sh-cppsh`, `cb`, `shx`, `myl`, `pc` × 2 ISAs)
+     + 22 `.lib` fixtures (11 per ISA); `README.TXT` separate.
+   - Optional `huge` fixture (`tests/rp2350-unix-mixt/huge/`) is NOT in the
+     58-file seed: 8,000 functions + 32,768-word table; loaded ~306,944 B
+     ARM / ~363,614 B RISC-V; files 587,388 B / 687,192 B. Build with
+     `make -C tests/rp2350-unix-mixt/huge`; put on board by copying both
+     ELFs to FAT32 Partition 1 root with a card reader or seeding with
+     `--app` (changes image ends); `--push` is capped at 128 KB `pico2` /
+     120 KB WeAct. `test-shell.py` runs both optional checks only when
+     `huge-arm.elf` is present on the card; the Linux host gate always runs
+     the portable host `huge` binary.
+   - Host gate: 42 passed / 0 failed (includes `huge`; includes `shm_cpp`,
+     solvers, library fixtures/test apps).
+   - Board validation on WeAct RP2350B: all four profile/root images boot;
+     `mux.py --test` 19/19 and `test-shell.py` 44/44 for each of
+     `weact-arm`, `weact-riscv`, `pico2-arm`, `pico2-riscv` (default
+     58-file set, so without `huge` on the card). `test-shell.py` checks
+     `free` frames 56/56 ARM, 48/48 Pico 2 RV, 46/46 WeAct RV idle, SHM
+     `0x61f00000`, `shm_cpp`, `shx`/14 shared-library app tests; `--mat`
+     adds solvers.
 4. Do not silently change counts/paths in only one file: grep old values
-   and update all affected docs, figure script, generated figures/PDFs.
+   and update all affected docs, figure scripts, SVGs/PNGs and PDFs.
 
 ## 3. Documentation change workflow
 
-1. Edit Markdown source, not generated PDF. If behavior/config changed,
-   make code/config change first, build both presets, then update docs.
-2. Update all relevant docs/figures where behavior/numbers/addresses
-   changed:
-   - image end / seed counts: grep old addresses/counts across `README.md`,
-     `example.md`, `execution_steps.md`, `docs/*.md`,
-     `docs/figures/make-figures.py`, `docs/figures/*.svg`;
-   - new/changed shell command, API, app/library, menu/help, PSRAM/flash
-     behavior: update README, `new_app.md`, `libraries.md`,
-     `psram_flash_apps_design.md`/`dynamic_design.md` notes, `PIC.md` if
-     PIC; keep lists consistent.
+1. Edit Markdown/DOT/Python SVG sources, not generated PDFs/SVGs by hand.
+   For code/config changes, build first, then sync docs.
+2. Update all relevant docs/figures when behavior/numbers/addresses change:
+   - image ends/seed counts/profile config: grep old addresses/counts across
+     `README*.md`, `example.md`, `execution_steps.md`, `summary.md`,
+     `PIC.md`, `docs/*.md`, `.opencode/`, `docs/figures/*`, `diagrams/`,
+     `execution_steps_figures/`;
+   - new/changed shell command/API/app/library: update README-PICO2,
+     README, `new_app.md`, `libraries.md`, `psram_flash_apps_design.md`/
+     `dynamic_design.md` notes, `PIC.md` if PIC.
 3. Regenerate figures:
-   `python3 docs/figures/make-figures.py` (run from docs or as script
-   expects; inspect `git diff` for SVGs).
-4. Regenerate PDFs with existing convention (`docs/build-pdf.sh`, pandoc
-   + typst). The script generates all figures, Graphviz diagrams, and PDFs
-   (docs + README + root `summary`, `example`, `execution_steps`, `PIC`). For a single changed doc,
-   use the same `pandoc_doc` options from `docs/build-pdf.sh` to avoid
-   regenerating unrelated PDFs; if a full run changes unaffected PDFs only
-   by metadata/timestamps, restore unaffected generated PDFs rather than
-   committing needless binary churn:
-   ```sh
-   # example single doc (run inside docs/ or adjust paths)
-   pandoc PIC.md -o PIC.pdf --pdf-engine=typst --toc \
-     -V papersize=a4 -V margin.x=2cm -V margin.y=2cm -V fontsize=10pt \
-     -V mainfont="DejaVu Sans" -V codefont="DejaVu Sans Mono" \
-     -H docs/pdf-style.typ
-   ```
-   Root docs loop in `docs/build-pdf.sh` uses `cd "$ROOT"` and
-   `docs/pdf-style.typ`; docs loop uses `pdf-style.typ` in `docs/`.
-   Check `pdfinfo` pages/title and `pdftotext` for content/no truncation.
+   - `python3 docs/figures/make-figures.py` (memory maps, slot layouts,
+     pool block, `*.dot` in docs/figures);
+   - `python3 docs/figures/make-app-workflow.py` and
+     `python3 docs/figures/make-app-workflow-detailed.py`; convert updated
+     SVGs to PNGs with `rsvg-convert` if PNGs are tracked;
+   - `for f in diagrams/*.dot; do dot -Tsvg "$f" -o "${f%.dot}.svg"; done`
+     (hand-drawn SVGs such as `diagrams/crossisa.svg`,
+     `execution_steps_figures/*.svg` need direct sync);
+   - inspect `git diff` for generated figures/layout overflow.
+4. Regenerate PDFs using `docs/build-pdf.sh` or the same pandoc/Typst
+   options. Commit only the tracked `BUILD_AND_TEST_COMMANDS.pdf`; other
+   generated PDFs are untracked history and must not be staged accidentally.
+   Check pages/text with `pdfinfo`/`pdftotext` when updating the tracked PDF.
 5. Check text diff:
-   `git diff --check -- '*.md' '*.sh' '*.py' '*.c' '*.cpp' '*.h' '*.cmake' Makefile`
-   — do **not** run `git diff --check` across binary PDFs.
+   `git diff --check -- '*.md' '*.sh' '*.py' '*.c' '*.cpp' '*.h' '*.cmake' '*.dot' Makefile`
+   — do **not** run `git diff --check` across binary PDFs/PNGs.
 
 ## 4. Tests and commands
 
@@ -135,71 +153,78 @@ headers, `main.cpp`) before copying them.
 
 ```sh
 make -C tests/rp2350-unix-mixt/host          # build apps, .so fixtures, test apps
-make -C tests/rp2350-unix-mixt/host test     # run full gate
+make -C tests/rp2350-unix-mixt/host test     # run full gate (42 passed / 0 failed)
 ```
 - `host/unix_host.h` maps libunix: guard `#ifdef __linux__` →
   `host/unix_host.h`, `#else` → `unix.h`; host shim provides pthreads,
   POSIX SHM `/dev/shm/unixmixt_*`, `mmap` `MAP_FIXED` as hint, memory
   copy, files cwd, flash data files from cwd, signal stop, raw tty stdin
   for key input in shm_cpp; not an MMU/guest emulator.
-- `run_host_tests.py` tests finite/signal apps, SHM pairs, `shm_cpp`
-  producer/consumer loop + timeout reply + `'x'` exit paths both
-  directions, solvers (incl. 1000x1000), library fixtures/test apps.
+- `run_host_tests.py` tests finite/signal apps (including `huge`),
+  SHM pairs, `shm_cpp` producer/consumer loop + timeout reply + `'x'` exit
+  paths, solvers (incl. 1000×1000), library fixtures/test apps.
 - Editing host app/library sources may require adding to `host/Makefile`
   and `run_host_tests.py`; run `python3 -m py_compile` on edited Python.
 
-### Target builds (both required after firmware/app/lib/config/docs-count changes)
+### Target builds (all four required after firmware/app/lib/config changes)
 
 ```sh
-cmake --preset arm   && cmake --build --preset arm -j4
-cmake --preset riscv && cmake --build --preset riscv -j4
+cmake --preset arm         && cmake --build --preset arm -j4
+cmake --preset riscv       && cmake --build --preset riscv -j4
+cmake --preset weact-arm   && cmake --build --preset weact-arm -j4
+cmake --preset weact-riscv && cmake --build --preset weact-riscv -j4
 ```
-- Optional full standalone/lib build: `make -C tests/rp2350-unix-mixt/libs`
-  etc; `shell.sh --all` does this automatically before CMake.
-- Inspect images with `xpacks/.bin/arm-none-eabi-size`, `readelf`,
-  map files; check `__flash_image_end` and `rv_sup_xip` fit app store /
-  linker asserts.
+- Optional full standalone/lib build: `make -C tests/rp2350-unix-mixt/huge`,
+  `make -C tests/rp2350-unix-mixt/libs`, etc; `shell.sh --all` seeds from
+  CMake built-ins (the 58-file set).
+- Inspect images with `xpacks/.bin/{arm-none-eabi,riscv-none-elf}-size`,
+  `readelf`, `nm`, map files; check `__flash_image_end` and `rv_sup_xip` fit
+  below `app_store_base` / linker asserts.
 
 ### Board tests (hardware; user-run unless explicitly authorized)
 
 - Serial port exclusive: close `mux`/`pty`/other readers; one program on
-  XV-Link/CMSIS-DAP UART.
+  XV-Link/CMSIS-DAP UART. Board is WeAct RP2350B (16 MB) unless user says
+  otherwise; `--board pico2` exercises the 4 MB profile on the same pins.
 - Build/flash/run:
   ```sh
-  ./shell.sh --root arm --mux
-  ./shell.sh --root riscv --mux
-  ./shell.sh --root arm --test      # build+flash+Test 1/2 and 2/2
-  ./shell.sh --root riscv --test
+  ./shell.sh --board weact-rp2350 --root arm --mux
+  ./shell.sh --board weact-rp2350 --root riscv --mux
+  ./shell.sh --board weact-rp2350 --root arm --test
+  ./shell.sh --board weact-rp2350 --root riscv --test
+  ./shell.sh --board pico2 --root arm --test
+  ./shell.sh --board pico2 --root riscv --test
   ./shell.sh --test                 # running board only, no build/flash
-  ./shell.sh --push file.elf        # serial copy, no reflash
+  ./shell.sh --push file.elf        # serial copy, no reflash (≤128/120 KB)
   ./shell.sh --cmd "free"
   ```
-- `--test` = `mux.py --test` (windows per app, dynamic exec/kill, SHM
-  `ipc0` at `0x6ff00000`, headless `/XXX.TXT`, keyboard `case`, free
-  `N/N` 97/97 ARM or 86/86 RISC-V, SD errors 0) then `test-shell.py`
-  (shell/FAT32, hello/wait, smp kill, prod+cons, `shm_cpp` pair/timeout,
-  vtest, ps/free, line editing, 14 shared-library/multi-library app runs
-  (including `shx`) plus the concurrent `cb` + `shx` pair for both ISAs;
-  `--mat` adds 3
-  long solvers).
+- `--test` = `mux.py --test` (19/19 on WeAct: windows per app, dynamic
+  exec/kill, SHM `ipc0` at `0x61f00000`, headless `/XXX.TXT`, keyboard
+  `case`, dynamic free-frame check) then `test-shell.py` (44/44: shell/FAT32,
+  hello/wait, smp kill, prod+cons `shm_cpp`, vtest 1 MiB, ps/free, SHM at
+  `0x61f00000`, line editing, `shx`/14 shared-library app tests, concurrent
+  `cb`+`shx`; `--mat` adds 3 long solvers; optional `huge` adds 2 checks
+  when huge ELFs are on the card).
 - `shell.sh --test` automation can lose typed input during flash erase;
   do not type during cache fill/park (up to ~81 ms sector erase measured).
 - In `--mux`, panes have independent scrollback (PgUp/PgDn/wheel) and
-  focus (Ctrl-W/F2/click); **focus the app pane before pressing `'x'`**
-  for `shm_cpp`; plain shell input goes to root shell.
+  focus (Ctrl-W/F2/click); focus the app pane before pressing `'x'` for
+  `shm_cpp`; plain shell input goes to root shell.
 - When tests are authorized, run them and report exact output/logs;
   otherwise do not claim a board pass without user-reported output; provide
   exact commands and expected `[PASS]`/summary markers.
 
 ## 5. Commit / release checks
 
-- Branch `micro-os-tlb-smmu-elf-opt-dyn-share-stream_reloc`, remote `origin`; commit/push
-  when task changes repo (follow user scope; do not push unrelated work).
+- Branch `dyn-share-stream_reloc`; commit/push on `origin` when the task
+  changes the repo (follow user scope; do not push unrelated work).
+  Current target copies `/home/dan/Downloads/PICO2/mmu-pico2`; do not modify
+  the source repo `micro-os-tlb-smmu-elf-opt-dyn-share/`.
 - Preserve unrelated modified files; never delete stale backup dirs like
   `tests/.../solver (copy 1)`.
 - Before finishing:
-  - host gate + both builds if applicable;
-  - Python syntax checks for edited scripts;
+  - host gate + builds if applicable;
+  - Python syntax checks for edited scripts (`python3 -m py_compile`);
   - text diff check only;
   - PDFs/figures regenerated and consistent with Markdown; no stale
     addresses/counts;

@@ -63,11 +63,13 @@ Treat the portable reference implementations as the source of truth:
    - declare real stack/heap/thread-stack needs via `UNIX_APP_NEEDS` to avoid
      HardFault `CFSR=0x00040000` (`INVPC`) from stack overflow;
    - keep large data in VRAM and copy in blocks (`sys_vread`/`sys_vwrite`);
-     check pico2/WeAct SRAM pool, 24 KB WeAct SRAM cache globals, 1 MB flash
-     libfile cache, app size ≤ pool−1, seeded lib size ≤ 1 MB;
-   - remember pico2 apps run from SRAM pool; WeAct cached apps/linked
-     libraries run XIP from the 12 MB flash app store with globals in the
-     24 KB SRAM cache region;
+     check pico2/WeAct SRAM pool, 24 KB SRAM cache globals (both profiles),
+     flash `.lib` cache, seeded app size ≤ app store (1 MB pico2 / 12 MB
+     WeAct; fallback pool−1), seeded lib size ≤ 1 MB;
+   - both pico2 and WeAct run cached apps/ordinary libraries XIP from their
+     flash app store (1 MB `0x10300000` / 12 MB `0x10400000`) with globals
+     in the 24 KB SRAM cache region; fallback/`UNIX_CODE_IN_SRAM` uses one
+     SRAM pool block;
    - RISC-V has no FPU (software float) and guests are single-task with
      synchronous RPC through Core 0 `guest-proxy`; keep progress output
      meaningful and check `sys_should_stop()` in long loops.
@@ -79,9 +81,11 @@ Treat the portable reference implementations as the source of truth:
    - inspect produced `.ELF` / `.lib` with `readelf -h`, `readelf -x
      .unix_needs`, `nm -u` / `nm`; confirm imports and placement/size;
    - if a seed file or app changed, update image addresses everywhere in
-     docs and `docs/figures/make-figures.py`, regenerate figures
-     (`python3 docs/figures/make-figures.py`), and update seed tables/counts
-     if applicable;
+     docs/opencode and `docs/figures/make-figures.py` /
+     `make-app-workflow*.py` / diagrams / hand-drawn SVGs, regenerate figures
+     and `BUILD_AND_TEST_COMMANDS.pdf` when its Markdown changed, and update
+     seed tables/counts if applicable (optional `huge` is not in the 58-file
+     default seed; copy to card or seed with `--app`, not `--push`);
    - run `python3 -m py_compile` on edited host Python files;
    - run `git diff --check`.
 5. Do not drive physical board hardware unless the user explicitly authorizes
@@ -89,8 +93,9 @@ Treat the portable reference implementations as the source of truth:
    and analyze their reported output. Never claim a hardware pass without it.
 6. Keep changes consistent with repo conventions, preserve unrelated work,
    never touch stale backup directories such as
-   `tests/rp2350-unix-mixt/solver (copy 1)/`. Commit and push on `main` when
-   the task changes the repo (remote `origin`).
+   `tests/rp2350-unix-mixt/solver (copy 1)/`. Commit and push on branch
+   `dyn-share-stream_reloc` when the task changes the repo (remote `origin`);
+   do not modify the source repo `micro-os-tlb-smmu-elf-opt-dyn-share/`.
 
 ## Response style
 

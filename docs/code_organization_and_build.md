@@ -89,8 +89,13 @@ tests/rp2350-unix-lite/         the OS itself (not a test)
       references/portable-shim-reference.md
       references/app-lib-cmake-checklist.md
       references/libunix-and-abi.md
+    unixmixt-dyn-dev/SKILL.md   dyn-share/streamed-relocation and kernel development
+      references/configuration-and-build-reference.md
+      references/runtime-memory-storage-reference.md
+    unixmixt-docs-and-tests/SKILL.md docs/figure/PDF and host/board test workflow
   agents/
     unixmixt-app-builder.md     app/library integration agent (loads both skills)
+    unixmixt-os-developer.md    OS/kernel/TLB/profile development agent
 
 tests/rp2350-unix-mixt/
   arm_sup/                      ARM guest supervisor (arm_sup.c, arm_rt.c,
@@ -100,8 +105,11 @@ tests/rp2350-unix-mixt/
                                 smp_mat_clean.c, smp_mat_cpp.cpp
   libs/                         shared-library sources + test app sources
   root-rv/                      RISC-V root linker script unix_rv.ld + include/
-  calc/, oper/, tpc/, tpc-split/, cppdemo/, cppeh/, big/, fmap/, insram/, uosapi/
-                                standalone example apps with own Makefiles
+  calc/, oper/, tpc/, tpc-split/, cppdemo/, cppeh/, big/, fmap/, insram/, uosapi/,
+  huge/                         standalone example apps with own Makefiles (huge
+                                is the optional streamed-relocation fixture)
+  host/                         Linux portability gate (Makefile, run_host_tests.py,
+                                unix_host.h, README.md)
   elf-app.mk                    standalone app Makefile rules
   mux.py, term.py, xfer.py      host UART tools (split-screen, terminal, transfer)
   test-shell.py                 automated shell/board test
@@ -446,12 +454,15 @@ and that the RISC-V µOS++ heap stays above the 46 KB assert.
 - **Seed header** — `seed-apps.py` generates
   `build/<preset>/gen/seed_apps.h` (ARM root) or `seed_apps_rv.h` (RISC-V
   root), containing the supervisor array(s), one `g_seed_appN[]` array per
-  seeded file, and `g_seed_apps[]`/`SEED_NAPPS`. App files are limited to
-  `SRAM_POOL_KB × 1024 − 1` bytes (they must load into a pool block without
-  PSRAM); `.lib` files up to 1 MB; names must be ≤63 chars and unique.
-  `EXTRA_APPS` files are packed the same way. `main.cpp` includes this
-  header, so the seeded files are part of the firmware image and are
-  rewritten to FAT32 at every boot.
+  seeded file, and `g_seed_apps[]`/`SEED_NAPPS`. With the streamed flash
+  app cache enabled (`flash_app_cache=1` on both profiles), seeded app
+  files are limited by the selected app store (`app_store_mb × 1024 × 1024`:
+  1 MB `pico2`, 12 MB `weact-rp2350`); with the cache off/disabled they are
+  limited to `SRAM_POOL_KB × 1024 − 1` bytes (load into one pool block).
+  `.lib` files up to 1 MB; names must be ≤63 chars and unique. `EXTRA_APPS`
+  files are packed the same way. `main.cpp` includes this header, so the
+  seeded files are part of the firmware image and are rewritten to FAT32 at
+  every boot.
 
 Standalone example apps (`calc`, `oper`, `tpc`, `tpc-split`, `cppdemo`,
 `cppeh`, `libs`, …) use their own `Makefile`/`tests/rp2350-unix-mixt/elf-app.mk`
@@ -578,7 +589,17 @@ Project-level OpenCode skills live under `.opencode/skills/`:
   `references/portable-shim-reference.md`,
   `references/app-lib-cmake-checklist.md` and
   `references/libunix-and-abi.md`.
+- `.opencode/skills/unixmixt-dyn-dev/SKILL.md` — dyn-share/streamed-relocation
+  kernel, memory/storage and profile work; references
+  `configuration-and-build-reference.md` and
+  `runtime-memory-storage-reference.md` (note: imported upstream defaults;
+  project-specific values are in `pico2-unixmixt-dev`).
+- `.opencode/skills/unixmixt-docs-and-tests/SKILL.md` — documentation,
+  figure/PDF sync, and host/board test workflow.
 - `.opencode/agents/unixmixt-app-builder.md` — agent definition for
   implementing new apps/libraries and `app_lib` integration, loading both
-  skills, verifying Linux/host builds, rebuilding all four presets, checking
-  ELF/needs/imports and updating docs/addresses.
+  app/portable skills, verifying Linux/host builds, rebuilding all four
+  presets, checking ELF/needs/imports and updating docs/addresses.
+- `.opencode/agents/unixmixt-os-developer.md` — OS/kernel/TLB/profile
+  development agent (note: retained upstream reference text; always defer to
+  `pico2-unixmixt-dev` and the selected JSON for current profile facts).

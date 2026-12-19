@@ -44,9 +44,9 @@ without PSRAM.
 | App defaults (stack / heap / thread stack) | **8 / 4 / 2 KB** | **12 / 6 / 3 KB** |
 | µOS++ API threads per process | 1 | 2 |
 | SRAM process pool | **160 KB ARM / 128 KB RISC-V** | **160 KB ARM / 120 KB RISC-V** |
-| Flash app cache / data files | app cache **enabled**, data files disabled; library-file cache **enabled** | **all enabled** (`flash_app_cache=1`, `flash_data_files=1`, `flash_libfile_cache=1`) |
+| Flash app cache / data files / `.lib` cache | app cache **enabled**, data files **disabled**, library-file cache **enabled** | all three enabled (`flash_app_cache=1`, `flash_data_files=1`, `flash_libfile_cache=1`) |
 | SRAM cache globals | **24 KB** (`flash_cache_globals_kb=24`) | **24 KB** (`flash_cache_globals_kb=24`) |
-| L2 tables / VRAM window | 48 / **32 MB** (96 KB SRAM L2 pool) | 48 / **32 MB** (SHM at `0x61F00000`) |
+| Page-table pool / VRAM window | 48 × 2 KB = **96 KB SRAM** / **32 MB** (SHM at `0x61F00000`) | same 48 tables / 32 MB |
 | Fixed shared-VA data window | **4 MB** `0x61B00000`–`0x61EFFFFF` | **4 MB** `0x61B00000`–`0x61EFFFFF` |
 | Default seed set | **58 files** (`APPS=all`) | **58 files** (`APPS=all`) |
 | PSRAM | none | none |
@@ -372,6 +372,41 @@ additionally waits for the mat/smp_mat solvers (up to 300 s each).
 `mux.py --test` covers dynamic PTY windows, SHM IPC, keyboard input and
 kill/reap, and checks all frames are free dynamically.
 
+**Optional `huge` fixture (streamed-relocation stress test):**
+`tests/rp2350-unix-mixt/huge/` builds `huge-arm.elf` / `huge-riscv.elf`
+(8,000 functions + a 32,768-word table; loaded size about 306,944 B ARM /
+363,614 B RISC-V, file 587,388 B / 687,192 B, larger than the old PSRAM
+app area and the SRAM pool). **It is not in the default 58-file seed set,
+so a normal flash does not put it on the board.** It runs only through the
+no-PSRAM streamed flash cache (`FK_APP` extent, globals in the 24 KB SRAM
+cache, fits the 1 MB Pico 2 store). Build it on the PC first:
+
+```sh
+make -C tests/rp2350-unix-mixt/huge
+ls -l tests/rp2350-unix-mixt/huge/huge-arm.elf tests/rp2350-unix-mixt/huge/huge-riscv.elf
+```
+
+Then put both files on the board in one of two ways:
+
+1. **Copy to the SD card (no reflash, recommended):** put the card in a PC
+   reader and copy `huge-arm.elf` and `huge-riscv.elf` into the root of
+   FAT32 Partition 1. Power on (or reset); `ls` on the board then shows them.
+2. **Seed them into a firmware build (reflash):**
+   ```sh
+   ./shell.sh --board weact-rp2350 --root arm \
+     --app "$PWD/tests/rp2350-unix-mixt/huge/huge-arm.elf" \
+     --app "$PWD/tests/rp2350-unix-mixt/huge/huge-riscv.elf"
+   ```
+   `--app` embeds the files in the image, so that build differs from the
+   default 58-seed image (and its image-end addresses/headroom must be
+   rechecked). `./shell.sh --push` cannot be used: serial transfer is capped
+   at 128 KB (`pico2`) / 120 KB (`weact-rp2350`), below these files.
+
+When `huge-arm.elf` is on the card, `test-shell.py` detects it via `ls` and
+runs both `huge-arm.elf` and `huge-riscv.elf` (expecting `HUGE: 0 failed`);
+without it those two checks are skipped. The Linux host gate always builds
+and runs the portable `huge` fixture (42 passed / 0 failed).
+
 ## Hardware validation
 
 Validated on a **WeAct RP2350B (16 MB flash, no PSRAM)** board with a
@@ -442,7 +477,16 @@ Raspberry Pi Debug Probe (CMSIS-DAP) and the external SPI0 microSD adapter:
 - `tests/rp2350-unix-mixt/test-shell.py`, `mux.py`, `xfer.py` — profile-aware
   free-frame checks and selected JSON limit; updated for no-PSRAM Pico 2 /
   WeAct (1 MiB vtest, SHM at `0x61f00000`), `shm_cpp`, fixed-VA `shx` and
-  14 library-test apps, plus optional `--mat`.
+  14 library-test apps, optional `--mat`, and the optional `huge` pair when
+  `huge-arm.elf` is on the card.
+- `tests/rp2350-unix-mixt/huge/` — optional streamed-relocation stress
+  fixture (8,000 functions + 32,768-word table, >300 KB code / >500 KB ELF),
+  portable to Linux (`host/unix_host.h`) and checked by the host gate; not
+  in the default 58-file seed (add with `--app`).
 - `shell.sh` — `--board pico2|weact-rp2350` (presets, build folders,
   OpenOCD `FLASHSIZE`, flash stamp profile), defaults (SD 12 MHz, all
   built-in + mat + library tests, SPI0 wording), `--sdio` rejected.
+- `README*.md`, `docs/`, `docs/figures/`, `diagrams/`,
+  `execution_steps_figures/`, `.opencode/`, and `BUILD_AND_TEST_COMMANDS.pdf`
+  — synchronized profile counts, addresses, SRAM/flash/cache layout, test
+  validation, and generated figures/PDF.

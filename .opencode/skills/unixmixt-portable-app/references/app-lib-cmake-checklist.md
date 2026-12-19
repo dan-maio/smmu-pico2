@@ -53,7 +53,9 @@ DEPENDS ${_dep} "${LIBUNIX}/unix.h")` produces
 
 - Absolute paths only, `;`-separated in CMake / repeated `--app` in
   `shell.sh`. Files are seeded under their basename; `.lib` limit 1 MB,
-  app limit `SRAM_POOL_KB*1024 - 1`.
+  app limit `app_store_mb*1024*1024` when the flash app cache is enabled
+  (1 MB pico2 / 12 MB WeAct); cache-off/fallback limit is
+  `SRAM_POOL_KB*1024 - 1`.
 
 ## Standalone Makefile (`tests/rp2350-unix-mixt/elf-app.mk`)
 
@@ -123,7 +125,7 @@ xpacks/.bin/arm-none-eabi-readelf -x .unix_needs $B/my_app.ELF
 xpacks/.bin/arm-none-eabi-nm -u $B/my_app.ELF
 xpacks/.bin/arm-none-eabi-nm $B/my_lib.ELF   # T/D/B own exports; locals lowercase
 
-# size/placement checks: app file <= pool-1, placed+heap+stack fits pool
+# size/placement checks: cached app <= app-store size; fallback plan <= pool-1
 ls -l $B/my_app.ELF
 ```
 

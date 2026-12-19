@@ -1,324 +1,230 @@
-# Runtime, memory, PSRAM, flash store and guest reference
+# Runtime, memory, flash store and guest reference (no-PSRAM profiles)
 
-Verified against current `tests/rp2350-unix-lite/main.cpp`, `os_config.json`,
-`tlb_smmu`, `docs/dynamic_design.md` (implemented annotations),
-`docs/psram_flash_apps_design.md`, `docs/libraries.md`, `docs/new_app.md`,
-`PIC.md` and README. Use this as a map; re-check source for changes.
+Verified against current `tests/rp2350-unix-lite/main.cpp`,
+`os_config*.json`, `tlb_smmu`, `README-PICO2.md`, `docs/libraries.md`,
+`docs/new_app.md`, `docs/psram_flash_apps_design.md` and
+`docs/dynamic_design.md` annotations. Re-check source after changes.
 
 ## 1. Hardware and software MMU
 
-- RP2350B (Waveshare RP2350-PiZero), 520 KB SRAM, 16 MB flash, 8 MB QSPI
-  PSRAM, 2 cores (Cortex-M33 or Hazard3 chosen per root/guest), no
-  hardware MMU.
-- `libtlb_smmu` traps VRAM `0x60000000`–`0x6FFFFFFF` (256 MB window; ARM
-  MPU or RISC-V PMP No-Access) and emulates load/store/atomic/FPU memory
-  ops in the fault handler. Soft TLB (32 entries, 2-way, ASID-tagged);
-  L2 page tables (512 KB in PSRAM) plus on-demand per-space L1/VMA tables
-  in PSRAM table pool; swap backed by SRAM frames, then PSRAM swap tier,
-  then SD partition 2.
+- Target boards: RP2350A Pico 2 (4 MB flash) and WeAct RP2350B (16 MB
+  flash); both 520 KB SRAM, **no PSRAM**, 2 cores (Cortex-M33 or Hazard3
+  per root/guest), no hardware MMU.
+- `libtlb_smmu` traps VRAM `0x60000000`–`0x61FFFFFF` (32 MB window) via ARM
+  MPU / RISC-V PMP No-Access and emulates loads/stores/atomics/FPU ops in
+  the fault handler. Soft TLB: 32 entries, 2-way, `(ASID, VPN)` tagged.
+- Page tables: per-space 1 KB L1 directory + on-demand L2/VMA tables from a
+  **48-table × 2 KB = 96 KB SRAM pool** (`g_l2_sram`; 32 tables for the
+  32 MB window plus per-space L1/VMA tables). No PSRAM tables/pool.
 - VRAM access ~2 µs hit; **code never runs from VRAM**; code runs from
-  SRAM, PSRAM cached alias, or flash XIP. SRAM/PSRAM physical blocks cannot
-  move/compact.
-- Shared memory `ipc`/named SHM is the top 1 MB of VRAM
-  (`0x6FF00000`–`0x6FFFFFFF`), up to 16 named segments, names <24 chars,
-  trailing guard page; cross-ISA coherent via RPC/atomic. `shm` output and
-  tests use `0x6ff00000`.
+  flash XIP or fallback SRAM. SRAM blocks cannot move/compact.
+- Shared memory is the top 1 MB of VRAM: `0x61F00000`–`0x61FFFFFF`,
+  ASID 0, up to 16 named segments, names <24 chars, trailing guard page;
+  `shm` output/tests use `0x61f00000`.
+- Fixed shared-library data window: 4 MB `0x61B00000`–`0x61EFFFFF`
+  (`TLB_LIB_FIXED_BASE/SIZE/END`); page 0 `0x61B00000` is per-process
+  `__unix_sys`, data allocations start `0x61B01000`; only `TLB_MAP_LIB`
+  mappings may map there; auto `mmap` skips it.
 
-## 2. Memory map (current defaults, `--all` baseline)
+## 2. Memory map (default profiles, 58-file seed)
 
 ### SRAM (`0x20000000`, 520 KB)
 
 - Linker `RAM` ends: ARM `0x2007C000` (496 KB); RISC-V `0x2007A000`
-  (488 KB). Top reserved:
-  - ARM root: `rv_sup` raw 8 KB at `0x2007C000` (entry `0x2007C200`),
-    mailbox 1 KB `0x2007F000`, supervisor stack top `0x20080000`;
-    `rv_sup`'s C++ runtime is in flash at `0x103F0000` (64 KB slot).
-  - RISC-V root: `arm_sup` 20 KB at `0x2007A000`; mailbox `0x2007F000`;
-    stack top `0x20080000`.
-- Core kernel data: ARM `.data` at `0x20000000`, `.bss` at `0x20007000`,
-  ending `0x20071790`; µOS++ heap 32 KB
-  (`0x20071790..0x20079790`) and boot stack 8 KB
-  (`0x20079790..0x2007B790`); spare 2,160 B below `0x2007C000` on ARM.
-  RISC-V `.data` around `0x20000290`, `.bss` from `0x20007000`, irq/boot
-  stacks (16 KB) then µOS++ heap from `0x2006D8D0` to `0x2007A000`
-  (50,992 B; self-test peak ~41.6 KB; link requires ≥46 KB).
-- **Dynamic arena** (`s_sram`): `kArenaBytes = (FRAMES_KB +
-  SRAM_POOL_KB) * 1024`: ARM 388 KB (97 frames), RISC-V 344 KB
-  (86 frames). Pool blocks and TLB frames share it:
-  - TLB always keeps floor `frames_min_kb` 64 KB (16 frames).
-  - Pool can grow until max `324 KB ARM / 280 KB RISC-V`; when pool takes
-    a block over frames, `tlb_frames_lend` evicts pages (write back if
-    dirty, shoot down both cores), preserves pinned frames/floor, and
-    `blk_free`/`blk_shrink` return frames.
-  - Frame checks (`stale_frames`, `poison_bad`, `tlb_frames_check`) and
-    poison-free pattern guard stale frame reuse; `free` shows `Frame chk`.
-- **Process memory** (per process):
-  - generated code/data: code elsewhere (PSRAM app area/flash) with PSRAM;
-  - globals + first heap: one pool block; main stack: separate pool
-    block (with PSRAM; without PSRAM code+globals+heap+stack one block);
-  - block placement: blocks <8 KB (`kSmallBlk`) from highest fitting gap
-    (top); bigger blocks first-fit from bottom; bigger piece first;
-  - ARM root only: if pool cannot hold globals+heap block, it may come
-    from the 1 MB PSRAM heap area (`0x11180000`); stacks never PSRAM
-    (flash writer cannot access PSRAM while XIP off);
-  - second-thread stack: separate pool block at `sys_thread_create`, freed
-    at join; native heap grows by extra pool blocks (then PSRAM heap on
-    ARM), up to 7 growth regions, min 8 KB doubling, returned when free;
-  - guest heap starts fixed, grows via `RV_RPC_HEAP_GROW` up to 4 regions
-    borrowed like native (pool then PSRAM heap on ARM), counted/freed at
-    process end;
-  - process table entries now ~900 B ARM / 852 B RISC-V (VRAM L1/VMA
-    tables on demand in PSRAM).
-- **`memstat` / learned sizes:** `memstat` and end-of-self-test print what
-  each app used (main stack, second stack, heap) and what next run gets.
-  Measurements are kept in RAM only (lost at boot); learned values only
-  grow; clean exits and killed/stopped runs both learn (killed has larger
-  margin); stack reserved = peak used +50% (min +1 KB, rounded 256 B,
-  above µOS++ minimum), native first heap ≤8 KB capped by peak, guest heap
-  sized to peak+margin; if stack bottom magic is damaged, warning and
-  doubles next stack. `UNIX_APP_NEEDS` stays a minimum.
-- **TLB/swap:** `tlb_g` + per-space L1 (2 KB table from PSRAM table pool
-  on first page-table entry), VMA table (one PSRAM table, up to 85 VMAs
-  instead of 32) on first mapping; swap bitmap sized from SD card at boot
-  and kept at top of PSRAM (up to 32 KB for 1 GB).
+  (488 KB). Final 8 KB of 520 KB (`0x20080000`–`0x20081FFF`) unused by map.
+  - ARM roots: `rv_sup.bin` 5,676 B in 8 KB slot at `0x2007C000` (entry
+    `0x2007C200`), `rv_sup_xip.bin` 33,864 B at `0x102F0000` (64 KB slot),
+    mailbox 1 KB `0x2007F000`, stack top `0x20080000`.
+  - RISC-V roots: `arm_sup.bin` ~19 KB (19,004 B pico2 / 19,012 B WeAct) in
+    20 KB slot `0x2007A000`; mailbox `0x2007F000`; stack top `0x20080000`.
+- `pico2` ARM: µOS++ heap 32 KB + boot stack 8 KB in linker script;
+  `__StackTop` `0x20077358`, spare 19,624 B to `0x2007C000`.
+  `weact-rp2350` ARM: `__StackTop` `0x20077C70`, spare 17,296 B.
+- `pico2` RISC-V: µOS++ heap 55,360 B (`0x2006C7C0`–`0x2007A000`; link
+  requires ≥46 KB). WeAct RISC-V heap 63,392 B
+  (`0x2006A860`–`0x2007A000`).
+- **Shared SRAM arena** `s_sram`: `(frames_kb + pool_kb) × 1024`:
+  - `pico2`: 224 KB ARM / 192 KB RV (56 / 48 × 4 KB frames when pool empty).
+  - `weact-rp2350`: 224 KB ARM / 184 KB RV (56 / 46 frames).
+  - TLB floor `frames_min_kb` = 64 KB (16 frames); pool 160/128 KB `pico2`,
+    160/120 KB WeAct. Pool blocks lend/evict frames under blocks down to
+    floor; block free returns frames. Frame consistency/poison checks in
+    `free`.
+- **Static SRAM MMU/cache state:** 48 page tables = 96 KB, 32 KB swap
+  bitmap, 24 KB SRAM cache-globals region; process table ~3 KB per slot
+  (`max_procs` 3 `pico2` / 5 WeAct).
+- **Process memory:**
+  - Active streamed flash cache: app + ordinary library code in `FK_APP`
+    flash extent; initial globals/lib_hdr in 24 KB SRAM cache-globals
+    region; heap + main stack in SRAM pool block.
+  - Fallback / `UNIX_CODE_IN_SRAM`: code + libraries + globals + heap +
+    main stack in one SRAM pool block (file/library scratch sits above
+    data during load, then block shrinks).
+  - Second-thread stack: separate pool block at `sys_thread_create`, freed
+    at join (default 2 KB `pico2` / 3 KB WeAct).
+  - Small (<8 KB) blocks allocate from top of pool, big blocks first-fit
+    from bottom; native ARM heaps grow from SRAM pool up to 7 extra
+    regions (min 8 KB doubling); guest heaps grow via `RV_RPC_HEAP_GROW`
+    up to 4 regions; no PSRAM heap.
+- **`memstat` / learned sizes:** RAM-only measurements of main/second
+  stack and heap; next runs get learned sizes (stacks peak +50% min +1 KB,
+  rounded 256 B; heaps sized to peak+margin; killed runs larger margin);
+  `UNIX_APP_NEEDS` remains a minimum. Lost at boot (not persisted).
+- **TLB/swap:** per-space L1/VMA tables from SRAM table pool on demand;
+  swap bitmap 32 KB covers 1 GiB (262,144 slots; 1,024 MiB partition yields
+  262,080 usable slots; last 256 KB reserved). Optional raw SD Partition 2
+  is the only swap tier; without it only arena resident frames exist.
 
-### PSRAM (`0x11000000` cached, `0x15000000` uncached; 8 MB)
+### PSRAM: none
 
-| Region | Cached address / size | Use |
-|---|---|---|
-| L2 page tables | `0x11000000`, 512 KB | 256 × 2 KB L2 tables |
-| App area | `0x11080000`, 512 KB (`app_area_kb`) | first 256 KB fallback RAM code + temporary stream buffers (FAT cluster map, SCL scratch/sink, exidx); last 256 KB `Cache Data` globals for cached apps; 96-block table, 32 B alignment; `sdbench` can borrow 64 KB. Cached code streams to flash |
-| Library windows | `0x11100000`, 512 KB (`lib_area_kb`) | `max_procs` × 64 KB (`lib_window_kb`); each slot header `lib_hdr_t` (528 B) + unit globals first-fit |
-| PSRAM heap (ARM only) | `0x11180000`, 1 MB (`psram_heap_kb`) | native/guest heap/globals fallback; RISC-V `PSRAM_HEAP_ROOT_KB=0`, region is swap |
-| Swap tier | ARM uncached `0x15280000` 5.5 MB; RISC-V `0x15180000` 6.5 MB | PSRAM swap slots; bitmap at top of PSRAM |
+Both profiles compile out PSRAM bring-up/app area/library windows/heap/fast
+swap tier (`PICO2_NO_PSRAM=1`). PSRAM keys in JSON are validation-only.
+Upstream PSRAM layout in old design docs is reference only.
 
-- `app_area_base/align/blocks`, `lib_window_*`, `lib_area_kb`,
-  `psram_heap_kb` are validated by `cmake/os-config.cmake`; derived
-  `PSRAM_HEAP_BASE`, `PSRAM_HEAP_ROOT_KB`, `TLB_PSRAM_SWAP_OFF`.
-- PSRAM is direct cached memory (slower on XIP-cache miss); it can hold
-  fallback-loaded code and data/heap (cached app code streams from FAT to
-  flash); not VRAM semantics. PSRAM shares the 16 KB XIP cache with flash.
+### Flash
 
-### Flash (`0x10000000`, 16 MB)
+- `pico2`: 4 MB at `0x10000000`–`0x103FFFFF`. Kernel image + 58 seeds ends
+  ARM `0x100ec22c`, RISC-V `0x100fde08`; `rv_sup_xip` slot
+  `0x102F0000`–`0x10300000`; app store 1 MB `0x10300000`–`0x103FFFFF`.
+- `weact-rp2350`: 16 MB `0x10000000`–`0x10FFFFFF`; kernel ends ARM
+  `0x100ece20`, RISC-V `0x100fea08`; same `rv_sup_xip` slot; app store
+  12 MB `0x10400000`–`0x10FFFFFF`.
+- App store layout: two 16 KB directory copies (253 usable entries × 64 B
+  + superblock, per-sector CRC32), 4 KB extents, last 4 KB sector scratch.
+  Entry kinds `FK_APP` (streamed app + ordinary libraries + globals
+  template), `FK_LIBSHARE` (global fixed-VA `.unix_share` unit),
+  `FK_LIBFILE` (raw `.lib` copy), `FK_DATA` (WeAct only). `FK_LIBUNIT`
+  per-slot units are upstream PSRAM reference only; no-PSRAM ordinary
+  libraries are in the app extent.
+- Cache key: file name/hash, ISA, size/CRC32, OS build ID (exports,
+  supervisors, `rv_sup_xip`), and shared-unit extents/generations; frame
+  has globals block offset (`data_blk`, SRAM cache block offset biased by 1
+  on no-PSRAM). Max 48 cached app entries; one cached instance per app;
+  second exec falls back to normal loader. Eviction order when full: cached
+  apps, library-file copies, units (not in use). Stale/unreadable directory
+  entries dropped at boot.
+- `flash_data_files`: enabled `weact-rp2350` (`flash put`, `sys_flash_map`,
+  `sys_flash_mmap`, `sys_flash_mmap_rw`), disabled `pico2` (returns NULL /
+  refuses `flash put`).
+- **Flash writer:** `flash_rp2350.cpp` runs from SRAM `.data.ramfunc`;
+  cleans XIP cache, saves/restores QMI flash settings, parks Core 1 per
+  XIP-off sector (native/guest park handshake; timeout ~500 ms abandons
+  transaction like power cut), erases 4 KB/programs 256 B; one sector op
+  measured up to ~81 ms; UART can lose typed input during erase.
+- `flash` commands: `flash`/`ls`, `rm NAME`, `clear`, `put FILE [NAME]`
+  (WeAct), `test`, `check`, `pctest`/`evtest` diagnostics, `stress`.
 
-- Kernel image XIP from `0x10000000`; ARM root also embeds `.rv_sup_xip`
-  at `0x103F0000` (64 KB slot, currently 0x8448 B).
-- Current `--all` kernel ends: ARM `__flash_image_end = 0x1021d470`
-  (`.text`+rodata etc; `.data` load addr follows; `.flash_end` at
-  `0x10219644`..`0x1021d470`); RISC-V `0x1022f700` (includes `.eh_frame`
-  + `.psram_ram`/data load). Re-read from maps after any build.
-- App store 12 MB at `0x10400000`–`0x10FFFFFF`:
-  - directory: two 16 KB copies (256 entries × 64 B + superblock) with
-    per-sector CRC32; written alternately; entry `state/CRC` last for
-    power-cut safety; last 4 KB sector is scratch;
-  - extents: 4 KB aligned, first fit; file data/code pages; last 4 KB of
-    store reserved scratch (`kFlashScratchOff`); erase on reuse;
-  - entry kinds: `FK_APP` (linked app + per-app libs), `FK_DATA` (data
-    file), `FK_LIBUNIT` (linked library unit for one slot), `FK_LIBFILE`
-    (raw `.lib` file XIP copy), `FK_LIBSHARE` (global fixed-VA library
-    unit); stale entries with an unreadable header/unknown kind are
-    dropped at boot before cached apps are counted;
-  - keys include name/size/CRC32/ISA, dependency units extent+generation,
-    slot where applicable, build-id hash of OS/supervisor export tables;
-  - one cached instance of an app runs from flash at a time; second
-    instance loads from PSRAM app area; cached app globals single block
-    in PSRAM `Cache Data`;
-  - cache hit copies initial `.data` from flash to PSRAM globals block,
-    zeroes `.bss`, allocates stack/heap, starts entry; miss opens the app
-    as a FAT `byte_source`, measures with `measure_split_set_no_init`, and
-    streams code/constants/unwind table/exports via
-    `load_split_set_stream_no_init` (patch 0007) into the flash extent;
-    initial `.data` goes to the PSRAM globals block and the directory entry
-    is written last; fallback without the cache links in PSRAM staging;
-  - not cached if already running, store full after evicting idle
-    entries, or `UNIX_CODE_IN_SRAM`;
-  - eviction order when full: cached apps, library file copies, units (not
-    in use); units also lazily linked/replaced; `lib rm NAME`,
-    `flash rm NAME`, `flash clear`, `flash put`, `flash ls`, `flash test`,
-    `flash check`, `flash evtest`, `flash pctest`.
-- **Flash writer:** `flash_rp2350.cpp` in SRAM `.data.ramfunc`; saves QMI
-  CS0/PSRAM settings, clean XIP cache, boot-ROM flash exit XIP, erase 4 KB
-  / program 256 B, restore fast XIP + PSRAM; Core 1 parked per XIP-off
-  operation; no flash/PSRAM access while off. Measured one sector op up to
-  ~81 ms; UART can lose typed input (~3 ms FIFO) during erase. Guest park
-  timeout ~500 ms abandons transaction like power cut; never rely on
-  partial write.
+### VRAM (`0x60000000`–`0x61FFFFFF`, 32 MB)
 
-### VRAM (`0x60000000`–`0x6FFFFFFF`, 256 MB)
+- 27 MB private/general `0x60000000`–`0x61AFFFFF` + 4 MB fixed shared-VA
+  `0x61B00000`–`0x61EFFFFF` + 1 MB SHM `0x61F00000`–`0x61FFFFFF`.
+- Apps use `mmap`/`munmap`/`mprotect`/`sys_vmalloc`/`sys_vfree`;
+  `sys_vread`/`sys_vwrite` for block copies; kernel `.vram_bss` scratch
+  1 MB; `vtest` checks 1 MiB `new[]`/`delete[]` + 1 MiB `.vram_bss`.
+- Flash data files on WeAct can map via `sys_flash_map` (XIP pointer),
+  `sys_flash_mmap` (read-only VRAM view, clean pages dropped), and
+  `sys_flash_mmap_rw` (CoW writable view, dirty pages swap).
 
-- Per-ASID virtual region; soft TLB/PSRAM/SD tiered swap; code prohibited.
-- Apps use `mmap`/`munmap`/`mprotect`/`sys_vmalloc`/`sys_vfree`; VRAM
-  bulk copies via `sys_vread`/`sys_vwrite`; `vtest` tests 16 MiB `new[]`
-  and 16 MiB `.vram_bss`.
-- Data files in flash can map into VRAM:
-  `sys_flash_map` -> direct XIP pointer; `sys_flash_mmap` -> read-only
-  private VRAM view with `TLB_MAP_DIRECT|PRIVATE` (clean pages dropped, no
-  swap writes); `sys_flash_mmap_rw` -> copy-on-write writable view (dirty
-  pages swapped); file in flash never changes; `munmap` frees. `fmap`
-  example uses `FMAP.DAT`.
+## 3. Dynamic features status
 
-## 3. Dynamic features status (implemented vs analysis)
+- **Implemented:** shared SRAM arena frame lending/floor/eviction/poison
+  checks; dynamic `atexit` and RISC-V unwind lists; dynamic library file
+  list/pins; TLB L1/VMA tables on demand; swap bitmap 32 KB; `memstat`
+  learned stack/heap (RAM only); guest heap growth via `RV_RPC_HEAP_GROW`;
+  streamed flash cache (patch 0007), SRAM cache-globals region, fixed-VA
+  `.unix_share` `FK_LIBSHARE`, cached `.lib` `FK_LIBFILE`, WeAct data files.
+- **Not implemented / reference analysis:** unified OS/PSRAM managers,
+  dynamic process table, persistent learned sizes, stack-overflow trap,
+  elastic swap, etc. Check `docs/dynamic_design.md` §5/§10.5 annotations.
 
-From `docs/dynamic_design.md` and code annotations:
+## 4. Loader, libraries, C++ runtime
 
-- **Implemented:** `atexit` list from heap (not fixed 16 array);
-  RISC-V unwind frame-table list from heap (not fixed 18 array); library
-  file scanning table/pin list dynamic (no fixed 24 static SRAM table);
-  TLB L1 and VMA tables allocated on demand from PSRAM table pool;
-  swap bitmap sized from SD card in PSRAM; shared SRAM arena with
-  frames/pool lending, floor, eviction, poison checks; separate
-  globals+heap and stack blocks with small-top/big-bottom placement; ARM
-  PSRAM heap fallback for globals+heap; `memstat` measurement + learned
-  stack/heap sizing (RAM only, not persisted to flash); guest heap growth
-  via `RV_RPC_HEAP_GROW`.
-- **Still analysis / not implemented:** single unified SRAM manager with
-  OS heap + dynamic process table + no fixed process count; unified PSRAM
-  manager with elastic L2/app/cache/lib/swap; dynamic PTY/ASID counts;
-  learned sizes persisted in code-cache entries; stack overflow trapping
-  via PSPLIM/PMP guard; removing fixed per-process arrays tied to guest
-  mailbox/TLB port; etc.
-- When editing dynamic memory, read the annotated paragraphs in
-  `docs/dynamic_design.md` §5, §10.5 and corresponding `main.cpp`
-  constants/functions; update docs only for what is truly implemented.
+- `scl::reloc` patches 0001–0007; apps/libraries `ET_REL` (`-r`,
+  `apps/app_elf.ld`, `--force-group-allocation`; RISC-V EH uses
+  `app_elf_eh.ld` + crtbegin/crtend). `load_split_no_init`,
+  `load_split_set_no_init(ext_first)`, and patch 0007
+  `measure_split_set_no_init` / `load_split_set_stream_no_init` (stream
+  code/exidx/exports to ascending run-address sink into flash extent;
+  writable data goes to RAM globals block); `MAX_SECTIONS=64`, `MAX_SET=16`
+  (app + ≤15 libs). Loader serialized, freestanding, non-PIC only.
+- Resolution order: `__unix_sys` -> OS/supervisor exports -> shared unit
+  export tables in flash (`FK_LIBSHARE`) -> linked group (per-app libs,
+  app last). Root library files listed dynamically (no fixed 24-file cap);
+  cycles grouped into one unit; app-importing libs per-app.
+- No-PSRAM library behavior: raw `.lib` cached as `FK_LIBFILE`; ordinary
+  libraries link with app into `FK_APP` extent; `.unix_share` self-contained
+  units become global `FK_LIBSHARE` (code XIP + data template, mapped CoW
+  at fixed VA, `__unix_sys` at `0x61B00000`); fallback/`UNIX_CODE_IN_SRAM`
+  links app + libraries in one pool block.
+- C++ runtime in OS/supervisors: full libsupc++ + ARM EHABI unwinder (ARM
+  root/`arm_sup`), full libsupc++ + libgcc DWARF unwinder (RISC-V root,
+  `rv_sup` XIP at `0x102F0000`); per-thread/task exception state/heap;
+  `DL_EXIDX_MAX = max(16, 4*max_procs)` (16 pico2 / 20 WeAct); RISC-V
+  unwind lists per process/task dropped at exit; RISC-V EH modules use
+  `app_elf_eh.ld` + crtbegin/crtend.
+- Guest supervisors: raw fixed SRAM binaries; mailbox task slot 80 B,
+  max 11 tasks; native threads unpinned; guest cooperative single-task,
+  `sys_thread_create` returns -1; syscalls/VRAM traps via mailbox RPC to
+  Core 0 `guest-proxy`; guest supervisor runs guest constructors/destructors
+  and passes `lib_hdr_t`/unwind info from task slot.
 
-## 4. Loader, libraries and C++ runtime
+## 5. Shell commands and diagnostics
 
-- `scl::reloc` patched 0001–0007; apps/libraries ET_REL (`-r`,
-  `apps/app_elf.ld`, `--force-group-allocation`), RISC-V `app_elf_eh.ld`
-  for EH. `load_split_no_init` splits `SHF_WRITE` data from code/rodata/
-  unwind; group `load_split_set_no_init(ext_first=true)` links app and
-  libraries; patch 0007 `measure_split_set_no_init` /
-  `load_split_set_stream_no_init` streams source-backed code/exidx/exports
-  to a run-address sink (flash extent) without a full code buffer; sorted
-  ARM `.ARM.exidx` table appended to code; RISC-V `.eh_frame` registered
-  per module crtbegin constructor; `module_set` max 16, `MAX_SECTIONS` 64.
-- **Streamed SCL loader limits (patch 0007):** freestanding/no heap,
-  `MAX_SECTIONS = 64`, `MAX_SET = 16`; one contiguous ascending
-  run-address sink (no scatter/back-patch; `.ARM.exidx` appended); caller
-  `scratch` ≥32 B, `exidx` scratch 8 B/entry, RAM data area; caller keeps
-  source alive for later queries, registers unwind tables, runs
-  constructors, commits/rolls back flash transaction; random-access
-  `byte_source` only; non-PIC `ET_REL`/supported relocations; fallback
-  still reads whole file into RAM. OS limits: 12 MB store shared by code/
-  data/scratch (256 dir entries, 48 cached apps, 256 KB `Cache Data`),
-  seeded `.lib` ≤1 MB, pushed files ≤216 KB, closure ≤15 libs. Loader is
-  serialized; cache misses write flash and park Core 1 (~81 ms/sector).
-  RISC-V board was confirmed working with the final streaming fix (user
-  report); boot self-test/full test run is slow.
-- Library lookup order: `__unix_sys` -> OS/supervisor -> shared units
-  (exports in flash) -> group modules -> app last. Root library files are
-  listed dynamically (no fixed 24-file cap), closure ≤15 libs; cycles one unit; unit is
-  per slot; app-importing library linked with app; same symbol duplicate
-  first file wins.
-- Unit export table `{hash, address, name}`; unit globals get window range
-  after 528 B header; constructor/destructor arrays in `lib_hdr_t` in
-  slot window; guest `rv_task_slot_t` passes lib header/code/exidx.
-- Kernel C++ runtime: full libsupc++, per-thread exception state/heap
-  wrappers, terminate ends thread; ARM EHABI (`__gnu_Unwind_Find_exidx`,
-  SCL registry `DL_EXIDX_MAX`), RISC-V DWARF (`__register_frame_info`
-  wrapped, per-process list, `_Unwind_Find_FDE` wrapped/serialized across
-  cores); RISC-V kernel links libsupc++ from `rv32imc/ilp32` multilib.
-- `arm_sup` on RISC-V root: 20 KB raw at `0x2007A000`, links libsupc++,
-  libc_nano, libgcc, ARM guest C++ runtime, guest task manager; `rv_sup`
-  on ARM root: 8 KB raw at `0x2007C000`, its libsupc++/DWARF unwinder/flash
-  XIP at `0x103F0000`; `rv_sup_fde/unwind-dw2-fde.o` malloc/free renamed
-  to no-op allocator.
-- Shared library analysis: `PIC.md` (legacy per-slot `-fno-pic` units,
-  plus implemented `.unix_share`/`FK_LIBSHARE` fixed-VA flavor in §8.8;
-  ARM could use single-pic-base `r10`/GOT with redesign; RISC-V separate
-  version options; `scl::static` not drop-in).
+`help`: `uname`, `arch`, `ls`, `cat <f>`, `write <f> <txt>`,
+`rm <f|*.LOG>`, `echo <txt>`, `rx <f> <sz>`, `tx <f>`, `free`, `ps`,
+`shm [rm <n>|clear]`, `exec <bin>`, `spawn <b1> [b2..]`,
+`kill <pid|name|all> [...]`, `wait`, `mux [on|off]`, `vtest`, `sdbench`,
+`exit`, `flash [ls|test|check|put <f> [name]|rm <name>|clear|evtest|pctest]`,
+`bench <app> [runs]`, `lib [ls|rm <name.lib>]`, `memstat`.
 
-## 5. Shell commands and useful diagnostics
+- `free`: TLB frames/pool (shared arena), VRAM window/table use, flash
+  size/kernel/app store, Cache Data (24 KB SRAM), SD swap, TLB stats,
+  frame checks. OMITS PSRAM Heap/App Area/Tiered Swap rows when no PSRAM.
+- `flash ls`: cached app/file/unit entries and store free space;
+  `flash put` WeAct only; `flash rm`/`clear`; `flash check` CRC checks.
+- `lib ls`/`lib rm NAME.lib`: card library files + cached `FK_LIBFILE` +
+  `FK_LIBSHARE` entries + cached apps; refuses in-use units; card file
+  stays.
+- `memstat`: per-app measured stack/heap and next-run learned sizes.
+- `vtest`: 1 MiB `new[]`/`delete[]` + 1 MiB `.vram_bss`; `sdbench`: 256 KB
+  SD write/read + word verify; `mux.py --test` drives windows/SHM/keyboard/
+  kill and dynamic free-frame check.
 
-From `help` in `main.cpp`:
+## 6. Test suites and expected results
 
-- `uname`, `arch`, `ls`, `cat <f>`, `write <f> <txt>`,
-  `rm <f|*.LOG>`, `echo <txt>`, `rx <f> <sz>`, `tx <f>`, `free`, `ps`,
-  `shm [rm <n>|clear]`, `exec <bin>`, `spawn <b1> [b2..]`,
-  `kill <pid|name|all> [...]`, `wait`, `mux [on|off]`, `vtest`,
-  `sdbench`, `exit`,
-  `flash [ls|test|check|put <f> [name]|rm <name>|clear|evtest|pctest]`,
-  `bench <app> [runs]`, `lib [ls|rm <name.lib>]`, `memstat`.
-- `free`: SRAM pool/PSRAM heap/TLB frames and `Frame chk` (stale/poison),
-  app area, library windows, flash store sizes, swap stats.
-- `flash ls`: cached apps/data file/store free; `flash put` copies FAT
-  file into app store; `flash rm NAME` drops entry; `flash clear`.
-- `lib ls`: library files + store copies + shared units per slot + cached
-  apps using libraries; `lib rm NAME.lib`: drops units/bound apps/copies,
-  refuses if in use; file on card remains.
-- `memstat`: per-app measured stack/heap and next-run granted sizes.
-- `bench <app> [runs]`: compares flash-cache vs PSRAM vs SRAM execution
-  (if app supports), per docs `results`; useful for code-placement tests.
-- `vtest`: 16 MiB `new[]` + 16 MiB `.vram_bss` check.
-- `sdbench`: storage speed/PSRAM scratch check.
-- `mux on|off`: framed terminal mode; `mux.py --test` drives windows,
-  SHM, keyboard, kill; `--mux` pane scrollback independent PgUp/PgDn/wheel.
-
-## 6. Test suites and expected checks
-
-- **Host-Linux gate:** `make -C tests/rp2350-unix-mixt/host test` builds
-  apps/fixtures/test apps as Linux binaries/shared objects with
-  `host/unix_host.h`; runs finite apps, signals, SHM pairs, `shm_cpp`
-  loop/timeout/'x' exit, solvers (incl. 1000x1000), library tests. Current
-  gate has 42 checks (verified 42 passed / 0 failed); run it after every
-  app/library/host-shim change.
-- **Boot self-test:** runs at boot unless `INTERACTIVE_SHELL=OFF` semantics
-  (presets ON runs self-test then shell); prints `[PASS]`/`[SKIP]`/summary
-  `checks P pass / F fail / S skipped` + `RESULT: PASS`; groups skip if
-  required apps not in image; `--all` includes everything (ARM ~327 checks / RISC-V
-  ~323, with first-boot skipped checks; actual counts depend on build).
-- **Board tests (user-run unless authorized):**
-  - `mux.py --test DEV`: windows per app, dynamic exec/kill, SHM/ipc0 at
-    `0x6ff00000`, headless quiet app writes `XXX.TXT`, keyboard case app,
-    free frames `N/N` (97/97 ARM, 86/86 RISC-V), SD errors 0.
-  - `test-shell.py DEV`: shell/FAT32, hello/wait, smp kill, prod+cons
-    SHM, shm_cpp pair, vtest, ps/free, line editing, 14 shared-library
-    apps plus the concurrent `cb`+`shx` pair for both ISAs; `--mat` adds
-    `mat-arm`, `mat-riscv`, native `smp_mat_cpp` solver.
-  - `shell.sh --root arm|riscv --test` runs both after build/flash or
-    reset; `--test` without root attaches to running board (apps must
-    already be on card).
-- **Standalone app/library build:** Makefiles in `calc/oper/tpc/tpc-split/
-  cppdemo/cppeh/uosapi/fmap/insram/big` and `libs/`; `shell.sh --all`
-  invokes them; outputs ignored by git (`tests/.../*.elf`, `*.lib`,
-  `*.full`, `loc-*.txt`).
+- **Host-Linux gate:** `make -C tests/rp2350-unix-mixt/host test` — builds
+  apps/fixtures/test apps as Linux binaries/shared objects using
+  `host/unix_host.h`; finite apps incl. `huge`, signal apps, SHM pairs,
+  `shm_cpp` loop/timeout/'x', solvers (1000×1000 C/C++), library fixtures/
+  tests. Current gate: **42 passed, 0 failed**.
+- **Board validation (WeAct RP2350B):** all four images boot; `mux.py
+  --test` **19/19**, `test-shell.py` **44/44** for `weact-arm`,
+  `weact-riscv`, `pico2-arm`, `pico2-riscv` with default 58 seeds.
+  `test-shell.py` checks frames `N/N` (56/56 ARM, 48/48 pico2 RV, 46/46
+  WeAct RV idle), SHM `0x61f00000`, `shm_cpp`, `shx` + 14 shared-library
+  test apps, concurrent `cb`+`shx`, `vtest`, line editing; `--mat` adds
+  3 long solvers; optional `huge` adds 2 checks when ELFs on card.
+- Optional `huge` fixture: `tests/rp2350-unix-mixt/huge/` (8,000 functions
+  + 32,768-word table; loaded ~306,944 B ARM / ~363,614 B RV; files
+  587,388 B / 687,192 B); not default seeded; copy both ELFs to FAT32 root
+  with card reader or seed with `--app` (changes image ends); `--push`
+  cannot transfer them (>128 KB pico2 / 120 KB WeAct).
+- Standalone app/library Makefiles (`calc/oper/tpc/tpc-split/cppdemo/cppeh/
+  uosapi/fmap/insram/big/libs/huge`) produce ignored `*.elf`/`*.lib`/
+  `*.full`/`loc-*.txt` in their folders.
 
 ## 7. Quick memory budget facts
 
-| Resource | Current value / note |
+| Resource | Value |
 |---|---|
-| SRAM arena | ARM 388 KB (97 frames), RISC-V 344 KB (86 frames) |
-| TLB floor | 64 KB (16 frames) |
-| Max process pool | 324 KB ARM / 280 KB RISC-V |
-| Max processes | 6 (`max_procs`, `guest_max_tasks` 6) |
-| Default app needs | stack 16 KB, heap 8 KB, thread stack 4 KB; `memstat` learns smaller next run in RAM |
-| PSRAM app area | 512 KB (`0x11080000`): 256 KB fallback RAM code/temp stream workspace + 256 KB cached globals |
-| Library windows | 512 KB (`0x11100000`): 6 × 64 KB (header 528 B + globals) |
-| PSRAM heap | ARM 1 MB (`0x11180000`); RISC-V 0 (all swap) |
-| PSRAM swap tier | 5.5 MB ARM / 6.5 MB RISC-V (uncached aliases above) |
-| Flash app store | 12 MB (`0x10400000`): 2×16 KB dirs + extents + scratch |
-| Seed limits | app ≤ app store size (`seed-apps.py --max`; kernel image must fit); `.lib` ≤1 MB; fallback RAM load still bounded by free gap/pool; push ≤216 KB |
-| Current `--all` | 20 built-in apps; 58 `.elf` + 34 `.lib` = 92 files; ARM end `0x1021d470`, RV `0x1022f700`; `rv_sup_xip` `0x103F0000` (0x8448 B) |
-
-
-## Shared fixed-VA libraries (this `-share` copy)
-
-- Marker: non-empty `.unix_share` ELF section in a self-contained `.lib`.
-- Store kind `FK_LIBSHARE` (5), `reserved[0] = 0`; header fields `share_va`,
-  `share_bytes`, `has_lib_hdr`; one global entry per ISA/root build, code
-  in flash XIP + page-aligned zero-padded data template at `data_off`.
-- Fixed VA window: `TLB_LIB_FIXED_BASE = 0x6F000000`,
-  `TLB_LIB_FIXED_SIZE = 15 MB` (below 1 MB SHM); page 0 is the per-process
-  `__unix_sys` word, data allocations start `0x6F001000`. Auto `mmap`
-  skips the window; only `TLB_MAP_LIB` mappings may map in it.
-- Process launch maps each unit's data range with
-  `TLB_MAP_FIXED|PRIVATE|DIRECT|LIB` from the flash template, maps the
-  sys page `ANON`, and `tlb_write`s the native/guest API table pointer.
-  Private CoW pages/swap; `tlb_space_destroy` frees them; ARM exidx
-  registration is refcounted across native processes.
-- Tests: `shc` (+`shc_addr`) and `cppsh` marked; `shx-arm/riscv.elf` and
-  `sh-cppsh-arm/riscv.elf`; `sb`/`cb` use mixed legacy + share; self-test
-  checks one global entry per ISA, valid fixed VA, global app cache entry,
-  private pages in two address spaces, and spawns two different apps
-  concurrently (`cb` + `shx`) on the same fixed-VA `shc` entry; host gate
-  42/42.
+| `pico2` arena / pool / frames idle | 224 KB ARM (56), 192 KB RV (48); pools 160/128 KB; floor 64 KB (16) |
+| WeAct arena / pool / frames idle | 224 KB ARM (56), 184 KB RV (46); pools 160/120 KB; floor 64 KB (16) |
+| Page tables | 48 × 2 KB = 96 KB SRAM (32 window + L1/VMA) |
+| Processes / guest tasks | 3/3 pico2; 5/5 WeAct |
+| Default needs | 8/4/2 KB pico2; 12/6/3 KB WeAct; `uos_threads_per_proc` 1/2 |
+| Cache-globals region | 24 KB SRAM (both) |
+| VRAM | 32 MB: 27 MB general + 4 MB fixed shared-VA + 1 MB SHM |
+| Flash app store | pico2 1 MB `0x10300000` (data off); WeAct 12 MB `0x10400000` (data on) |
+| Seed set / limits | 58 files; app ≤ app-store size (1 MB/12 MB); `.lib` ≤1 MB; push ≤128/120 KB |
+| Image ends | pico2 `0x100ec22c`/`0x100fde08`; WeAct `0x100ece20`/`0x100fea08` |
+| Supervisors | `rv_sup` 5,676 B @`0x2007C000`, `rv_sup_xip` 33,864 B @`0x102F0000`; `arm_sup` ~19 KB @`0x2007A000` |

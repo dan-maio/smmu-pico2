@@ -49,14 +49,18 @@ Verified against `tests/rp2350-unix-lite/unix_abi.h`,
 
 ### Memory, heap and stack semantics
 
-- Each app gets a pool block: placed code/libraries/globals + declared heap
-  + main stack (defaults from profile). Second-thread stack is a separate
-  pool block taken at `sys_thread_create`/freed at join.
+- Active streamed flash cache (both profiles): app/ordinary-library code in
+  `FK_APP` flash extent, globals/lib_hdr in 24 KB SRAM cache region, heap +
+  declared main stack in a pool block (defaults from profile).
+  Fallback/`UNIX_CODE_IN_SRAM`: placed code/libraries/globals + heap + main
+  stack all in one pool block. Second-thread stack is a separate pool block
+  taken at `sys_thread_create`/freed at join.
 - Native app heap starts in the declared `.heap` region in the pool block;
   when allocation fails it can grow by up to 7 extra regions from the SRAM
   pool (first min 8 KB, doubling; no PSRAM heap area on pico2/WeAct). Guest
-  heap is fixed to the declared `.heap` region in its pool block (private
-  `rv_sup`/`arm_sup` allocator), so guests cannot grow the heap.
+  heap starts in the declared `.heap` region and can grow via
+  `RV_RPC_HEAP_GROW` up to 4 regions shared from the SRAM pool (private
+  `rv_sup`/`arm_sup` allocator).
 - Use VRAM (`mmap`/`sys_vmalloc`, `sys_vread`/`sys_vwrite`) for multi-KB
   working sets; stack/heap are SRAM and a few KB of locals can overflow a
   default stack.
@@ -99,20 +103,24 @@ Verified against `tests/rp2350-unix-lite/unix_abi.h`,
   - `pico2`: stack 8 KB, heap 4 KB, thread_stack 2 KB
   - `weact`: stack 12 KB, heap 6 KB, thread_stack 3 KB
 - Loader rounds each size up to 32 B; stacks capped at 64 KB; heap capped
-  by pool. `.stack` + `.heap` + placed code/libs/globals must fit the pool
-  at exec (pico2 160/128 KB ARM/RV; WeAct 160/120 KB; WeAct cached apps
-  keep code/libraries in flash XIP and globals in 24 KB SRAM cache region,
-  heap+stack still from pool).
+  by pool. On the active cache path (both profiles) heap + main stack must
+  fit the SRAM pool (pico2 160/128 KB ARM/RV; WeAct 160/120 KB), while
+  code/libraries run XIP from the app store and globals live in the 24 KB
+  SRAM cache region. Fallback/`UNIX_CODE_IN_SRAM`: placed code/libs/globals
+  + heap + stack must fit one pool block.
 - `.thread_stack` is allocated at `sys_thread_create()` (not included in
   initial load check), freed at join; size it for both main and worker
   deepest paths. Default 2 KB is too small for apps with multi-KB local
   tile buffers -> HardFault `0x00040000`/`INVPC`.
-- `.flags = UNIX_CODE_IN_SRAM` (bit 0) forces code into process SRAM block
-  even on WeAct (`flash_app_cache` fallback); pico2 is always SRAM block.
+- `.flags = UNIX_CODE_IN_SRAM` (bit 0) forces the whole app group into one
+  process SRAM pool block on both profiles instead of the streamed flash
+  cache.
 - Inspect with `readelf -x .unix_needs`. C++ designated initializers work
   in the same order; guard macro with `#ifndef __linux__` for portable
   sources.
-- Process file size limits on no-PSRAM seeding: app ≤ pool−1; at runtime
+- Process file size limits on no-PSRAM seeding: with app cache enabled app
+  ≤ app-store size (1 MB pico2 / 12 MB WeAct); cache-off/fallback ≤ pool−1;
+  at runtime
   pushed/pool-loaded files must fit largest free pool block; libraries
   ≤1 MB seeded but all linked code/globals+heap+stack must fit pool.
 
@@ -144,4 +152,4 @@ destructors allowed and run before/after app in dependency order.
 | Cycles | allowed; treated as one linked unit |
 | Math | don't link `-lm` into general lib; guest uses `m-isa.lib` |
 | C++ | no-exception flags by default; EH requires `-fexceptions -frtti`, R-V `app_elf_eh.ld` + `crtbegin-rv.o`/`crtend-rv.o`, ARM `app_elf.ld`/ARM_FLAGS + EH flags (CMake `app_lib` currently no EH variant; extend or use Makefile) |
-| WeAct/pico2 | pico2: library files cached `FK_LIBFILE` in flash, linked code/globals in SRAM pool; WeAct: files cached, linked code XIP + globals in 24 KB SRAM cache region |
+| WeAct/pico2 | both: library files cached `FK_LIBFILE` in flash, ordinary libraries in app's `FK_APP` flash extent (XIP) + globals in 24 KB SRAM cache region; `.unix_share` as `FK_LIBSHARE`; fallback/`UNIX_CODE_IN_SRAM` in SRAM pool block |

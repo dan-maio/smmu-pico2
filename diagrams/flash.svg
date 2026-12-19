@@ -1,45 +1,59 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="840" height="690" viewBox="0 0 840 690">
-<rect width="840" height="690" fill="white"/>
-<text x="420.0" y="32" text-anchor="middle" font-family="DejaVu Sans" font-size="18" font-weight="bold" fill="#0f172a">Figure 8 - 16 MB QSPI Flash map: kernel image and 12 MB app store</text>
-<text x="420.0" y="54" text-anchor="middle" font-family="DejaVu Sans" font-size="12" font-weight="normal" fill="#475569">XIP at 0x10000000 - 0x10FFFFFF; flash writes park Core 1 and run from SRAM</text>
-<rect x="190.00" y="82.00" width="190.00" height="500.00" rx="4" fill="#f8fafc" stroke="#94a3b8" stroke-width="1"/>
-<rect x="190.00" y="82.00" width="190.00" height="125.00" rx="3" fill="#e9d5ff" stroke="#64748b" stroke-width="1"/>
-<text x="285.0" y="140.5" text-anchor="middle" font-family="DejaVu Sans" font-size="12" font-weight="bold" fill="#0f172a">Kernel image + headroom</text>
-<line x1="380.00" y1="144.50" x2="402.00" y2="129.50" stroke="#94a3b8" stroke-width="1" stroke-dasharray="3,2"/>
-<text x="408" y="133.5" text-anchor="start" font-family="DejaVu Sans" font-size="11.5" font-weight="bold" fill="#0f172a">Kernel image (XIP) + headroom: 4 MB to 0x103F0000</text>
-<text x="408" y="149.0" text-anchor="start" font-family="DejaVu Sans" font-size="11.5" font-weight="normal" fill="#334155">current --all image ends ~2.11 MB ARM 0x1021d470 / ~2.18 MB RV 0x1022f700;</text>
-<text x="408" y="164.5" text-anchor="start" font-family="DejaVu Sans" font-size="11.5" font-weight="normal" fill="#334155">link asserts before app store</text>
-<line x1="180.00" y1="82.00" x2="190.00" y2="82.00" stroke="#94a3b8" stroke-width="1"/>
-<text x="176" y="86.0" text-anchor="end" font-family="DejaVu Sans Mono" font-size="11" font-weight="normal" fill="#334155">0x10000000</text>
-<rect x="190.00" y="207.00" width="190.00" height="2.00" rx="3" fill="#ddd6fe" stroke="#64748b" stroke-width="1"/>
-<text x="392" y="212.0" text-anchor="start" font-family="DejaVu Sans" font-size="10" font-weight="bold" fill="#a16207">2</text>
-<line x1="180.00" y1="207.00" x2="190.00" y2="207.00" stroke="#94a3b8" stroke-width="1"/>
-<text x="176" y="211.0" text-anchor="end" font-family="DejaVu Sans Mono" font-size="11" font-weight="normal" fill="#334155">0x103F0000</text>
-<rect x="190.00" y="208.95" width="190.00" height="2.00" rx="3" fill="#fde68a" stroke="#64748b" stroke-width="1"/>
-<text x="392" y="213.953125" text-anchor="start" font-family="DejaVu Sans" font-size="10" font-weight="bold" fill="#b45309">1</text>
-<line x1="180.00" y1="208.95" x2="190.00" y2="208.95" stroke="#94a3b8" stroke-width="1"/>
-<text x="176" y="212.953125" text-anchor="end" font-family="DejaVu Sans Mono" font-size="11" font-weight="normal" fill="#334155">0x10400000</text>
-<rect x="190.00" y="209.93" width="190.00" height="371.95" rx="3" fill="#ffedd5" stroke="#64748b" stroke-width="1"/>
-<text x="285.0" y="391.90234375" text-anchor="middle" font-family="DejaVu Sans" font-size="12" font-weight="bold" fill="#0f172a">App store extents (~11.9 MB)</text>
-<line x1="380.00" y1="395.90" x2="402.00" y2="373.40" stroke="#94a3b8" stroke-width="1" stroke-dasharray="3,2"/>
-<text x="408" y="377.40234375" text-anchor="start" font-family="DejaVu Sans" font-size="11.5" font-weight="bold" fill="#0f172a">App store extents: 4 KB aligned, first fit</text>
-<text x="408" y="392.90234375" text-anchor="start" font-family="DejaVu Sans" font-size="11.5" font-weight="normal" fill="#334155">FK_APP: app + per-app libs (code flash / globals Cache Data)</text>
-<text x="408" y="408.40234375" text-anchor="start" font-family="DejaVu Sans" font-size="11.5" font-weight="normal" fill="#334155">FK_LIBUNIT per slot / FK_LIBSHARE global fixed-VA (code flash / data template)</text>
-<text x="408" y="423.90234375" text-anchor="start" font-family="DejaVu Sans" font-size="11.5" font-weight="normal" fill="#334155">FK_LIBFILE copies + FK_DATA data files; oldest unused evicted</text>
-<line x1="180.00" y1="209.93" x2="190.00" y2="209.93" stroke="#94a3b8" stroke-width="1"/>
-<text x="176" y="213.9296875" text-anchor="end" font-family="DejaVu Sans Mono" font-size="11" font-weight="normal" fill="#334155">0x10408000</text>
-<rect x="190.00" y="581.88" width="190.00" height="2.00" rx="3" fill="#fbcfe8" stroke="#64748b" stroke-width="1"/>
-<text x="392" y="586.875" text-anchor="start" font-family="DejaVu Sans" font-size="10" font-weight="bold" fill="#b45309">3</text>
-<line x1="180.00" y1="581.88" x2="190.00" y2="581.88" stroke="#94a3b8" stroke-width="1"/>
-<text x="176" y="585.875" text-anchor="end" font-family="DejaVu Sans Mono" font-size="11" font-weight="normal" fill="#334155">0x10FFF000</text>
-<text x="388" y="211.9375" text-anchor="start" font-family="DejaVu Sans" font-size="11" font-weight="bold" fill="#b45309">1</text>
-<text x="404" y="211.9375" text-anchor="start" font-family="DejaVu Sans" font-size="10.8" font-weight="normal" fill="#334155">1  rv_sup_xip @0x103F0000: 64 KB slot (33,864 B used)</text>
-<text x="388" y="236.31250000000003" text-anchor="start" font-family="DejaVu Sans" font-size="11" font-weight="bold" fill="#b45309">2</text>
-<text x="404" y="236.31250000000003" text-anchor="start" font-family="DejaVu Sans" font-size="10.8" font-weight="normal" fill="#334155">2  Directory: 2 x 16 KB copies (256 entries x 64 B, CRC32)</text>
-<text x="388" y="260.6875" text-anchor="start" font-family="DejaVu Sans" font-size="11" font-weight="bold" fill="#b45309">3</text>
-<text x="404" y="260.6875" text-anchor="start" font-family="DejaVu Sans" font-size="10.8" font-weight="normal" fill="#334155">3  Last sector @0x10FFF000: 4 KB scratch/test sector</text>
-<line x1="180.00" y1="582.00" x2="190.00" y2="582.00" stroke="#94a3b8" stroke-width="1"/>
-<text x="176" y="586" text-anchor="end" font-family="DejaVu Sans Mono" font-size="11" font-weight="normal" fill="#334155">0x11000000</text>
-<text x="24" y="640" text-anchor="start" font-family="DejaVu Sans" font-size="11.5" font-weight="normal" fill="#475569">Flash written only on cache miss (new/changed app or library or OS build), flash put, or directory commit; cached exec does no flash write.</text>
-<text x="24" y="658" text-anchor="start" font-family="DejaVu Sans" font-size="11.5" font-weight="normal" fill="#475569">Writer mu_flash_run() runs from SRAM (.data.ramfunc): XIP cache clean, QMI M0/M1+pads saved/restored, ROM erase/program, boot-RAM XIP stub.</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="720" viewBox="0 0 920 720">
+<rect width="920" height="720" fill="white"/>
+<text x="460.0" y="32" text-anchor="middle" font-family="DejaVu Sans" font-size="18" font-weight="bold" fill="#0f172a">Figure 8 - QSPI Flash map: pico2 4 MB and WeAct 16 MB (XIP at 0x10000000)</text>
+<text x="460.0" y="54" text-anchor="middle" font-family="DejaVu Sans" font-size="12" fill="#475569">Both profiles keep the kernel below 0x102F0000; flash writes park Core 1 and run from SRAM</text>
+<text x="270.0" y="84.0" text-anchor="middle" font-family="DejaVu Sans" font-size="12.2" font-weight="bold" fill="#0f172a">pico2 — 4 MB flash</text>
+<rect x="150.0" y="96.0" width="240.0" height="124.9" rx="0" fill="#e9d5ff" stroke="#64748b" stroke-width="1"/>
+<text x="270.0" y="156.5" text-anchor="middle" font-family="DejaVu Sans" font-size="10.2" font-weight="bold" fill="#0f172a">Kernel image (XIP)</text>
+<text x="270.0" y="171.5" text-anchor="middle" font-family="DejaVu Sans" font-size="9.0" font-weight="normal" fill="#334155">ends 0x100ec22c ARM / 0x100fde08 RV</text>
+<line x1="142.0" y1="96.0" x2="150.0" y2="96.0" stroke="#94a3b8" stroke-width="1"/>
+<text x="138.0" y="100.0" text-anchor="end" font-family="DejaVu Sans Mono" font-size="9.3" font-weight="normal" fill="#334155">0x10000000</text>
+<rect x="150.0" y="220.9" width="240.0" height="242.3" rx="0" fill="#f4f4f4" stroke="#64748b" stroke-width="1"/>
+<text x="270.0" y="340.1" text-anchor="middle" font-family="DejaVu Sans" font-size="10.2" font-weight="bold" fill="#0f172a">free gap ~1.94 MB</text>
+<text x="270.0" y="355.1" text-anchor="middle" font-family="DejaVu Sans" font-size="9.0" font-weight="normal" fill="#334155">to 0x102F0000</text>
+<line x1="142.0" y1="220.9" x2="150.0" y2="220.9" stroke="#94a3b8" stroke-width="1"/>
+<text x="138.0" y="224.9" text-anchor="end" font-family="DejaVu Sans Mono" font-size="9.3" font-weight="normal" fill="#334155">0x100fde08</text>
+<rect x="150.0" y="463.3" width="240.0" height="24.0" rx="0" fill="#fef3c7" stroke="#64748b" stroke-width="1"/>
+<text x="270.0" y="473.3" text-anchor="middle" font-family="DejaVu Sans" font-size="10.2" font-weight="bold" fill="#0f172a">rv_sup_xip 64 KB slot</text>
+<line x1="142.0" y1="463.3" x2="150.0" y2="463.3" stroke="#94a3b8" stroke-width="1"/>
+<text x="138.0" y="467.3" text-anchor="end" font-family="DejaVu Sans Mono" font-size="9.3" font-weight="normal" fill="#334155">0x102F0000</text>
+<rect x="150.0" y="487.3" width="240.0" height="124.9" rx="0" fill="#ffedd5" stroke="#64748b" stroke-width="1"/>
+<text x="270.0" y="547.7" text-anchor="middle" font-family="DejaVu Sans" font-size="10.2" font-weight="bold" fill="#0f172a">App store 1 MB</text>
+<text x="270.0" y="562.7" text-anchor="middle" font-family="DejaVu Sans" font-size="9.0" font-weight="normal" fill="#334155">FK_APP/FK_LIBFILE/FK_LIBSHARE; data files off</text>
+<line x1="142.0" y1="487.3" x2="150.0" y2="487.3" stroke="#94a3b8" stroke-width="1"/>
+<text x="138.0" y="491.3" text-anchor="end" font-family="DejaVu Sans Mono" font-size="9.3" font-weight="normal" fill="#334155">0x10300000</text>
+<line x1="142.0" y1="612.2" x2="150.0" y2="612.2" stroke="#94a3b8" stroke-width="1"/>
+<text x="138.0" y="616.2" text-anchor="end" font-family="DejaVu Sans Mono" font-size="9.3" font-weight="normal" fill="#334155">END</text>
+<text x="270.0" y="616.2" text-anchor="start" font-family="DejaVu Sans" font-size="9" font-weight="normal" fill="#0f172a"></text>
+<text x="270.0" y="634.2" text-anchor="middle" font-family="DejaVu Sans Mono" font-size="9.3" font-weight="normal" fill="#334155">0x10400000</text>
+<text x="700.0" y="84.0" text-anchor="middle" font-family="DejaVu Sans" font-size="12.2" font-weight="bold" fill="#0f172a">WeAct RP2350B — 16 MB flash</text>
+<rect x="580.0" y="96.0" width="240.0" height="31.2" rx="0" fill="#e9d5ff" stroke="#64748b" stroke-width="1"/>
+<text x="700.0" y="109.6" text-anchor="middle" font-family="DejaVu Sans" font-size="10.2" font-weight="bold" fill="#0f172a">Kernel image (XIP)</text>
+<line x1="572.0" y1="96.0" x2="580.0" y2="96.0" stroke="#94a3b8" stroke-width="1"/>
+<text x="568.0" y="100.0" text-anchor="end" font-family="DejaVu Sans Mono" font-size="9.3" font-weight="normal" fill="#334155">0x10000000</text>
+<rect x="580.0" y="127.2" width="240.0" height="60.6" rx="0" fill="#f4f4f4" stroke="#64748b" stroke-width="1"/>
+<text x="700.0" y="155.6" text-anchor="middle" font-family="DejaVu Sans" font-size="10.2" font-weight="bold" fill="#0f172a">free gap ~1.94 MB</text>
+<text x="700.0" y="170.6" text-anchor="middle" font-family="DejaVu Sans" font-size="9.0" font-weight="normal" fill="#334155">to 0x102F0000</text>
+<line x1="572.0" y1="127.2" x2="580.0" y2="127.2" stroke="#94a3b8" stroke-width="1"/>
+<text x="568.0" y="131.2" text-anchor="end" font-family="DejaVu Sans Mono" font-size="9.3" font-weight="normal" fill="#334155">0x100ece20</text>
+<rect x="580.0" y="187.9" width="240.0" height="24.0" rx="0" fill="#fef3c7" stroke="#64748b" stroke-width="1"/>
+<text x="700.0" y="197.9" text-anchor="middle" font-family="DejaVu Sans" font-size="10.2" font-weight="bold" fill="#0f172a">rv_sup_xip 64 KB slot</text>
+<line x1="572.0" y1="187.9" x2="580.0" y2="187.9" stroke="#94a3b8" stroke-width="1"/>
+<text x="568.0" y="191.9" text-anchor="end" font-family="DejaVu Sans Mono" font-size="9.3" font-weight="normal" fill="#334155">0x102F0000</text>
+<rect x="580.0" y="211.9" width="240.0" height="31.2" rx="0" fill="#f1f5f9" stroke="#64748b" stroke-width="1"/>
+<text x="700.0" y="225.5" text-anchor="middle" font-family="DejaVu Sans" font-size="10.2" font-weight="bold" fill="#0f172a">free 1 MB gap</text>
+<line x1="572.0" y1="211.9" x2="580.0" y2="211.9" stroke="#94a3b8" stroke-width="1"/>
+<text x="568.0" y="215.9" text-anchor="end" font-family="DejaVu Sans Mono" font-size="9.3" font-weight="normal" fill="#334155">0x10300000</text>
+<rect x="580.0" y="243.1" width="240.0" height="374.9" rx="0" fill="#ffedd5" stroke="#64748b" stroke-width="1"/>
+<text x="700.0" y="428.6" text-anchor="middle" font-family="DejaVu Sans" font-size="10.2" font-weight="bold" fill="#0f172a">App store 12 MB</text>
+<text x="700.0" y="443.6" text-anchor="middle" font-family="DejaVu Sans" font-size="9.0" font-weight="normal" fill="#334155">FK_APP/FK_LIBFILE/FK_LIBSHARE/FK_DATA; data files on</text>
+<line x1="572.0" y1="243.1" x2="580.0" y2="243.1" stroke="#94a3b8" stroke-width="1"/>
+<text x="568.0" y="247.1" text-anchor="end" font-family="DejaVu Sans Mono" font-size="9.3" font-weight="normal" fill="#334155">0x10400000</text>
+<line x1="572.0" y1="618.0" x2="580.0" y2="618.0" stroke="#94a3b8" stroke-width="1"/>
+<text x="568.0" y="622.0" text-anchor="end" font-family="DejaVu Sans Mono" font-size="9.3" font-weight="normal" fill="#334155">END</text>
+<text x="700.0" y="622.0" text-anchor="start" font-family="DejaVu Sans" font-size="9" font-weight="normal" fill="#0f172a"></text>
+<text x="700.0" y="640.0" text-anchor="middle" font-family="DejaVu Sans Mono" font-size="9.3" font-weight="normal" fill="#334155">0x11000000</text>
+<text x="30.0" y="640.0" text-anchor="start" font-family="DejaVu Sans" font-size="10.4" font-weight="normal" fill="#475569">Directory: two alternating 16 KB copies (253 usable entries x 64 B + superblock, CRC32); last 4 KB of store is scratch/test sector.</text>
+<text x="30.0" y="658.0" text-anchor="start" font-family="DejaVu Sans" font-size="10.4" font-weight="normal" fill="#475569">Streamed code/exports go to 4 KB-aligned extents (patch 0007). Flash written only on cache miss, flash put (WeAct), or directory commit.</text>
+<text x="30.0" y="676.0" text-anchor="start" font-family="DejaVu Sans" font-size="10.4" font-weight="normal" fill="#475569">Writer mu_flash_run() runs from SRAM (.data.ramfunc): Core 1 parked, XIP off, flash write protocol; link asserts image below 0x102F0000/store.</text>
 </svg>

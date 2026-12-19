@@ -1,56 +1,62 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1180" height="650" viewBox="0 0 1180 650">
+<svg xmlns="http://www.w3.org/2000/svg" width="1180" height="660" viewBox="0 0 1180 660">
 <defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#475569"/></marker><marker id="arrred" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#C94A46"/></marker><marker id="arrgreen" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#2E8B57"/></marker></defs>
 <rect width="100%" height="100%" fill="#FFFFFF"/>
-<text x="590.0" y="34" font-family="DejaVu Sans,sans-serif" font-size="22" font-weight="bold" fill="#111827" text-anchor="middle">Step 3.8 — Who chooses where code runs (decision tree)</text>
-<rect x="430" y="65" width="320" height="70" rx="12" ry="12" fill="#F4F6F8" stroke="#64748B" stroke-width="2"/>
-<text x="590.0" y="93" font-family="DejaVu Sans,sans-serif" font-size="17" font-weight="bold" fill="#64748B" text-anchor="middle">exec APP.elf</text>
-<text x="590.0" y="117" font-family="DejaVu Sans,sans-serif" font-size="13" font-weight="normal" fill="#1F2937" text-anchor="middle">loader decides automatically</text>
-<rect x="430" y="185" width="320" height="80" rx="12" ry="12" fill="#FFF4DD" stroke="#C98A1B" stroke-width="2"/>
-<text x="590.0" y="213" font-family="DejaVu Sans,sans-serif" font-size="16" font-weight="bold" fill="#C98A1B" text-anchor="middle">UNIX_CODE_IN_SRAM?</text>
-<text x="590.0" y="237" font-family="DejaVu Sans,sans-serif" font-size="13" font-weight="normal" fill="#1F2937" text-anchor="middle">app flag in .unix_needs</text>
-<path d="M 590 135 L 590 185" fill="none" stroke="#475569" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#arr)"/>
-<rect x="850" y="185" width="270" height="80" rx="12" ry="12" fill="#FDECEC" stroke="#C94A46" stroke-width="2"/>
-<text x="985.0" y="213" font-family="DejaVu Sans,sans-serif" font-size="15" font-weight="bold" fill="#C94A46" text-anchor="middle">SRAM pool block</text>
-<text x="985.0" y="237" font-family="DejaVu Sans,sans-serif" font-size="13" font-weight="normal" fill="#1F2937" text-anchor="middle">whole app in one block</text>
-<text x="985.0" y="255" font-family="DejaVu Sans,sans-serif" font-size="13" font-weight="normal" fill="#1F2937" text-anchor="middle">no libs, no Flash cache</text>
-<path d="M 750 225 L 850 225" fill="none" stroke="#475569" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#arr)"/>
-<text x="800" y="212" font-family="DejaVu Sans,sans-serif" font-size="12" font-weight="normal" fill="#475569" text-anchor="middle">YES</text>
-<rect x="430" y="320" width="320" height="80" rx="12" ry="12" fill="#E8F1FB" stroke="#2F6FAB" stroke-width="2"/>
-<text x="590.0" y="348" font-family="DejaVu Sans,sans-serif" font-size="16" font-weight="bold" fill="#2F6FAB" text-anchor="middle">PSRAM gap available?</text>
-<text x="590.0" y="372" font-family="DejaVu Sans,sans-serif" font-size="13" font-weight="normal" fill="#1F2937" text-anchor="middle">app_area_ok + free gap</text>
-<path d="M 590 265 L 590 320" fill="none" stroke="#475569" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#arr)"/>
-<text x="610" y="298" font-family="DejaVu Sans,sans-serif" font-size="12" font-weight="normal" fill="#475569" text-anchor="middle">NO</text>
-<rect x="850" y="320" width="270" height="80" rx="12" ry="12" fill="#FDECEC" stroke="#C94A46" stroke-width="2"/>
-<text x="985.0" y="348" font-family="DejaVu Sans,sans-serif" font-size="15" font-weight="bold" fill="#C94A46" text-anchor="middle">SRAM pool block</text>
-<text x="985.0" y="372" font-family="DejaVu Sans,sans-serif" font-size="13" font-weight="normal" fill="#1F2937" text-anchor="middle">no PSRAM / no gap</text>
-<text x="985.0" y="390" font-family="DejaVu Sans,sans-serif" font-size="13" font-weight="normal" fill="#1F2937" text-anchor="middle">whole app in pool</text>
-<path d="M 750 360 L 850 360" fill="none" stroke="#475569" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#arr)"/>
-<text x="800" y="348" font-family="DejaVu Sans,sans-serif" font-size="12" font-weight="normal" fill="#475569" text-anchor="middle">NO</text>
-<rect x="430" y="455" width="320" height="80" rx="12" ry="12" fill="#FFF4DD" stroke="#C98A1B" stroke-width="2"/>
-<text x="590.0" y="483" font-family="DejaVu Sans,sans-serif" font-size="16" font-weight="bold" fill="#C98A1B" text-anchor="middle">Flash store ready?</text>
-<text x="590.0" y="507" font-family="DejaVu Sans,sans-serif" font-size="13" font-weight="normal" fill="#1F2937" text-anchor="middle">+ cache enabled</text>
-<path d="M 590 400 L 590 455" fill="none" stroke="#475569" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#arr)"/>
-<text x="610" y="432" font-family="DejaVu Sans,sans-serif" font-size="12" font-weight="normal" fill="#475569" text-anchor="middle">YES</text>
-<rect x="850" y="455" width="270" height="80" rx="12" ry="12" fill="#E8F1FB" stroke="#2F6FAB" stroke-width="2"/>
-<text x="985.0" y="483" font-family="DejaVu Sans,sans-serif" font-size="15" font-weight="bold" fill="#2F6FAB" text-anchor="middle">PSRAM app area / stream workspace</text>
-<text x="985.0" y="507" font-family="DejaVu Sans,sans-serif" font-size="13" font-weight="normal" fill="#1F2937" text-anchor="middle">stream app + libs</text>
-<text x="985.0" y="525" font-family="DejaVu Sans,sans-serif" font-size="13" font-weight="normal" fill="#1F2937" text-anchor="middle">code in Flash XIP</text>
-<text x="985.0" y="543" font-family="DejaVu Sans,sans-serif" font-size="13" font-weight="normal" fill="#1F2937" text-anchor="middle">globals in Cache Data / pool</text>
-<path d="M 750 495 L 850 495" fill="none" stroke="#475569" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#arr)"/>
-<text x="800" y="483" font-family="DejaVu Sans,sans-serif" font-size="12" font-weight="normal" fill="#475569" text-anchor="middle">NO</text>
-<rect x="430" y="575" width="320" height="55" rx="12" ry="12" fill="#EAF7EE" stroke="#2E8B57" stroke-width="2"/>
-<text x="590.0" y="603" font-family="DejaVu Sans,sans-serif" font-size="15" font-weight="bold" fill="#2E8B57" text-anchor="middle">cache_lookup / build</text>
-<text x="590.0" y="627" font-family="DejaVu Sans,sans-serif" font-size="12" font-weight="normal" fill="#1F2937" text-anchor="middle">hit → Flash; miss → build</text>
-<path d="M 590 535 L 590 575" fill="none" stroke="#475569" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#arr)"/>
-<text x="610" y="557" font-family="DejaVu Sans,sans-serif" font-size="12" font-weight="normal" fill="#475569" text-anchor="middle">YES</text>
-<path d="M 850 535 L 850 610 L 750 610 L 750 602" fill="none" stroke="#C94A46" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#arrred)" stroke-dasharray="6 4"/>
-<text x="960" y="610" font-family="DejaVu Sans,sans-serif" font-size="12" font-weight="normal" fill="#475569" text-anchor="middle">build fails → fallback</text>
-<rect x="30" y="190" width="166.32000000000002" height="144" rx="8" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5"/>
-<text x="44" y="212" font-family="DejaVu Sans,sans-serif" font-size="13" font-weight="normal" fill="#334155" text-anchor="start">Why:</text>
-<text x="44" y="230" font-family="DejaVu Sans,sans-serif" font-size="13" font-weight="normal" fill="#334155" text-anchor="start">Flash XIP saves RAM</text>
-<text x="44" y="248" font-family="DejaVu Sans,sans-serif" font-size="13" font-weight="normal" fill="#334155" text-anchor="start">&amp; persists;</text>
-<text x="44" y="266" font-family="DejaVu Sans,sans-serif" font-size="13" font-weight="normal" fill="#334155" text-anchor="start">PSRAM fallback when</text>
-<text x="44" y="284" font-family="DejaVu Sans,sans-serif" font-size="13" font-weight="normal" fill="#334155" text-anchor="start">cache unusable;</text>
-<text x="44" y="302" font-family="DejaVu Sans,sans-serif" font-size="13" font-weight="normal" fill="#334155" text-anchor="start">SRAM only when</text>
-<text x="44" y="320" font-family="DejaVu Sans,sans-serif" font-size="13" font-weight="normal" fill="#334155" text-anchor="start">required/requested.</text>
+<text x="590.0" y="34.0" font-family="DejaVu Sans,sans-serif" font-size="22" font-weight="bold" fill="#111827" text-anchor="middle">Step 3.8 — Where app code and globals are placed (decision tree)</text>
+<rect x="430.0" y="65.0" width="320.0" height="62.0" rx="10" ry="10" fill="#F4F6F8" stroke="#64748B" stroke-width="2"/>
+<text x="590.0" y="92.0" font-family="DejaVu Sans,sans-serif" font-size="16" font-weight="bold" fill="#64748B" text-anchor="middle">exec APP.elf</text>
+<text x="590.0" y="112.0" font-family="DejaVu Sans,sans-serif" font-size="11.5" font-weight="normal" fill="#1F2937" text-anchor="middle">loader chooses the path automatically</text>
+<rect x="430.0" y="160.0" width="320.0" height="70.0" rx="10" ry="10" fill="#FFF4DD" stroke="#C98A1B" stroke-width="2"/>
+<text x="590.0" y="187.0" font-family="DejaVu Sans,sans-serif" font-size="15.5" font-weight="bold" fill="#C98A1B" text-anchor="middle">UNIX_CODE_IN_SRAM?</text>
+<text x="590.0" y="207.0" font-family="DejaVu Sans,sans-serif" font-size="11.5" font-weight="normal" fill="#1F2937" text-anchor="middle">app flag in .unix_needs</text>
+<rect x="430.0" y="290.0" width="320.0" height="70.0" rx="10" ry="10" fill="#E8F1FB" stroke="#2F6FAB" stroke-width="2"/>
+<text x="590.0" y="317.0" font-family="DejaVu Sans,sans-serif" font-size="15.0" font-weight="bold" fill="#2F6FAB" text-anchor="middle">Flash store ready + cache enabled?</text>
+<text x="590.0" y="337.0" font-family="DejaVu Sans,sans-serif" font-size="11.0" font-weight="normal" fill="#1F2937" text-anchor="middle">flash app cache=1; pico2 1 MB / WeAct 12 MB</text>
+<rect x="430.0" y="420.0" width="320.0" height="70.0" rx="10" ry="10" fill="#EAF7EE" stroke="#2E8B57" stroke-width="2"/>
+<text x="590.0" y="447.0" font-family="DejaVu Sans,sans-serif" font-size="15.0" font-weight="bold" fill="#2E8B57" text-anchor="middle">cache_lookup / build</text>
+<text x="590.0" y="467.0" font-family="DejaVu Sans,sans-serif" font-size="10.8" font-weight="normal" fill="#1F2937" text-anchor="middle">HIT: reuse FK_APP; MISS: lib_scan (FK_LIBFILE) then</text>
+<text x="590.0" y="482.0" font-family="DejaVu Sans,sans-serif" font-size="10.8" font-weight="normal" fill="#1F2937" text-anchor="middle">stream</text>
+<rect x="430.0" y="555.0" width="320.0" height="70.0" rx="10" ry="10" fill="#F2ECFB" stroke="#7A4FB5" stroke-width="2"/>
+<text x="590.0" y="582.0" font-family="DejaVu Sans,sans-serif" font-size="14.0" font-weight="bold" fill="#7A4FB5" text-anchor="middle">cache_setup + proc_launch</text>
+<text x="590.0" y="602.0" font-family="DejaVu Sans,sans-serif" font-size="10.3" font-weight="normal" fill="#1F2937" text-anchor="middle">copy globals to 24 KB SRAM cache; allocate heap+stack pool</text>
+<text x="590.0" y="617.0" font-family="DejaVu Sans,sans-serif" font-size="10.3" font-weight="normal" fill="#1F2937" text-anchor="middle">blocks; map FK_LIBSHARE fixed VA</text>
+<rect x="850.0" y="160.0" width="300.0" height="105.0" rx="10" ry="10" fill="#FDECEC" stroke="#C94A46" stroke-width="2"/>
+<text x="1000.0" y="187.0" font-family="DejaVu Sans,sans-serif" font-size="15" font-weight="bold" fill="#C94A46" text-anchor="middle">SRAM fallback loader</text>
+<text x="1000.0" y="207.0" font-family="DejaVu Sans,sans-serif" font-size="10.5" font-weight="normal" fill="#1F2937" text-anchor="middle">read .elf into largest free SRAM pool block; link app</text>
+<text x="1000.0" y="222.0" font-family="DejaVu Sans,sans-serif" font-size="10.5" font-weight="normal" fill="#1F2937" text-anchor="middle">+ ordinary libs in SRAM; placed code+globals+first</text>
+<text x="1000.0" y="237.0" font-family="DejaVu Sans,sans-serif" font-size="10.5" font-weight="normal" fill="#1F2937" text-anchor="middle">heap block + separate main stack block; no flash cache</text>
+<text x="1000.0" y="252.0" font-family="DejaVu Sans,sans-serif" font-size="10.5" font-weight="normal" fill="#1F2937" text-anchor="middle">entry; .unix_share may still map if store works</text>
+<rect x="850.0" y="315.0" width="300.0" height="80.0" rx="10" ry="10" fill="#FDECEC" stroke="#C94A46" stroke-width="2"/>
+<text x="1000.0" y="342.0" font-family="DejaVu Sans,sans-serif" font-size="15" font-weight="bold" fill="#C94A46" text-anchor="middle">SRAM fallback loader</text>
+<text x="1000.0" y="362.0" font-family="DejaVu Sans,sans-serif" font-size="10.8" font-weight="normal" fill="#1F2937" text-anchor="middle">no flash store / cache disabled / cache build failed</text>
+<text x="1000.0" y="377.0" font-family="DejaVu Sans,sans-serif" font-size="10.8" font-weight="normal" fill="#1F2937" text-anchor="middle">-&gt; normal full-SRAM path</text>
+<rect x="850.0" y="440.0" width="300.0" height="115.0" rx="10" ry="10" fill="#FFF4DD" stroke="#C98A1B" stroke-width="2"/>
+<text x="1000.0" y="467.0" font-family="DejaVu Sans,sans-serif" font-size="15" font-weight="bold" fill="#C98A1B" text-anchor="middle">Streamed flash cache path</text>
+<text x="1000.0" y="487.0" font-family="DejaVu Sans,sans-serif" font-size="10.5" font-weight="normal" fill="#1F2937" text-anchor="middle">code + exports XIP in FK_APP extent (pico2 1 MB /</text>
+<text x="1000.0" y="502.0" font-family="DejaVu Sans,sans-serif" font-size="10.5" font-weight="normal" fill="#1F2937" text-anchor="middle">WeAct 12 MB); globals in 24 KB SRAM cache; FK_LIBSHARE</text>
+<text x="1000.0" y="517.0" font-family="DejaVu Sans,sans-serif" font-size="10.5" font-weight="normal" fill="#1F2937" text-anchor="middle">.unix_share maps fixed VA 0x61B01000+; heap + main</text>
+<text x="1000.0" y="532.0" font-family="DejaVu Sans,sans-serif" font-size="10.5" font-weight="normal" fill="#1F2937" text-anchor="middle">stack from SRAM pool</text>
+<rect x="30.0" y="180.0" width="360.0" height="230.0" rx="10" ry="10" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="2"/>
+<text x="210.0" y="207.0" font-family="DejaVu Sans,sans-serif" font-size="14" font-weight="bold" fill="#CBD5E1" text-anchor="middle">Why this order</text>
+<text x="210.0" y="227.0" font-family="DejaVu Sans,sans-serif" font-size="11" font-weight="normal" fill="#1F2937" text-anchor="middle">Flash XIP saves SRAM and cache entries persist across reboot</text>
+<text x="210.0" y="242.0" font-family="DejaVu Sans,sans-serif" font-size="11" font-weight="normal" fill="#1F2937" text-anchor="middle">Globals go to the 24 KB SRAM cache block (not the pool) on</text>
+<text x="210.0" y="257.0" font-family="DejaVu Sans,sans-serif" font-size="11" font-weight="normal" fill="#1F2937" text-anchor="middle">cached apps</text>
+<text x="210.0" y="272.0" font-family="DejaVu Sans,sans-serif" font-size="11" font-weight="normal" fill="#1F2937" text-anchor="middle">UNIX_CODE_IN_SRAM or cache failure uses the SRAM pool; no</text>
+<text x="210.0" y="287.0" font-family="DejaVu Sans,sans-serif" font-size="11" font-weight="normal" fill="#1F2937" text-anchor="middle">PSRAM fallback on active profiles</text>
+<text x="210.0" y="302.0" font-family="DejaVu Sans,sans-serif" font-size="11" font-weight="normal" fill="#1F2937" text-anchor="middle">Fixed-VA .unix_share libraries share one flash code copy per</text>
+<text x="210.0" y="317.0" font-family="DejaVu Sans,sans-serif" font-size="11" font-weight="normal" fill="#1F2937" text-anchor="middle">ISA and use CoW VRAM data</text>
+<path d="M590 127 L590 160" fill="none" stroke="#475569" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#arr)"/>
+<path d="M750 195 L850 200" fill="none" stroke="#475569" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#arr)"/>
+<text x="800.0" y="188.0" font-family="DejaVu Sans,sans-serif" font-size="12" font-weight="normal" fill="#475569" text-anchor="middle">YES</text>
+<path d="M590 230 L590 290" fill="none" stroke="#475569" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#arr)"/>
+<text x="610.0" y="265.0" font-family="DejaVu Sans,sans-serif" font-size="12" font-weight="normal" fill="#475569" text-anchor="middle">NO</text>
+<path d="M750 325 L850 340" fill="none" stroke="#475569" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#arr)"/>
+<text x="800.0" y="318.0" font-family="DejaVu Sans,sans-serif" font-size="12" font-weight="normal" fill="#475569" text-anchor="middle">NO</text>
+<path d="M590 360 L590 420" fill="none" stroke="#475569" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#arr)"/>
+<text x="610.0" y="395.0" font-family="DejaVu Sans,sans-serif" font-size="12" font-weight="normal" fill="#475569" text-anchor="middle">YES</text>
+<path d="M750 455 L850 490" fill="none" stroke="#475569" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#arr)"/>
+<text x="800.0" y="448.0" font-family="DejaVu Sans,sans-serif" font-size="11.5" font-weight="normal" fill="#475569" text-anchor="middle">MISS/HIT</text>
+<path d="M590 490 L590 555" fill="none" stroke="#475569" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#arr)"/>
+<text x="610.0" y="527.0" font-family="DejaVu Sans,sans-serif" font-size="12" font-weight="normal" fill="#475569" text-anchor="middle">ok</text>
+<path d="M1000 555 L1000 580 L750 590 L750 584" fill="none" stroke="#C94A46" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#arrred)" stroke-dasharray="6 4"/>
+<text x="1000.0" y="606.0" font-family="DejaVu Sans,sans-serif" font-size="11.5" font-weight="normal" fill="#475569" text-anchor="middle">cache build fails → fallback</text>
 </svg>

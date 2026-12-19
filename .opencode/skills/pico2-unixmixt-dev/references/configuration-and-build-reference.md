@@ -209,14 +209,17 @@ ISA flags:
   `.vram_bss` scratch is 1 MB, demand-zero mapped in VRAM; `.vram_data` is
   mapped direct/CoW from its flash load image via `__vram_data_load__`
   (auto-mapped at `tlb_uos_smp_init`; neither `.vram_*` occupies SRAM).
-- **App memory:** app pool block holds placed code/libraries/globals +
-  declared heap + main stack (no PSRAM); second-thread stack is a separate
-  pool block taken at `sys_thread_create`/freed at join. Native app heap can
-  grow from the SRAM pool via up to 7 xheap regions when allocations fail
-  (`kHeapGrowRegions=7`, min 8 KB doubling; no PSRAM heap area here); guest
-  heap is fixed to the declared heap block (`rv_sup`/`arm_sup` private
-  allocator). Keep multi-KB buffers in VRAM via `mmap`/`sys_vmalloc`, not
-  stack/heap.
+- **App memory:** active streamed flash cache keeps code/ordinary
+  libraries in the `FK_APP` flash extent and globals/lib_hdr in the 24 KB
+  SRAM cache-globals region; the app pool block supplies declared heap +
+  main stack. Fallback/`UNIX_CODE_IN_SRAM` puts placed code/libraries/
+  globals + heap + main stack in one pool block. Second-thread stack is a
+  separate pool block taken at `sys_thread_create`/freed at join. Native
+  app heap can grow from the SRAM pool via up to 7 xheap regions when
+  allocations fail (`kHeapGrowRegions=7`, min 8 KB doubling; no PSRAM heap
+  area here); guest heap starts fixed and grows via `RV_RPC_HEAP_GROW` (up
+  to 4 regions). Keep multi-KB buffers in VRAM via `mmap`/`sys_vmalloc`,
+  not stack/heap.
 - **Flash:** pico2 4 MB `0x10000000`–`0x103FFFFF`, kernel image ends
   `0x100ec22c` (ARM) / `0x100fde08` (RV), `rv_sup_xip` slot
   `0x102F0000`–`0x10300000`, app store `0x10300000`–`0x103FFFFF` (1 MB).
@@ -276,10 +279,15 @@ ISA flags:
     `TIOCEXCL`); `xfer.py push|pull|cmd DEV ...` (CRC32 transfer, 9600→
     115200 baud bounce to clear XV-Link CDC ring).
   - `test-shell.py [DEV] [--mat]`: reads `free` for frames/window/SHM
-    address dynamically, checks help/commands/FAT32/apps/`shm_cpp`/14
+    dynamically; checks help/commands/FAT32/apps/`shm_cpp`/14
     shared-library test apps (including fixed-VA `shx`)/`vtest`/line-editing
     and spawned apps; `--mat` adds `mat-arm.elf`, `mat-riscv.elf`,
-    `smp_mat_clean_<root>.elf`, `smp_mat_cpp_<root>.elf`.
+    `smp_mat_clean_<root>.elf`, `smp_mat_cpp_<root>.elf`. If
+    `huge-arm.elf` is on the card it also runs `huge-arm.elf` /
+    `huge-riscv.elf` (optional fixture, not in the 58-file default seed;
+    normal flash leaves it off the board. Build with
+    `make -C tests/rp2350-unix-mixt/huge`; copy both ELFs to FAT32 with a
+    card reader or embed with `--app`; `--push` cannot transfer them).
   - `shell.sh --test` (without `--root`) attaches to running board and runs
     `mux.py --test` + `test-shell.py`; with `--root` it builds/flashes first
     and implies `APPS=all`.
@@ -348,5 +356,7 @@ reconfigure. `build/.flashed` stores `<profile> <root> <sha256>`.
   user files and uploaded files. Partition 2 (optional, type `0x82`, 1 GB)
   is raw VRAM swap; `free`/`vmem` show swap stats; large solvers need it.
 - Every boot rewrites seeded names to FAT32; user files with other names
-  stay. Apps load from FAT32 into the process block (pico2) or flash cache
-  (WeAct).
+  stay. On both profiles the active streamed cache loads app code from
+  FAT32 into a flash extent (globals in 24 KB SRAM cache; heap/stack in
+  pool); fallback / `UNIX_CODE_IN_SRAM` loads the whole app group into one
+  SRAM pool block.

@@ -1,26 +1,28 @@
 ---
-title: "Bigger and more apps: code in PSRAM and flash, variable-size slots (upstream design; disabled on Pico 2)"
+title: "Bigger and more apps: code in PSRAM and flash, variable-size slots (upstream PSRAM reference; active no-PSRAM layout inside)"
 date: "16 December 2026"
 ---
 
-> **Board profiles note:** This tree builds two no-PSRAM profiles from the same source and the selected JSON: **`pico2`** (default; standard Raspberry Pi Pico 2, RP2350A, 520 KB SRAM, 4 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config.json`) and **`weact-rp2350`** (WeAct RP2350B, 520 KB SRAM, 16 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config-weact-rp2350.json`). Both use microSD on **SPI0 GPIO16-19 (12 MHz)**; PSRAM-dependent features (PSRAM app area, PSRAM fast swap tier, PSRAM heap, PSRAM library windows) are **disabled** by `PICO2_NO_PSRAM=1`. The `weact-rp2350` profile enables the **flash app cache** (code/linked libraries in flash, globals in a 24 KB SRAM cache region) and **flash data files** (`flash put`, `sys_flash_map`/`mmap`) in its 12 MB app store at `0x10400000`; `pico2` keeps those disabled but uses its 1 MB app store at `0x10300000` for the **FK_LIBFILE library-file cache** (`flash_libfile_cache=1`), keeping `.lib` files out of the 128 KB SRAM pool. Unless stated otherwise, numbers below are the `pico2` profile: 32 MB VRAM window (48 SRAM L2 tables, 64 KB), 16 SRAM frames (64 KB), `max_procs = 3`, defaults 8 KB main stack / 4 KB heap / 2 KB thread stack, and SRAM pools 160 KB ARM / 128 KB RISC-V. The `weact-rp2350` profile has 24 SRAM frames (96 KB), `max_procs = 5`, defaults 12/6/3 KB, `uos_threads_per_proc = 2`, SRAM pools 160 KB ARM / 120 KB RISC-V, 24 KB SRAM cache globals, 16 MB Flash, and a 12 MB app store at `0x10400000` (the 32 MB window is unchanged). See [`README-PICO2.md`](../README-PICO2.md) for the full profile summary. Build with `cmake --preset weact-arm` / `weact-riscv` or `./shell.sh --board weact-rp2350 --root arm|riscv`.
+> **Board profiles note:** This tree builds two no-PSRAM profiles from the same source and the selected JSON: **`pico2`** (default; standard Raspberry Pi Pico 2, RP2350A, 520 KB SRAM, 4 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config.json`) and **`weact-rp2350`** (WeAct RP2350B, 520 KB SRAM, 16 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config-weact-rp2350.json`). Both use microSD on **SPI0 GPIO16-19 (12 MHz)**; PSRAM-dependent features (PSRAM app area, PSRAM fast swap tier, PSRAM heap, PSRAM library windows) are **disabled** by `PICO2_NO_PSRAM=1`. Both profiles enable the **streamed flash app cache** (`flash_app_cache=1`, SCL patch 0007; code/exports in flash XIP, globals in the 24 KB SRAM cache-globals region) and the **FK_LIBFILE `.lib` cache**; `weact-rp2350` also enables **flash data files** (`flash put`, `sys_flash_map`/`mmap`) in its 12 MB app store at `0x10400000`, while `pico2` keeps data files disabled and uses its 1 MB app store at `0x10300000` for app/unit/libfile entries. Both have a **32 MB VRAM window** with **48 SRAM 2 KB page tables (96 KB)**, SHM at `0x61F00000` (1 MB) and the 4 MB fixed shared-library data window at `0x61B00000`–`0x61EFFFFF`. Both share one SRAM arena between TLB frames and the process pool with a 64 KB TLB floor (`frames_min_kb=64`). Unless stated otherwise, numbers below are the `pico2` profile: `max_procs = 3`, defaults 8 KB main stack / 4 KB heap / 2 KB thread stack, SRAM pools 160 KB ARM / 128 KB RISC-V, arena 224 KB ARM / 192 KB RISC-V (56 / 48 × 4 KB frames when the pool is empty), 58 seeded files. The `weact-rp2350` profile has `max_procs = 5`, defaults 12/6/3 KB, `uos_threads_per_proc = 2`, SRAM pools 160 KB ARM / 120 KB RISC-V, arena 224 KB ARM / 184 KB RISC-V (56 / 46 frames), 16 MB Flash, and a 12 MB app store at `0x10400000`; 58 seeded files. Current image ends: `pico2` ARM `0x100ec22c`, RISC-V `0x100fde08`; `weact-rp2350` ARM `0x100ece20`, RISC-V `0x100fea08`; `rv_sup_xip` is in a 64 KB slot at `0x102F0000`. See [`README-PICO2.md`](../README-PICO2.md) for the full profile summary. Build with `cmake --preset weact-arm` / `weact-riscv` or `./shell.sh --board weact-rp2350 --root arm|riscv`.
 
 > **Pico 2 / WeAct status — active no-PSRAM layouts.** This document
 > describes the upstream RP2350B board's 8 MB PSRAM + Flash app-store
 > design. The PSRAM app area, PSRAM library windows, PSRAM heap area and
 > PSRAM fast swap tier are disabled on both no-PSRAM profiles
-> (`PICO2_NO_PSRAM=1`). `weact-rp2350` enables the **flash app cache** and
-> **flash data files** without PSRAM: cached apps' code and all needed
-> libraries are in a flash extent, their globals are in a reserved block
-> of the 24 KB SRAM cache-globals region, and `flash put` streams into the
-> 12 MB app store; `pico2` keeps both disabled.
+> (`PICO2_NO_PSRAM=1`). Both profiles enable the **streamed flash app
+> cache** and `FK_LIBFILE` `.lib` cache without PSRAM: cached apps' code and
+> ordinary libraries are streamed into a flash extent, their globals are in
+> a reserved block of the 24 KB SRAM cache-globals region, and `.unix_share`
+> libraries are fixed-VA `FK_LIBSHARE` units. `weact-rp2350` also enables
+> **flash data files** (`flash put` streams into the 12 MB app store);
+> `pico2` keeps data files disabled in its 1 MB app store.
 >
 > | Resource | `pico2` (default) | `weact-rp2350` |
 > |---|---|---|
-> | L2 page tables | 48 tables in SRAM (96 KB), 32 MB window | same |
-> | SRAM frames | 16 × 4 KB = 64 KB | 24 × 4 KB = 96 KB |
-> | Process memory | one SRAM pool block per app (160 KB ARM / 128 KB RISC-V): code + libraries + globals + heap + stack | pool 160/120 KB + heap/stack for cached apps; globals in 24 KB SRAM cache region; uncached apps use full SRAM path |
-> | Flash | 4 MB: kernel at `0x10000000` (default 58 files end at `0x100ec22c` ARM / `0x100fde08` RISC-V), `rv_sup_xip` 64 KB slot at `0x102F0000`, 1 MB app store at `0x10300000` for FK_LIBFILE `.lib` cache (app code cache/data files disabled) | 16 MB: kernel ends `0x100ece20` ARM / `0x100fea08` RISC-V, active 12 MB app store at `0x10400000` for flash app cache + data files |
+> | L2/VMA page tables | 48 tables in SRAM (96 KB), 32 MB window | same |
+> | Shared SRAM arena | floor 64 KB; 224 KB ARM / 192 KB RISC-V (56 / 48 × 4 KB frames idle) | floor 64 KB; 224 KB ARM / 184 KB RISC-V (56 / 46 frames idle) |
+> | Process memory | streamed flash extent + 24 KB SRAM cache globals + pool 160/128 KB for heap/stack; fallback app uses one pool block | streamed flash extent + 24 KB SRAM cache globals + pool 160/120 KB; fallback app uses one pool block |
+> | Flash | 4 MB: kernel at `0x10000000` (default 58 files end `0x100ec22c` ARM / `0x100fde08` RISC-V), `rv_sup_xip` 64 KB slot at `0x102F0000`, 1 MB app store at `0x10300000` for streamed app cache, `FK_LIBFILE` and `FK_LIBSHARE` (data files disabled) | 16 MB: kernel ends `0x100ece20` ARM / `0x100fea08` RISC-V, active 12 MB app store at `0x10400000` for flash app cache + data files + `.lib` cache + shared units |
 > | Swap | optional raw microSD Partition 2 (1 GB) over SPI0 GPIO16-19 @ 12 MHz; no PSRAM fast tier | same |
 > | Defaults | 8 KB stack, 4 KB heap, 2 KB second-thread stack; `max_procs = 3`, `guest_max_tasks = 3` | 12 KB stack, 6 KB heap, 3 KB thread stack; `max_procs = 5`, `guest_max_tasks = 5`, `uos_threads_per_proc = 2` |
 >
@@ -42,13 +44,19 @@ The choices (decided):
    of an app (or of a changed file) links its code for a flash address and
    writes it there; every later `exec` runs it straight from flash, with no
    loading, across reboots. Flash is written only when an app is new or
-   changed: a rare event.
-2. **PSRAM stays the swap tier** (6.5 MB since the libraries, option A: 1–1.5 MB holds their data windows; 5.5 MB on the ARM root since the apps' heap area, Section 9). Only the free 512 KB
+   changed: a rare event. This is active on both no-PSRAM profiles (globals
+   in the 24 KB SRAM cache region) and on the upstream PSRAM build (globals
+   in PSRAM `Cache Data`).
+2. **On the upstream PSRAM build, PSRAM stays the swap tier** (6.5 MB since
+   the libraries, option A: 1–1.5 MB holds their data windows; 5.5 MB on the
+   ARM root since the apps' heap area, Section 9). Only the free 512 KB
    below it is used: a small code area for an app while it is not (yet) in
-   flash, and the globals of the apps whose code is in flash.
+   flash, and the globals of the apps whose code is in flash. On the no-PSRAM
+   profiles PSRAM is absent; the shared SRAM arena is the hot tier.
 3. **Flash in the VRAM machinery:** a data file kept in flash can be mapped
    into an app's virtual memory, read-only; a page is filled from flash when
-   first touched, and simply dropped when evicted (no swap write).
+   first touched, and simply dropped when evicted (no swap write). Data
+   files are enabled on `weact-rp2350` and disabled on `pico2`.
 4. **Variable-size slots:** each process takes from one SRAM pool only what
    it needs (stack, heap), instead of a fixed 44 KB; more processes run.
 
@@ -62,13 +70,13 @@ itself (no probe needed), and Section 12 the questions that were open.
 | Fact | Where |
 |---|---|
 | Both roots run the kernel from flash (XIP): `main` and `proc_spawn` are at `0x1000xxxx`; only `libtlb_smmu` is copied to SRAM. (Some docs say the ARM root runs from SRAM: only true of the MMU code.) | `unix.ld`, `unix_rv.ld`; `nm` of both builds |
-| The kernel image takes about 2.11 MB of flash on the ARM root (`0x10000000`–`0x1021d470`, `--all`: 58 apps and 34 libraries built in, with the µOS++ export table; 2.18 MB on the RISC-V root, ending at `0x1022f700`). OpenOCD's `program` erases only the sectors it writes, so flash above the image survives a reflash. | `objdump -h`; `shell.sh` (`program $ELF verify`) |
-| PSRAM (8 MB, QMI chip select 1) is mapped at `0x11000000` (cached) and `0x15000000` (uncached). Used today: 0–512 KB the L2 page tables (cached alias), 1–1.5 MB the library data windows (`docs/libraries.md`), on the ARM root 1.5–2.5 MB the apps' heap area, then the swap tier to 8 MB (5.5 MB on ARM, 6.5 MB on RISC-V) (uncached alias, DMA; it was 1–8 MB, 7 MB, before the libraries). 512 KB–1 MB is the app area, which `sdbench` borrows a 64 KB block of. | `tlb_smmu/src/ports/rp2350_uos_smp.cpp` |
+| On the no-PSRAM profiles the kernel image with the 58 default seeds ends at `0x100ec22c` (pico2 ARM) / `0x100fde08` (RISC-V) and `0x100ece20` (WeAct ARM) / `0x100fea08` (RISC-V), with `rv_sup_xip` in its 64 KB slot at `0x102F0000` on ARM roots. The upstream PSRAM `--all` build was larger (~2 MB with 52 apps/34 libraries). OpenOCD's `program` erases only the sectors it writes, so flash above the image survives a reflash. | `objdump -h`; `shell.sh` (`program $ELF verify`) |
+| **Upstream PSRAM board only:** PSRAM (8 MB, QMI chip select 1) is mapped at `0x11000000` (cached) and `0x15000000` (uncached); in the old layout 0–512 KB held L2 tables, 512 KB–1 MB the app area, 1–1.5 MB library windows, 1.5–2.5 MB ARM heap, then the swap tier. The no-PSRAM profiles compile all of this out (`PICO2_NO_PSRAM=1`). | `tlb_smmu/src/ports/rp2350_uos_smp.cpp` |
 | Apps run privileged (ARM: MPU with `PRIVDEFENA`; RISC-V: M-mode, PMP entry 1 is RWX for all memory). Code may run from PSRAM or flash without protection changes. | `tlb_mpu.c`, `tlb_pmp_rv.c` |
 | VRAM (`0x60000000`) is emulated: every load / store traps (about 2 µs). It can hold data but never code. | `tlb_emulate.c`, `tlb_emulate_rv.c` |
 | `libtlb_smmu` already maps a direct ROM / flash pointer into VRAM (`TLB_MAP_DIRECT`, `TLB_SRC_DIRECT`): a fault copies the 4 KB page from the source into a frame; a clean page is dropped on eviction (only dirty pages are written back); a write to a private mapping is copy-on-write. | `posix.h`, `tlb_vma.c`, `tlb_core.c` (fill, `evict`) |
 | At the time of this design, no flash-write code existed in the project; the SRAM flash writer is now implemented (§9, steps 3–5). | `grep` |
-| `max_procs` = 4 and `guest_max_tasks` = 4 by default before step 2 (6 and 6 now) (`os_config.json`; `kMaxProcs`, `RV_MAX_TASKS`; mailbox at `0x2007F000`, 1 KB: 72 B + 80 B per task), 8 terminal channels, 16 address spaces (`TLB_MAX_SPACES`). | `os_config.json`, `main.cpp`, `guest_bridge.h`, `rv_bridge.h`, `tlb_smmu.h` |
+| `max_procs` = 3 (`pico2`) / 5 (`weact-rp2350`), `guest_max_tasks` matched (upstream PSRAM used 6/6 after step 2); mailbox at `0x2007F000`, 1 KB: 72 B + 80 B per task; 8 terminal channels, 16 address spaces (`TLB_MAX_SPACES`). | `os_config.json`, `os_config-weact-rp2350.json`, `main.cpp`, `guest_bridge.h`, `rv_bridge.h`, `tlb_smmu.h` |
 | A process's threads take their stacks from the slot (`th_stack_address`); a guest's stack top is passed in its task slot. Any address works. | `main.cpp` |
 
 ## 2.1 Flash and PSRAM at the same time
@@ -356,11 +364,14 @@ stale or not, free space); `flash rm NAME`; `flash clear`.
     read-only; `sys_flash_mmap_rw` (a new entry at the end of the syscall
     table, so older apps still work) is the writable copy-on-write view.*
 
-## 6.4 The app store (upstream 12 MB cache; disabled on Pico 2)
+## 6.4 The app store (upstream 12 MB; active 1 MB / 12 MB on no-PSRAM)
 
-- 12 MB at `0x10300000`–`0x10FFFFFF` (`app_store_base`, `app_store_mb` in
-  `os_config.json`; the
-  start leaves the kernel room to grow and is erased by nobody else).
+- On the upstream PSRAM board the store is 12 MB at
+  `0x10300000`–`0x10FFFFFF`. On the no-PSRAM profiles `pico2` uses 1 MB at
+  `0x10300000`–`0x103FFFFF` (streamed app/unit/`.lib` cache; data files
+  off) and `weact-rp2350` uses 12 MB at `0x10400000`–`0x10FFFFFF` (app
+  cache, data files and `.lib` cache). The start leaves the kernel and
+  `rv_sup_xip` room and is erased by nobody else.
 - **One store for all apps:** every cached app and every data file has its
   own **extent** in it, a run of 4 KB sectors (4 KB is the erase unit).
   Today's apps place 1 to 11 KB, so most take 1 to 3 sectors, and 12 MB
@@ -947,10 +958,10 @@ free the slot.
 
 | Region | `pico2` (default) | `weact-rp2350` |
 |---|---|---|
-| SRAM (`0x20000000`, 520 KB) | 16 × 4 KB frames (64 KB), 32 × 2 KB L2 (64 KB), 32 KB swap bitmap, process table (`max_procs = 3`), pool 160 KB ARM / 128 KB RISC-V holding each app's code + libraries + globals + heap + stack, kernel data/stacks, supervisor/mailbox | 24 × 4 KB frames (96 KB), same L2 (64 KB), 32 KB swap bitmap, process table (`max_procs = 5`), 24 KB SRAM cache-globals region for flash-cached apps, pool 160 KB ARM / 120 KB RISC-V for heap/stack (and uncached apps), kernel data/stacks, supervisor/mailbox |
+| SRAM (`0x20000000`, 520 KB) | shared arena 224 KB ARM / 192 KB RISC-V (TLB floor 64 KB; 56 / 48 × 4 KB frames idle) = pool 160/128 KB + frames, 48 × 2 KB page tables (96 KB), 32 KB swap bitmap, 24 KB SRAM cache-globals region, process table (`max_procs = 3`), kernel data/stacks, supervisor/mailbox | shared arena 224 KB ARM / 184 KB RISC-V (floor 64 KB; 56 / 46 frames idle), same 96 KB tables, 32 KB swap bitmap, 24 KB cache globals, process table (`max_procs = 5`), pool 160/120 KB, kernel data/stacks, supervisor/mailbox |
 | PSRAM | **not present**; all PSRAM features compiled out (`PICO2_NO_PSRAM=1`) | same |
-| Flash (`0x10000000`) | 4 MB: kernel ends `0x100ec22c` ARM / `0x100fde08` RISC-V with default 54 seeds, `rv_sup_xip` at `0x102F0000` (64 KB slot, ARM root), 1 MB app store `0x10300000`–`0x103FFFFF` for FK_LIBFILE `.lib` cache (app code cache/data files disabled) | 16 MB: kernel ends `0x100ece20` ARM / `0x100fea08` RISC-V, `rv_sup_xip` at `0x102F0000`, active 12 MB app store `0x10400000`–`0x10FFFFFF` (flash app cache + data files; library files also cached as `FK_LIBFILE`) |
-| VRAM (`0x60000000`, 32 MB) | 27 MB private per ASID + 1 MB global SHM at `0x61F00000`; backed by 16 SRAM frames then optional SD swap Partition 2 | same 32 MB window/SHM; backed by 24 SRAM frames then optional SD swap Partition 2 |
+| Flash (`0x10000000`) | 4 MB: kernel ends `0x100ec22c` ARM / `0x100fde08` RISC-V with default 58 seeds, `rv_sup_xip` at `0x102F0000` (64 KB slot, ARM root), 1 MB app store `0x10300000`–`0x103FFFFF` for streamed app cache (`FK_APP`), `.lib` files (`FK_LIBFILE`) and fixed-VA units (`FK_LIBSHARE`); data files disabled | 16 MB: kernel ends `0x100ece20` ARM / `0x100fea08` RISC-V, `rv_sup_xip` at `0x102F0000`, active 12 MB app store `0x10400000`–`0x10FFFFFF` (flash app cache + data files + `.lib` cache + shared units) |
+| VRAM (`0x60000000`, 32 MB) | 27 MB general/private per ASID + 4 MB fixed shared-library data window `0x61B00000`–`0x61EFFFFF` + 1 MB global SHM at `0x61F00000`; backed by the arena's resident frames (56 ARM / 48 RV idle) then optional SD swap Partition 2 | same 32 MB window/4 MB fixed window/SHM; backed by resident arena frames (56 ARM / 46 RV idle) then optional SD swap Partition 2 |
 
 ### Upstream PSRAM-board addresses (reference; disabled on Pico 2)
 
@@ -982,9 +993,10 @@ The swap base and size are `libtlb_smmu` port constants
 
 ![VRAM and where its pages live](figures/mem-vram.svg){width=100%}
 
-On Pico 2 backed by the 16 SRAM frames, then optional SD Partition 2;
-there is no PSRAM swap tier. On the upstream board an intermediate PSRAM
-swap tier existed. Code never runs from VRAM.
+On the no-PSRAM profiles backed by the shared SRAM arena frames (floor
+64 KB; 56/48 Pico 2 ARM/RV, 56/46 WeAct ARM/RV idle), then optional SD
+Partition 2; there is no PSRAM swap tier. On the upstream board an
+intermediate PSRAM swap tier existed. Code never runs from VRAM.
 
 ## Open points
 

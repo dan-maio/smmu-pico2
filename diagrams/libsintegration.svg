@@ -2,7 +2,7 @@
 <defs><marker id="a" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#475569"/></marker></defs>
 <rect width="820" height="590" fill="white"/>
 <text x="410" y="32" text-anchor="middle" font-family="DejaVu Sans" font-size="18" font-weight="bold" fill="#0f172a">Figure 13 - Shared libraries in the memory/exec picture (elf-opt)</text>
-<text x="410" y="54" text-anchor="middle" font-family="DejaVu Sans" font-size="12" fill="#475569">Per-slot libs: code in Flash, globals in PSRAM. Fixed-VA .unix_share libs: code in Flash, private CoW globals in VRAM 0x6F000000-0x6FEFFFFF</text>
+<text x="410" y="54" text-anchor="middle" font-family="DejaVu Sans" font-size="12" fill="#475569">No-PSRAM profiles: streamed Flash XIP code; globals in 24 KB SRAM cache or private CoW fixed-VA VRAM 0x61B00000-0x61EFFFFF</text>
 <rect x="20" y="72" width="190" height="118" rx="7" fill="#ffedd5" stroke="#f59e0b" stroke-width="1.1"/>
 <text x="115" y="94" text-anchor="middle" font-family="DejaVu Sans" font-size="12.5" font-weight="bold" fill="#7c2d12">FAT32 (SD card)</text>
 <text x="115" y="113" text-anchor="middle" font-family="DejaVu Sans" font-size="10.8" font-weight="normal" fill="#7c2d12">app .elf + .lib files</text>
@@ -10,55 +10,55 @@
 <text x="115" y="147" text-anchor="middle" font-family="DejaVu Sans" font-size="10.6" font-weight="normal" fill="#9a3412">library files are copied</text>
 <text x="115" y="164" text-anchor="middle" font-family="DejaVu Sans" font-size="10.6" font-weight="normal" fill="#9a3412">to Flash FK_LIBFILE (XIP)</text>
 <rect x="240" y="72" width="270" height="118" rx="7" fill="#dbeafe" stroke="#3b82f6" stroke-width="1.1"/>
-<text x="375" y="94" text-anchor="middle" font-family="DejaVu Sans" font-size="12.5" font-weight="bold" fill="#1e3a8a">exec at process slot k (or global slot 0)</text>
-<text x="375" y="113" text-anchor="middle" font-family="DejaVu Sans" font-size="10.5" font-weight="normal" fill="#1e3a8a">symbol closure -&gt; per-slot / fixed-VA shared vs per-app libs</text>
-<text x="375" y="130" text-anchor="middle" font-family="DejaVu Sans" font-size="10.5" font-weight="normal" fill="#1e3a8a">link code for Flash / globals for PSRAM or fixed VRAM VA</text>
-<text x="375" y="147" text-anchor="middle" font-family="DejaVu Sans" font-size="10.5" font-weight="normal" fill="#1e3a8a">write or reuse FK_LIBUNIT / FK_LIBSHARE / FK_APP in store</text>
-<text x="375" y="164" text-anchor="middle" font-family="DejaVu Sans" font-size="10.5" font-weight="normal" fill="#1e3a8a">slot k picks its 64 KB window; .unix_share uses fixed VAs</text>
+<text x="375" y="94" text-anchor="middle" font-family="DejaVu Sans" font-size="12.5" font-weight="bold" fill="#1e3a8a">exec at process slot k (global slot 0 on no-PSRAM)</text>
+<text x="375" y="113" text-anchor="middle" font-family="DejaVu Sans" font-size="10.5" font-weight="normal" fill="#1e3a8a">symbol closure -&gt; ordinary/app-importing vs .unix_share fixed-VA</text>
+<text x="375" y="130" text-anchor="middle" font-family="DejaVu Sans" font-size="10.5" font-weight="normal" fill="#1e3a8a">link code for Flash XIP / globals for 24 KB SRAM cache or fixed VA</text>
+<text x="375" y="147" text-anchor="middle" font-family="DejaVu Sans" font-size="10.5" font-weight="normal" fill="#1e3a8a">write or reuse FK_APP / FK_LIBSHARE (FK_LIBUNIT upstream only)</text>
+<text x="375" y="164" text-anchor="middle" font-family="DejaVu Sans" font-size="10.5" font-weight="normal" fill="#1e3a8a">globals in SRAM cache; .unix_share uses fixed VAs 0x61B01000+</text>
 <line x1="212" y1="128" x2="238" y2="128" stroke="#475569" stroke-width="1.4" marker-end="url(#a)"/>
 <rect x="540" y="72" width="255" height="118" rx="7" fill="#f5f3ff" stroke="#8b5cf6" stroke-width="1.1"/>
-<text x="667" y="92" text-anchor="middle" font-family="DejaVu Sans" font-size="12.2" font-weight="bold" fill="#4c1d95">Flash app store (XIP)</text>
-<text x="667" y="111" text-anchor="middle" font-family="DejaVu Sans" font-size="10.3" font-weight="normal" fill="#4c1d95">FK_APP: app + per-app lib</text>
-<text x="667" y="127" text-anchor="middle" font-family="DejaVu Sans" font-size="10.0" font-weight="normal" fill="#4c1d95">  code, rodata, unwind, initial globals</text>
-<text x="667" y="145" text-anchor="middle" font-family="DejaVu Sans" font-size="10.3" font-weight="normal" fill="#4c1d95">FK_LIBUNIT (per slot) / FK_LIBSHARE (global fixed-VA)</text>
+<text x="667" y="92" text-anchor="middle" font-family="DejaVu Sans" font-size="12.2" font-weight="bold" fill="#4c1d95">Flash app store (pico2 1 MB / WeAct 12 MB, XIP)</text>
+<text x="667" y="111" text-anchor="middle" font-family="DejaVu Sans" font-size="10.3" font-weight="normal" fill="#4c1d95">FK_APP: app + ordinary/per-app libs</text>
+<text x="667" y="127" text-anchor="middle" font-family="DejaVu Sans" font-size="10.0" font-weight="normal" fill="#4c1d95">  code, rodata, unwind, initial globals template</text>
+<text x="667" y="145" text-anchor="middle" font-family="DejaVu Sans" font-size="10.3" font-weight="normal" fill="#4c1d95">FK_LIBSHARE (global fixed-VA); FK_LIBUNIT upstream only</text>
 <text x="667" y="161" text-anchor="middle" font-family="DejaVu Sans" font-size="10.0" font-weight="normal" fill="#4c1d95">  code + export table + data template</text>
-<text x="667" y="178" text-anchor="middle" font-family="DejaVu Sans" font-size="10.3" font-weight="normal" fill="#4c1d95">FK_LIBFILE: raw .lib copy</text>
+<text x="667" y="178" text-anchor="middle" font-family="DejaVu Sans" font-size="10.3" font-weight="normal" fill="#4c1d95">FK_LIBFILE: raw .lib copy; FK_DATA WeAct only</text>
 <line x1="512" y1="128" x2="538" y2="128" stroke="#475569" stroke-width="1.4" marker-end="url(#a)"/>
 <rect x="20" y="215" width="390" height="170" rx="7" fill="#ecfdf5" stroke="#10b981" stroke-width="1.1"/>
-<text x="215" y="237" text-anchor="middle" font-family="DejaVu Sans" font-size="12.2" font-weight="bold" fill="#065f46">PSRAM (cached, direct - no VRAM trap)</text>
+<text x="215" y="237" text-anchor="middle" font-family="DejaVu Sans" font-size="12.2" font-weight="bold" fill="#065f46">24 KB SRAM cache globals + fixed-VA VRAM</text>
 <rect x="34" y="248" width="362" height="62" rx="7" fill="#d1fae5" stroke="#10b981" stroke-width="1.1"/>
-<text x="215" y="267" text-anchor="middle" font-family="DejaVu Sans" font-size="10.8" font-weight="bold" fill="#064e3b">Slot k library window: 64 KB @0x11100000 + k*64K</text>
-<text x="215" y="284" text-anchor="middle" font-family="DejaVu Sans" font-size="10.1" font-weight="normal" fill="#065f46">lib_hdr_t (__unix_sys, ctors, unwind)</text>
-<text x="215" y="300" text-anchor="middle" font-family="DejaVu Sans" font-size="10.1" font-weight="normal" fill="#065f46">+ shared unit globals (fresh copy per exec)</text>
+<text x="215" y="267" text-anchor="middle" font-family="DejaVu Sans" font-size="10.8" font-weight="bold" fill="#064e3b">24 KB SRAM cache globals (both profiles)</text>
+<text x="215" y="284" text-anchor="middle" font-family="DejaVu Sans" font-size="10.1" font-weight="normal" fill="#065f46">lib_hdr_t (__unix_sys, ctors, unwind) + app/lib globals</text>
+<text x="215" y="300" text-anchor="middle" font-family="DejaVu Sans" font-size="10.1" font-weight="normal" fill="#065f46">fresh copy per exec; one reserve per FK_APP entry</text>
 <rect x="34" y="318" width="362" height="55" rx="7" fill="#a7f3d0" stroke="#059669" stroke-width="1.1"/>
-<text x="215" y="337" text-anchor="middle" font-family="DejaVu Sans" font-size="10.8" font-weight="bold" fill="#064e3b">Cache Data block (last 256 KB of PSRAM app area)</text>
-<text x="215" y="354" text-anchor="middle" font-family="DejaVu Sans" font-size="10.1" font-weight="normal" fill="#065f46">globals of cached app + its per-app libraries</text>
+<text x="215" y="337" text-anchor="middle" font-family="DejaVu Sans" font-size="10.8" font-weight="bold" fill="#064e3b">Fixed shared-VA data window 4 MB (0x61B00000-0x61EFFFFF)</text>
+<text x="215" y="354" text-anchor="middle" font-family="DejaVu Sans" font-size="10.1" font-weight="normal" fill="#065f46">.unix_share CoW pages in per-process VRAM frames</text>
 <rect x="425" y="215" width="375" height="170" rx="7" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.1"/>
-<text x="612" y="237" text-anchor="middle" font-family="DejaVu Sans" font-size="12.2" font-weight="bold" fill="#1e3a8a">SRAM 520 KB: process + pool</text>
+<text x="612" y="237" text-anchor="middle" font-family="DejaVu Sans" font-size="12.2" font-weight="bold" fill="#1e3a8a">SRAM 520 KB: process + pool + tables</text>
 <rect x="439" y="248" width="347" height="55" rx="7" fill="#dbeafe" stroke="#3b82f6" stroke-width="1.1"/>
-<text x="612" y="267" text-anchor="middle" font-family="DejaVu Sans" font-size="10.8" font-weight="bold" fill="#1e3a8a">Process table entry (slot k, 900/852 B; VRAM tables in PSRAM)</text>
+<text x="612" y="267" text-anchor="middle" font-family="DejaVu Sans" font-size="10.8" font-weight="bold" fill="#1e3a8a">Process table entry (slot k, 876/900 ARM / 852 RV B; L1/VMA in SRAM pool)</text>
 <text x="612" y="284" text-anchor="middle" font-family="DejaVu Sans" font-size="10.1" font-weight="normal" fill="#1e3a8a">pid, ASID, L1/VMA space, task state, tty</text>
 <rect x="439" y="312" width="347" height="61" rx="7" fill="#bfdbfe" stroke="#3b82f6" stroke-width="1.1"/>
-<text x="612" y="331" text-anchor="middle" font-family="DejaVu Sans" font-size="10.8" font-weight="bold" fill="#1e3a8a">SRAM pool block (variable size)</text>
-<text x="612" y="348" text-anchor="middle" font-family="DejaVu Sans" font-size="10.1" font-weight="normal" fill="#1e3a8a">app heap + main stack (+ second-thread block)</text>
-<text x="612" y="364" text-anchor="middle" font-family="DejaVu Sans" font-size="10.3" font-weight="bold" fill="#1e3a8a">NO library code here; fixed-VA globals in VRAM frames</text>
+<text x="612" y="331" text-anchor="middle" font-family="DejaVu Sans" font-size="10.8" font-weight="bold" fill="#1e3a8a">SRAM pool blocks (heap + main stack separate)</text>
+<text x="612" y="348" text-anchor="middle" font-family="DejaVu Sans" font-size="10.1" font-weight="normal" fill="#1e3a8a">cached path: heap block + main stack (+ 2nd thread block)</text>
+<text x="612" y="364" text-anchor="middle" font-family="DejaVu Sans" font-size="10.3" font-weight="bold" fill="#1e3a8a">fallback: code + libs + globals + first heap in one pool block</text>
 <line x1="220" y1="192" x2="220" y2="213" stroke="#8b5cf6" stroke-width="1.4" marker-end="url(#a)"/>
 <text x="225" y="207" text-anchor="start" font-family="DejaVu Sans" font-size="9.8" font-weight="normal" fill="#4c1d95">globals</text>
 <line x1="610" y1="192" x2="610" y2="213" stroke="#8b5cf6" stroke-width="1.4" marker-end="url(#a)"/>
 <text x="660" y="207" text-anchor="start" font-family="DejaVu Sans" font-size="9.8" font-weight="normal" fill="#4c1d95">code/glb</text>
 <line x1="412" y1="270" x2="423" y2="270" stroke="#10b981" stroke-width="1.4" marker-end="url(#a)"/>
 <rect x="540" y="405" width="255" height="100" rx="7" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.1"/>
-<text x="667" y="425" text-anchor="middle" font-family="DejaVu Sans" font-size="11.3" font-weight="bold" fill="#334155">Ordinary per-slot libs bypass VRAM; fixed-VA libs use it</text>
+<text x="667" y="425" text-anchor="middle" font-family="DejaVu Sans" font-size="11.3" font-weight="bold" fill="#334155">Ordinary app-linked libs bypass VRAM; fixed-VA libs use it</text>
 <text x="667" y="444" text-anchor="middle" font-family="DejaVu Sans" font-size="10.1" font-weight="normal" fill="#475569">fixed-VA .unix_share globals use VRAM frames/swap</text>
-<text x="667" y="461" text-anchor="middle" font-family="DejaVu Sans" font-size="10.1" font-weight="normal" fill="#475569">library code never paged; ordinary globals PSRAM only</text>
+<text x="667" y="461" text-anchor="middle" font-family="DejaVu Sans" font-size="10.1" font-weight="normal" fill="#475569">library code never paged; cached app/library globals in SRAM cache</text>
 <text x="667" y="478" text-anchor="middle" font-family="DejaVu Sans" font-size="10.1" font-weight="normal" fill="#475569">SD FAT32 source streams at exec; code/exports to flash (patch 0007)</text>
 <rect x="20" y="405" width="390" height="100" rx="7" fill="#fef3c7" stroke="#d97706" stroke-width="1.1"/>
 <text x="215" y="425" text-anchor="middle" font-family="DejaVu Sans" font-size="11.5" font-weight="bold" fill="#78350f">At run time</text>
-<text x="215" y="444" text-anchor="middle" font-family="DejaVu Sans" font-size="10.2" font-weight="normal" fill="#78350f">app code calls shared unit code directly in Flash</text>
-<text x="215" y="460" text-anchor="middle" font-family="DejaVu Sans" font-size="10.2" font-weight="normal" fill="#78350f">per-slot unit globals in slot window; app globals in Cache Data</text>
+<text x="215" y="444" text-anchor="middle" font-family="DejaVu Sans" font-size="10.2" font-weight="normal" fill="#78350f">app code calls ordinary library code directly in Flash XIP</text>
+<text x="215" y="460" text-anchor="middle" font-family="DejaVu Sans" font-size="10.2" font-weight="normal" fill="#78350f">app/library globals in the 24 KB SRAM cache block</text>
 <text x="215" y="476" text-anchor="middle" font-family="DejaVu Sans" font-size="10.2" font-weight="normal" fill="#78350f">fixed-VA .unix_share: global code + private CoW data at share_va</text>
-<text x="215" y="492" text-anchor="middle" font-family="DejaVu Sans" font-size="10.2" font-weight="normal" fill="#78350f">per-slot other slots have own copy/window; heap/stack in pool</text>
-<text x="20" y="535" text-anchor="start" font-family="DejaVu Sans" font-size="10.7" font-weight="normal" fill="#334155">Per app: code/constants never enter VRAM; per-slot units have per-slot code/globals; .unix_share units are global fixed-VA with private CoW VRAM data; per-app libs live with app.</text>
-<text x="20" y="553" text-anchor="start" font-family="DejaVu Sans" font-size="10.7" font-weight="normal" fill="#334155">Cache key includes library files/units; a changed library invalidates dependent apps; lib ls/lib rm manage entries; evicted oldest unused entries free space.</text>
+<text x="215" y="492" text-anchor="middle" font-family="DejaVu Sans" font-size="10.2" font-weight="normal" fill="#78350f">heap/stack in SRAM pool; cache entry and globals reserve reused</text>
+<text x="20" y="535" text-anchor="start" font-family="DejaVu Sans" font-size="10.7" font-weight="normal" fill="#334155">No-PSRAM profile: app + ordinary libs stream to one FK_APP flash extent; globals in 24 KB SRAM cache; .unix_share units are global fixed-VA FK_LIBSHARE with private CoW VRAM data.</text>
+<text x="20" y="553" text-anchor="start" font-family="DejaVu Sans" font-size="10.7" font-weight="normal" fill="#334155">Cache key includes library files/units; a changed library invalidates dependent apps; lib ls/lib rm manage entries; oldest unused entries evicted when full (1 MB pico2 / 12 MB WeAct).</text>
 <text x="20" y="571" text-anchor="start" font-family="DejaVu Sans" font-size="10.7" font-weight="normal" fill="#334155">Guests use the same layout; rv_sup/arm_sup runs constructors/unwind tables (fixed-VA accesses go via VRAM RPC).</text>
 </svg>

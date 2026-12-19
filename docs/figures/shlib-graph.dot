@@ -1,7 +1,7 @@
 // The seeded test apps' libraries: who imports from whom, shared or per app.
 digraph shlibgraph {
   graph [rankdir=LR, fontname="DejaVu Sans", nodesep=0.25, ranksep=0.55, bgcolor=white,
-         label="Seeded test apps (arrow: imports from). Green: shared library class; Yellow: linked with its app. Pico 2 links all into the SRAM block.", labelloc=t, fontsize=12];
+         label="Seeded test apps (arrow: imports from). Green: shared library class; Yellow: linked with its app. Both no-PSRAM profiles link ordinary libraries into the app FK_APP extent; marked .unix_share units are global FK_LIBSHARE.", labelloc=t, fontsize=12];
   node  [style="rounded,filled", fontname="DejaVu Sans", fontsize=10.5, margin="0.12,0.05"];
   edge  [color="#666666", arrowsize=0.7];
 

@@ -65,7 +65,8 @@ sudo ./scripts/format-sdcard.sh /dev/sdX 1024
 
 This creates a 4 MiB-aligned FAT32 Partition 1 (apps and files) and a
 1 GiB raw swap Partition 2. Partition 2 is optional at run time; without it
-VRAM uses only the SRAM frames (16 on Pico 2, 24 on WeAct).
+VRAM uses only the arena's resident SRAM frames (`56/56` ARM, `48/48` Pico 2
+RISC-V, `46/46` WeAct RISC-V when the process pool is empty).
 
 # 2. Build only (no board, no flashing)
 
@@ -263,13 +264,16 @@ exec pc-prov-cons-riscv.elf
 ```
 
 Each app prints its checks and ends with
-`<app>: 0 check(s) failed`. On WeAct, the first execution also exercises
-flash-cache building of the app and its libraries; the second execution is
-a cache hit.
+`<app>: 0 check(s) failed`. On both profiles the first execution also
+exercises flash-cache building of the app and its libraries; the second
+execution is a cache hit.
 
-## 5.4 WeAct flash app cache
+## 5.4 Flash app cache (both profiles)
 
-WeAct only (`pico2` keeps the cache disabled):
+Both `pico2` and `weact-rp2350` enable the streamed flash app cache
+(`flash_app_cache=1`, SCL patch 0007; 24 KB SRAM cache globals). `pico2`
+uses its 1 MB store at `0x10300000`; WeAct uses its 12 MB store at
+`0x10400000`:
 
 ```text
 flash clear
@@ -363,6 +367,53 @@ flash pctest
 `flash evtest` is an optional cache-eviction test that requires
 `calc-arm.elf` on the card; `calc-arm.elf` is not part of the default seed
 set, so it is not run by default.
+
+## 5.7 Optional `huge` streamed-relocation fixture
+
+`tests/rp2350-unix-mixt/huge/` is the large-app stress fixture for the
+streamed flash cache: 8,000 functions and a 32,768-word table; loaded code
+is about 306,944 B ARM / 363,614 B RISC-V, and the ELF files are 587,388 B
+ARM / 687,192 B RISC-V (larger than the old PSRAM app area and the SRAM
+pool). **It is not in the default 58-file seed set, so it is absent from
+the board after a normal flash.** `huge.c` compiles for Linux via
+`host/unix_host.h` (always exercised by the host gate, 42/42) and its
+target `Makefile` builds both ISAs on the PC:
+
+```sh
+make -C tests/rp2350-unix-mixt/huge
+ls -l tests/rp2350-unix-mixt/huge/huge-arm.elf tests/rp2350-unix-mixt/huge/huge-riscv.elf
+```
+
+Put them on the board either by **copying both files to the FAT32
+Partition 1 root with a card reader** (no reflash; then `ls` shows them),
+or by **embedding them in a reflashed build**:
+
+```sh
+./shell.sh --board pico2 --root arm \
+  --app "$PWD/tests/rp2350-unix-mixt/huge/huge-arm.elf" \
+  --app "$PWD/tests/rp2350-unix-mixt/huge/huge-riscv.elf"
+```
+
+(use `--board weact-rp2350` for WeAct). `--app` changes the image contents
+and image-end addresses/headroom versus the default 58-seed builds; re-check
+the link addresses if you rely on documented image ends. `./shell.sh --push`
+cannot transfer these files because the serial limit is 128 KB (`pico2`) /
+120 KB (`weact-rp2350`). On the shell:
+
+```text
+exec huge-arm.elf
+wait
+exec huge-riscv.elf
+wait
+```
+
+Expected: both print `[PASS] HUGE: all 8000 functions return the right value`
+and `[PASS] HUGE: all 32768 table words are right`, ending
+`HUGE: 0 failed`. On the no-PSRAM profiles this only fits through the
+streamed flash app cache (`FK_APP` extent, globals in the 24 KB SRAM cache
+region), not the SRAM fallback pool. When `huge-arm.elf` is on the card,
+`test-shell.py` automatically runs both files as extra checks; otherwise
+it skips them.
 
 # 6. File transfer / new app checks (optional)
 

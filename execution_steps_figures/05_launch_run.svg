@@ -7,7 +7,7 @@
 <text x="590.0" y="112" font-family="DejaVu Sans,sans-serif" font-size="12" font-weight="normal" fill="#1F2937" text-anchor="middle">slot metadata, args, pid</text>
 <rect x="470" y="155" width="240" height="65" rx="12" ry="12" fill="#F2ECFB" stroke="#7A4FB5" stroke-width="2"/>
 <text x="590.0" y="183" font-family="DejaVu Sans,sans-serif" font-size="16" font-weight="bold" fill="#7A4FB5" text-anchor="middle">tlb_space_init</text>
-<text x="590.0" y="207" font-family="DejaVu Sans,sans-serif" font-size="12" font-weight="normal" fill="#1F2937" text-anchor="middle">unique ASID, L1, VMAs</text>
+<text x="590.0" y="207" font-family="DejaVu Sans,sans-serif" font-size="12" font-weight="normal" fill="#1F2937" text-anchor="middle">unique ASID; L1/VMA on demand from SRAM pool</text>
 <path d="M 590 125 L 590 155" fill="none" stroke="#475569" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#arr)"/>
 <rect x="80" y="260" width="430" height="120" rx="12" ry="12" fill="#E8F1FB" stroke="#2F6FAB" stroke-width="2"/>
 <text x="295.0" y="288" font-family="DejaVu Sans,sans-serif" font-size="17" font-weight="bold" fill="#2F6FAB" text-anchor="middle">NATIVE app (same root ISA)</text>
@@ -32,13 +32,13 @@
 <path d="M 295 380 L 295 430" fill="none" stroke="#475569" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#arr)"/>
 <rect x="670" y="430" width="430" height="130" rx="12" ry="12" fill="#FFF4DD" stroke="#C98A1B" stroke-width="2"/>
 <text x="885.0" y="458" font-family="DejaVu Sans,sans-serif" font-size="15" font-weight="bold" fill="#C98A1B" text-anchor="middle">Guest supervisor on Core 1</text>
-<text x="885.0" y="482" font-family="DejaVu Sans,sans-serif" font-size="12" font-weight="normal" fill="#1F2937" text-anchor="middle">rv_sup / arm_sup cooperative round-robin (≤6)</text>
+<text x="885.0" y="482" font-family="DejaVu Sans,sans-serif" font-size="12" font-weight="normal" fill="#1F2937" text-anchor="middle">rv_sup / arm_sup cooperative round-robin (≤3 pico2 / 5 WeAct)</text>
 <text x="885.0" y="499" font-family="DejaVu Sans,sans-serif" font-size="12" font-weight="normal" fill="#1F2937" text-anchor="middle">libraries' ctors → app ctors → app_entry → main</text>
 <text x="885.0" y="516" font-family="DejaVu Sans,sans-serif" font-size="12" font-weight="normal" fill="#1F2937" text-anchor="middle">syscalls + VRAM traps → mailbox 0x2007F000</text>
 <text x="885.0" y="533" font-family="DejaVu Sans,sans-serif" font-size="12" font-weight="normal" fill="#1F2937" text-anchor="middle">guest_proxy on Core 0 services RPC; harvests DONE</text>
 <path d="M 885 380 L 885 430" fill="none" stroke="#475569" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#arr)"/>
 <rect x="80" y="600" width="1020" height="65" rx="12" ry="12" fill="#F2ECFB" stroke="#7A4FB5" stroke-width="2"/>
-<text x="590.0" y="628" font-family="DejaVu Sans,sans-serif" font-size="14" font-weight="bold" fill="#7A4FB5" text-anchor="middle">exit / reap: terminal close C&lt;ch&gt;[K:]&lt;exit&gt; → tlb_space_destroy → elf_release (pool/code/unwind) → cached globals stay; last guest → core1_leave_guest restores SMP</text>
+<text x="590.0" y="628" font-family="DejaVu Sans,sans-serif" font-size="14" font-weight="bold" fill="#7A4FB5" text-anchor="middle">exit / reap: terminal close C&lt;ch&gt;[K:]&lt;exit&gt; → tlb_space_destroy → elf_release (heap/stack blocks, unwind) → cache entry + globals stay; last guest → core1_leave_guest restores SMP</text>
 <path d="M 295 560 L 295 600" fill="none" stroke="#475569" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#arr)"/>
 <path d="M 885 560 L 885 600" fill="none" stroke="#475569" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#arr)"/>
 </svg>

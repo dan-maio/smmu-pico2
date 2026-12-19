@@ -162,9 +162,20 @@ There are two root ISAs and two board/resource profiles:
   `docs/libraries.md`, `docs/new_app.md`,
   `docs/psram_flash_apps_design.md`, `docs/figures/make-figures.py`;
   then run `python3 docs/figures/make-figures.py`.
-- Seed app files must fit `pool_kb*1024 - 1` (checked by
-  `cmake/seed-apps.py`); `.lib` files up to 1 MB. Names: letters/digits/
-  `-`/`_`, one dot, ≤63 chars; no duplicates or `README.TXT`.
+- With `flash_app_cache=1` seeded app files are limited by the app-store
+  size (`app_store_mb * 1024 * 1024`: 1 MB `pico2`, 12 MB `weact-rp2350`,
+  checked by `cmake/seed-apps.py`); fallback/cache-off builds limit them to
+  `pool_kb*1024 - 1`. `.lib` files up to 1 MB. Names: letters/digits/
+  `-`/`_`, one dot, ≤63 chars; no duplicates or `README.TXT`. The optional
+  `tests/rp2350-unix-mixt/huge/` fixture (`huge-arm.elf`/`huge-riscv.elf`,
+  8,000 functions + 32,768-word table; ~306,944 B ARM / ~363,614 B RV
+  loaded; 587,388 B / 687,192 B files, built by its Makefile or Linux host
+  gate) is **not** seeded by the default 58-file set and must run through
+  the streamed flash cache. It is absent from the board after a normal
+  flash: copy both ELF files to FAT32 Partition 1 via a card reader (no
+  reflash) or embed with `--app` (reflash changes image ends); `--push`
+  cannot carry them (>128 KB serial limit). `test-shell.py` detects
+  `huge-arm.elf` and runs both optional checks only when present.
 - `APPS=all` currently means 58 files (14 built-ins + 6 mat/smp_mat
   solvers + 2 `shm_cpp` apps + 14 shared-library test apps + 22 `.lib`
   fixtures), plus `README.TXT` written separately.

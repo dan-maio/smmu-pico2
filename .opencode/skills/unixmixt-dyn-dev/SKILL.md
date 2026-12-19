@@ -1,299 +1,266 @@
 ---
-name: "UnixMixt Dyn Development (PSRAM, Flash Store, Dynamic Memory)"
-description: "Work safely in RP2350-UnixMixt dyn (micro-os-tlb-smmu-elf-opt-dyn-share-stream_reloc): two ARM/RISC-V roots, PSRAM app area/library windows/heap/swap, 16 MB flash and 12 MB app store/code cache/data files, dynamic SRAM arena and process memory learning, SCL reloc loader, guest supervisors, os_config.json, CMake presets, host portability gate, docs/figures/address bookkeeping and board tests. Use for any OS/kernel/loader/memory/flash/PSRAM/supervisor/build/script/doc change in this repository."
+name: "UnixMixt Dyn Development (No-PSRAM Pico 2 / WeAct, Streamed Relocation)"
+description: "Work safely in RP2350-UnixMixt dyn for the no-PSRAM pico2 and weact-rp2350 profiles: two ARM/RISC-V roots, streamed flash app cache and data files, 48-table SRAM page tables, shared SRAM arena, SCL reloc loader, guest supervisors, os_config*.json, CMake presets, host portability gate, docs/figures/address bookkeeping and board tests. Use for OS/kernel/loader/memory/flash/supervisor/build/script/doc changes in this repository."
 ---
 
-> **Pico 2 / WeAct port note:** This skill file is shared with the
-> upstream PSRAM dyn-share-stream_reloc tree. In this repository the
-> active profiles are no-PSRAM Pico 2 (4 MB flash) and WeAct RP2350B
-> (16 MB flash); authoritative profile values and commands are in
-> `.opencode/skills/pico2-unixmixt-dev/SKILL.md`, `README-PICO2.md`
-> and `docs/code_organization_and_build.md`.
+> **Pico 2 / WeAct port note:** Active profiles are no-PSRAM `pico2`
+> (4 MB flash, 1 MB app store, data files off) and `weact-rp2350`
+> (16 MB flash, 12 MB app store, data files on). Both enable the streamed
+> flash app cache and `.lib` cache. Authoritative values/commands are in
+> `.opencode/skills/pico2-unixmixt-dev/SKILL.md`, `README-PICO2.md` and
+> `docs/code_organization_and_build.md`. Upstream PSRAM text below is marked
+> reference only; never apply PSRAM/upstream counts to these profiles.
 
 # UnixMixt Dyn Development
 
-Use this skill for every change in
-`/home/dan/Downloads/cortex-m33/mmu/micro-os-tlb-smmu-elf-opt-dyn-share-stream_reloc`
-(branch `micro-os-tlb-smmu-elf-opt-dyn-share-stream_reloc`). For new apps/libraries also load
+Repository: `/home/dan/Downloads/PICO2/mmu-pico2`
+(branch `dyn-share-stream_reloc`). For apps/libraries also load
 `unixmixt-portable-app`; for docs/counts/PDFs/tests load
 `unixmixt-docs-and-tests`.
 
 ## 1. Read before editing
 
-Read the current docs and code, noting that a few design docs retain old
-planning paragraphs:
-
 | Need | Read |
 |---|---|
-| Current overview, build, options, shell, tests, images/counts | `README.md` |
+| Current port overview, profiles, memory/flash/SD, build/flash/test, validation | `README-PICO2.md` |
+| Full README: build, options, `os_config*.json`, shell, tests, images/counts | `README.md` |
+| Source map, CMake/profile pipeline, generated files, `.opencode` catalog | `docs/code_organization_and_build.md` |
 | Apps, host portability, needs, flash cache, data files, C++/EH, UOSAPI | `docs/new_app.md` |
-| Libraries, symbols, units/store, newlib, PSRAM windows, fixtures | `docs/libraries.md` |
+| Libraries, symbols, units/store, no-PSRAM layout, fixtures | `docs/libraries.md` |
 | `scl::reloc`, C++ runtime, native/guest cases | `docs/cpp_apps_design.md`, `docs/elf_combinations.md` |
-| PSRAM app area, flash writer, code cache, data files, store, libraries, µOS++ API | `docs/psram_flash_apps_design.md` (read *as implemented* notes in §9; intro is historical) |
-| Dynamic memory/counts analysis and what is actually implemented | `docs/dynamic_design.md` (only `*Implemented...*` paragraphs apply; most of §5 is still design) |
-| Shared-code/PIC feasibility and two-version strategy | `PIC.md` |
+| Flash writer/cache/store; active no-PSRAM layouts + upstream PSRAM reference | `docs/psram_flash_apps_design.md` |
+| Dynamic memory/count analysis (imported reference) | `docs/dynamic_design.md` (top note + §10.5) |
+| Shared-code/PIC feasibility; fixed-VA window | `PIC.md` |
 | Full OS shell, SMMU, guest switch, OpenOCD, app-writing handbook | `docs/TLB-SMMU-MIXT.md` |
-| High-level overview/memory/performance/counts | `docs/ABSTRACT.md`, `docs/ABSTRACT_explained.md`, `example.md`, `execution_steps.md` |
+| Overview/memory/performance/counts/examples | `docs/ABSTRACT.md`, `docs/ABSTRACT_explained.md`, `example.md`, `execution_steps.md` |
 | Host Linux gate | `tests/rp2350-unix-mixt/host/README.md`, `host/unix_host.h` |
 
-Detailed verified references in this skill:
-
-- `references/configuration-and-build-reference.md` — tools, patches,
-  presets, every `os_config.json` key/value/validation, CMake options,
-  generated outputs, `shell.sh` options, current seed counts and image
-  addresses.
-- `references/runtime-memory-storage-reference.md` — SRAM/PSRAM/flash/
-  VRAM maps, dynamic arena/frames/pool, `memstat`/learned sizes, app area,
-  library windows, PSRAM heap/swap, app store/code cache/data files,
-  libraries, guest supervisors/mailbox/RPC and shell commands.
+Detailed references in this skill:
+- `../pico2-unixmixt-dev/references/configuration-and-build-reference.md` —
+  authoritative target keys/values/validation, presets, outputs, seed list,
+  shell options.
+- `references/configuration-and-build-reference.md` and
+  `references/runtime-memory-storage-reference.md` — imported upstream
+  references; cross-check with the pico2 reference/selected JSON before use.
 
 **Current code/config is authoritative.** Design docs keep historical
-sections; use their *as implemented* / *Implemented* notes for current
-behavior. `shell.sh` header still says 18 built-in apps (current 20).
-Verify current values with `os_config.json`, `cmake/guest-apps.cmake`,
-maps and `main.cpp` before updating docs.
+sections; use their *as implemented* / *Implemented* notes.
 
 ## 2. Hard facts
 
-### Roots, presets, tools
+### Roots, presets, profiles, tools
 
-| Preset | Root | Build dir | Image |
-|---|---|---|---|
-| `arm` | 2× Cortex-M33; Core 1 guest Hazard3 (`rv_sup`) | `build/arm` | `rp2350-unix-lite.elf` |
-| `riscv` | 2× Hazard3; Core 1 guest Cortex-M33 (`arm_sup`) | `build/riscv` | `rp2350-unix-mixt-rv.elf` |
+| Preset | Root | Profile | Build dir | Image |
+|---|---|---|---|---|
+| `arm` | 2× Cortex-M33; Core 1 guest Hazard3 (`rv_sup`) | `pico2` | `build/arm` | `rp2350-unix-lite.elf` |
+| `riscv` | 2× Hazard3; Core 1 guest Cortex-M33 (`arm_sup`) | `pico2` | `build/riscv` | `rp2350-unix-mixt-rv.elf` |
+| `weact-arm` | same ARM root | `weact-rp2350` | `build/weact-arm` | `rp2350-unix-lite.elf` |
+| `weact-riscv` | same RISC-V root | `weact-rp2350` | `build/weact-riscv` | `rp2350-unix-mixt-rv.elf` |
 
-- No WeAct/pico2 profiles in this tree: `os_config.json` is the only
-  profile, `CMakePresets.json` has `arm` and `riscv`.
-- Pinned xPacks: ARM GCC 15.2.1-1.1.1, RISC-V GCC 15.2.0-1.1, OpenOCD
-  0.12.0-7.1. CMake rejects a compiler outside `xpacks/.bin`.
-- `scripts/clone-deps.sh` builds/patches µOS++ packages (`tlb-smmu-local`,
-  6 patches), SCL-shared-new (`master`, 7 patches in
-  `patches/SCL-shared-new/`, 0007 = streamed relocation) and its
-  `common-elf-reader` submodule (1 patch in
-  `patches/elf32_read_parse-new/`).
-- Board: Waveshare RP2350-PiZero, 250 MHz default, 520 KB SRAM, 8 MB
-  PSRAM, 16 MB flash, SD FAT32 + raw swap partition. CMSIS-DAP XV-Link
-  `0416:5951` for SWD flashing and UART0.
+- `os_config.json` is `pico2`; `os_config-weact-rp2350.json` is WeAct.
+  `cmake/os-config.cmake` validates the selected JSON and writes
+  `build/<preset>/gen/os_config.h` + `CFG_*`. Never hard-code sizes in
+  `main.cpp`; edit JSON and use generated defines/`CFG_*`.
+- Pinned xPacks (`package.json`): ARM GCC 15.2.1-1.1.1, RISC-V GCC
+  15.2.0-1.1, OpenOCD 0.12.0-7.1. CMake rejects non-xPack compilers.
+- `scripts/clone-deps.sh` clones/patches µOS++ (6 patches), SCL-shared-new
+  (7 patches; 0007 = streamed split-set) and `common-elf-reader` (1 patch).
+- Hardware: WeAct RP2350B (16 MB flash, tested) and standard Pi Pico 2
+  profile (RP2350A, 4 MB flash, exercised on same WeAct wiring; a standard
+  4 MB board has not been separately re-run). Both no PSRAM, 520 KB SRAM,
+  microSD SPI0 GPIO16–19 @12 MHz, UART0 GPIO0/1, LED GPIO25.
+- CMake option `BOARD_PROFILE` (`pico2`/`weact-rp2350`); `PICO2_NO_PSRAM=ON`
+  on both; `SD_PIO_SDIO=ON` rejected.
 
 ### Memory and storage (current defaults)
 
-- **No hardware MMU.** `libtlb_smmu` traps the 256 MB virtual window
-  `0x60000000`–`0x6FFFFFFF` via MPU/PMP and emulates accesses (~2 µs
-  hit); code never runs from VRAM. SRAM/PSRAM are physically addressed
-  and cannot be compacted or remapped.
-- **SRAM 520 KB:** linker RAM ends `0x2007C000` ARM / `0x2007A000`
-  RISC-V. Top reserve: `rv_sup` 8 KB at `0x2007C000` (ARM root) or
-  `arm_sup` 20 KB at `0x2007A000` (RISC-V root), mailbox 1 KB at
-  `0x2007F000`, supervisor stack top `0x20080000`. ARM µOS++ heap 32 KB
-  + boot stack 8 KB in linker script; RISC-V heap is rest of RAM (~50 KB
-  at current config, link requires ≥46 KB, self-test peak ~41.6 KB).
-- **SRAM arena:** `frames_kb 128 + sram_pool_kb_root` = **388 KB ARM /
-  344 KB RISC-V** (97/86 4 KB frames when pool empty). TLB frames can be
-  lent to the process pool down to floor `frames_min_kb` 64 KB (16
-  frames); max pool **324 KB ARM / 280 KB RISC-V**. Process globals+heap
-  and main stack are separate blocks; blocks <8 KB allocate from top of
-  pool, big blocks first-fit from bottom. Native ARM big globals+heap may
-  fall back to the 1 MB PSRAM heap area; stacks stay in SRAM.
-- **PSRAM 8 MB:** cached `0x11000000`, uncached `0x15000000`.
-  - `0–512 KB`: L2 page tables (512 KB, 256 L2 tables).
-  - `0x11080000` +512 KB (`app_area_kb`): last 256 KB `Cache Data`
-    (globals of cached apps); first 256 KB fallback RAM code + temporary
-    streaming buffers (`app_area_blocks 96`). Cached code streams into
-    flash (SCL patch 0007), not bounded by this 256 KB.
-  - `0x11100000` +512 KB (`lib_area_kb`): per-slot library windows,
-    `lib_window_kb` 64 KB each, `max_procs × 64 KB`; header 528 B then
-    globals of slot units.
-  - `0x11180000` +1 MB (`psram_heap_kb`): ARM root native/guest heap
-    growth fallback; RISC-V keeps it as swap.
-  - Swap tier to 8 MB: ARM uncached `0x15280000` (5.5 MB), RISC-V
-    `0x15180000` (6.5 MB); swap bitmap sized from SD card is kept in
-    PSRAM.
-- **Flash 16 MB** at `0x10000000`, XIP via 16 KB cache shared with PSRAM:
-  kernel image XIP; ARM root also embeds `rv_sup` C++ runtime XIP at
-  `0x103F0000` (64 KB slot, current size 0x8448); 12 MB app store
-  `0x10400000`–`0x10FFFFFF` for code cache and data files.
-- **Flash writes:** `flash_rp2350.cpp` runs from SRAM (`.data.ramfunc`),
-  cleans XIP cache, saves/restores QMI/PSRAM settings, parks Core 1 per
-  XIP-off sector, erases/programs via ROM; never read flash/PSRAM while
-  XIP is off; sector erase can freeze board up to ~81 ms (measured) and
-  drop typed UART bytes.
-- **App store:** two 16 KB directory copies + CRC superblocks, 256
-  entries of 64 B; extents 4 KB; kinds `FK_APP`, `FK_DATA`, `FK_LIBUNIT`,
-  `FK_LIBFILE`, `FK_LIBSHARE`; keys include file CRC/size/ISA/dependency units/build-id
-  hash. Cached app runs XIP, one instance from flash at a time; another
-  `exec` uses the PSRAM fallback. Cache hit copies initial `.data` and
-  zeros `.bss`; miss opens the app as a FAT `byte_source`, measures and
-  streams code/exports directly into the extent (patch 0007; only writable
-  data + temp workspace in RAM); data files
-  (`flash put`, `sys_flash_map`, `sys_flash_mmap`, `sys_flash_mmap_rw`).
-- **Libraries:** `.lib` sources in `tests/rp2350-unix-mixt/libs/` built
-  by its **Makefile** (not CMake `app_lib` — that rule is not in this
-  tree); raw file cached as `FK_LIBFILE`, shared linked unit per slot
-  `FK_LIBUNIT` (code XIP in store, globals in slot's PSRAM window,
-  initial globals image in extent), per-app libraries linked with app,
-  cycles one unit, constructors/finalizers ordered, `lib ls`/`lib rm`.
-  Newlib is `libc-arm.lib` / `libc-riscv.lib`; guest math `m-isa.lib`.
-  A self-contained library marked with a `.unix_share` ELF section is a
-  global `FK_LIBSHARE` entry: one flash code copy and data template, fixed
-  data VA in `0x6F000000`–`0x6FEFFFFF` (`TLB_LIB_FIXED_BASE/SIZE`,
-  `TLB_MAP_LIB`), mapped copy-on-write per process after
-  `tlb_space_init`; `shc` and `cppsh` are the marked test libraries,
-  `shx`/`sh-cppsh` their test apps; code
-  never runs from VRAM and every writable-data access traps. Current
-  loader is non-PIC `scl::reloc`; see `PIC.md` (section 8.8 for the
-  implemented SMMU-aliased technique) for PIC possibilities and ARM/RISC-V
-  two-version strategy.
-- **Dynamic features implemented so far** (check annotations in
-  `docs/dynamic_design.md` §10.5 and `main.cpp`):
-  - `atexit` list on process heap, RISC-V unwind-table list on heap,
-    library-file list/pins dynamic (no fixed small table);
-  - TLB L1/VMA tables on demand in PSRAM; swap bitmap sized from card in
-    PSRAM;
-  - SRAM frames + process pool share one arena implementing frame
-    lending/eviction/floor and poison/frame checks;
-  - process globals+heap and stack separate blocks, size-based placement
-    (small from top <8 KB, big from bottom), PSRAM fallback for ARM
-    globals+heap;
-  - `memstat` measures stack/heap high-water marks; next runs get learned
-    RAM-only sizes (`UNIX_APP_NEEDS` remains minimum; +50 % stack margin,
-    ≥1 KB; killed runs learn with bigger margin);
-  - guest heap grows via `RV_RPC_HEAP_GROW` up to 4 extra regions per
-    task.
-  - Not implemented: full unified SRAM manager with OS heap, unified
-    PSRAM manager/elastic swap, dynamic process table/count removal,
-    persistent learned sizes, etc. Do not assume design sections are code.
+- **pico2:** 4 MB flash; app store **1 MB at `0x10300000`**,
+  `flash_app_cache=1`, `flash_data_files=0`, `flash_libfile_cache=1`,
+  `flash_cache_globals_kb=24`; 3 processes / 3 guest tasks; defaults
+  8 KB stack / 4 KB heap / 2 KB thread stack; `uos_threads_per_proc=1`;
+  pools 160 KB ARM / 128 KB RISC-V; arena 224 KB ARM / 192 KB RV
+  (56/48 × 4 KB frames idle), TLB floor 64 KB (16 frames); 48 page tables
+  = 96 KB; 32 MB VRAM window; fixed shared-VA data window 4 MB
+  `0x61B00000`–`0x61EFFFFF`; SHM at `0x61F00000` (1 MB); image ends ARM
+  `0x100ec22c`, RV `0x100fde08`; ARM spare 19,624 B; RV heap 55,360 B
+  (link assert ≥46 KB).
+- **weact-rp2350:** 16 MB flash; app store **12 MB at `0x10400000`**,
+  `flash_app_cache=1`, `flash_data_files=1`, `flash_libfile_cache=1`,
+  `flash_cache_globals_kb=24`; 5 processes / 5 guest tasks; defaults
+  12/6/3 KB; `uos_threads_per_proc=2`; pools 160 KB ARM / 120 KB RISC-V;
+  arena 224 KB ARM / 184 KB RV (56/46 frames); same 48 tables/32 MB window;
+  image ends ARM `0x100ece20`, RV `0x100fea08`; ARM spare 17,296 B; RV heap
+  63,392 B.
+- **No hardware MMU:** `libtlb_smmu` traps the 32 MB window
+  `0x60000000`–`0x61FFFFFF` via MPU (ARM)/PMP (RISC-V) and emulates
+  accesses (~2 µs hit); code never runs from VRAM. 27 MB
+  private/general + 4 MB fixed shared-lib + 1 MB SHM. 48 SRAM 2 KB page
+  tables (96 KB; 32 for the window plus L1/VMA tables).
+- **Shared SRAM arena:** `(frames_kb + sram_pool_kb_root) × 1024`; TLB
+  keeps floor `frames_min_kb` 64 KB and lends the rest to the pool; cached
+  apps use a pool block for heap + stack, fallback/`UNIX_CODE_IN_SRAM` uses
+  one pool block for the whole app group. No PSRAM heap/app area; PSRAM keys
+  in JSON are validation-only and unused (`PICO2_NO_PSRAM=1`).
+- **Guest supervisors/mailbox:** `rv_sup.bin` 5,676 B at `0x2007C000` +
+  `rv_sup_xip.bin` 33,864 B at `0x102F0000` (ARM roots); `arm_sup.bin`
+  ~19 KB (19,004 B `pico2` / 19,012 B WeAct) at `0x2007A000` (20 KB slot);
+  mailbox `0x2007F000` (1 KB), stack top `0x20080000`, ARM RAM ends
+  `0x2007C000`, RISC-V RAM ends `0x2007A000`.
+- **Streamed flash app cache (both profiles):** SCL patch 0007 streams
+  app/ordinary-library code and exports into a flash extent (`FK_APP`),
+  globals into a block of the 24 KB SRAM cache-globals region, code runs
+  XIP; `.unix_share` libraries are global `FK_LIBSHARE` units (fixed-VA
+  `0x61B00000`–`0x61EFFFFF`, `__unix_sys` page at `0x61B00000`,
+  allocations from `0x61B01000`), raw `.lib` files cache as `FK_LIBFILE`.
+  Fallback (`UNIX_CODE_IN_SRAM`/cache off/failure) links in one SRAM pool
+  block. Cached app globals in 24 KB region, heap + stack in pool.
+- **App store/limits:** two 16 KB directory copies (253 usable entries,
+  CRC superblocks), 4 KB extents, max 48 cached app entries; one cached
+  instance per app; second exec falls back to normal loader; data files
+  `FK_DATA` enabled on WeAct only (`flash put`, `sys_flash_map/mmap/mmap_rw`
+  return NULL on `pico2`). Flash writes run from SRAM
+  (`flash_rp2350.cpp` `.data.ramfunc`), park Core 1 per XIP-off sector;
+  erase up to ~81 ms measured and can lose typed UART bytes.
+- **Dynamic features implemented:** shared SRAM arena frame lending/floor,
+  dynamic `atexit` and RISC-V unwind lists, dynamic library-file list/pins,
+  `memstat` learning (RAM-only), guest heap growth via RPC, TLB L1/VMA and
+  swap bitmap allocation. Not implemented: unified OS/PSRAM managers,
+  dynamic process table, persistent learned sizes, etc. See
+  `docs/dynamic_design.md` §5/§10.5; do not assume design sections are code.
 
 ### Loader, guest, C++ runtime
 
 - Apps/libraries are `ET_REL` loaded by patched SCL `scl::reloc`
-  (`load_split_no_init`, `load_split_set_no_init(ext_first)`, and the
-  source-backed `measure_split_set_no_init` /
-  `load_split_set_stream_no_init` for the flash cache path); kernel is
-  fixed XIP. The loader relocates both ARM and RISC-V objects as data
-  work. `MAX_SECTIONS=64`. `scl::static`/`xip-static` are not drop-in
-  substitutes.
-- Guest supervisors are raw binaries at fixed SRAM addresses; mailbox
-  task slot is 80 B, max 11 tasks (1 KB mailbox), `guest_max_tasks ≥
-  max_procs`. Keep `rv_bridge.h` and `guest_bridge.h` in sync (static
-  asserts guard size).
-- Guest apps are cooperative single-task; `sys_thread_create()` returns
-  -1; guest syscalls/VRAM traps are synchronous RPCs to Core 0
-  `guest-proxy`; guest heap can grow via RPC; progress prints and
-  `sys_should_stop()` matter.
-- C++ runtime lives in OS/supervisors, not apps/libraries: full libsupc++
-  + ARM EHABI unwinder (ARM root and `arm_sup`), full libsupc++ + libgcc
-  DWARF unwinder (RISC-V root and `rv_sup` XIP at `0x103F0000`); per
-  thread/task exception state and heap; no duplicate unwinder in app/lib.
-  RISC-V EH modules use `app_elf_eh.ld` + `crtbegin-rv.o`/`crtend-rv.o`.
-- Shell `shprintf` uses fixed 256-byte buffer: print help entries one per
-  call, never one big multi-line string.
+  (`load_split_no_init`, `load_split_set_no_init(ext_first)`,
+  `measure_split_set_no_init` / `load_split_set_stream_no_init` for the
+  flash cache); kernel fixed XIP. `MAX_SECTIONS=64`, `MAX_SET=16`
+  (app + ≤15 libraries). Handle both architectures as data work.
+  `scl::static`/`xip-static` are not drop-in substitutes.
+- Guest supervisors are raw binaries at fixed SRAM addresses; mailbox task
+  slot 80 B, max 11 tasks (1 KB mailbox), `guest_max_tasks ≥ max_procs`.
+  Keep `rv_bridge.h` and `guest_bridge.h` in sync (static asserts).
+- Guests are cooperative single-task; `sys_thread_create()` returns -1;
+  guest syscalls/VRAM traps are synchronous RPCs to Core 0 `guest-proxy`;
+  guest heap grows via `RV_RPC_HEAP_GROW` (up to 4 extra regions); print
+  progress and check `sys_should_stop()`.
+- C++ runtime lives in OS/supervisors: full libsupc++ + ARM EHABI unwinder
+  (ARM root/`arm_sup`), full libsupc++ + libgcc DWARF unwinder (RISC-V
+  root/`rv_sup` XIP at `0x102F0000`); per-thread/task exception state/heap;
+  no duplicate unwinder in apps/libs. RISC-V EH modules use
+  `app_elf_eh.ld` + `crtbegin-rv.o`/`crtend-rv.o`.
+- `shprintf` buffer is 256 B: print help lines one per call.
 
 ## 3. Change-specific rules
 
 ### Kernel/TLB/loader/flash changes
 
-- Preserve both roots (`ROOT_RV`, `__riscv`, CMake processor guards);
-  build both presets.
-- Keep lock ordering and never hold TLB/loader/flash locks while sleeping,
-  yielding, or across XIP-off; `flash_park_core1()` waits guest supervisor
-  park; don't add flash/PSRAM access during XIP-off.
-- Do not hard-code sizes in `main.cpp`: use `os_config.json`/generated
-  defines; update `os-config.cmake` validation if adding keys; keep
-  `TLB_MAX_THREAD_BINDS = max_procs × (2 + uos_threads_per_proc) ≤64`,
-  `DL_EXIDX_MAX ≥ max(16,4×max_procs)`, mailbox task cap ≤11.
-- Preserve process/guest/loader invariants (`lib_hdr_t`, `rv_task_slot_t`,
-  `unix_api_t` append-only syscall table, build-id keying of app store).
-- Flash writes only via existing store/flash APIs; power-cut safety
-  writes entry last; cache clean/invalidate before executing changed
-  code.
+- Preserve both roots (`ROOT_RV`, `__riscv`, CMake processor guards); build
+  all four presets.
+- Respect lock order; never sleep/yield/hold TLB/loader/flash locks across
+  XIP-off; `flash_park_core1()` waits for guest supervisor park; do not add
+  flash reads during XIP-off.
+- Do not hard-code profile sizes: use selected JSON/generated defines;
+  keep `TLB_MAX_THREAD_BINDS = max_procs × (2 + uos_threads_per_proc) ≤64`,
+  `DL_EXIDX_MAX ≥ max(16,4×max_procs)`, mailbox task cap ≤11, RISC-V heap
+  link assert ≥46 KB, image/`rv_sup_xip` below app store.
+- Preserve `lib_hdr_t`, `rv_task_slot_t`, append-only `unix_api_t`, and
+  build-id/store key invariants. Flash writes only via store/flash APIs;
+  entry written last; cache/global blocks respected.
 
 ### Apps/seed/library changes
 
 - Source changes alter embedded seed arrays and can move image ends.
-  Rebuild both presets; update every current address/count doc figure
-  (see `unixmixt-docs-and-tests`).
-- Current `--all` baseline: 20 built-in apps, 58 `.elf` + 34 `.lib` = 92
-  seeded files, 20 library test apps, 34 libraries. Built-in list comes
-  from `BUILTIN_APPS` in `cmake/guest-apps.cmake`; `--all` also builds
-  standalone examples and `libs/`. Verify counts if adding/removing any.
-- `EXTRA_APPS`/seeded file max from `seed-apps.py --max` is now the app
-  store size (12 MB; the kernel image must still fit below it), because
-  cached code streams from FAT to flash. `xfer.py` push limit still reads
-  `os_config` min of ARM/RISC-V pools (216 KB) and runtime pool free block
-  can be smaller; large apps are seeded with `--app`. FAT names ≤63 chars,
-  letters/digits/`-`/`_`, one dot, no duplicates/`README.TXT`. `.lib`
-  seeded max 1 MB. Optional `huge` fixture (8,000 functions / 32,768-word
-  table; >300 KB loaded code, >500 KB file; not in `--all`) is built in
-  `tests/rp2350-unix-mixt/huge/` and added with `--app`, or checked by the
-  host stream test. The reduced fixture passed ARM board tests; the normal
-  RISC-V board was confirmed working with the final streaming fix (user
-  report), with a slow boot self-test/test run.
-- Read `docs/new_app.md` and `docs/libraries.md` before touching app
-  ABI/examples; run host gate for every app/library edit.
+  Rebuild all four presets; update every current address/count doc/figure.
+- Default `APPS=all` seeds **58 files**: 14 built-in apps (7 × 2 ISAs) +
+  6 mat/smp_mat solvers + 2 `shm_cpp` apps + 14 shared-library test apps
+  (`sa`, `sb`, `sh-cppsh`, `cb`, `shx`, `myl`, `pc` × 2) + 22 `.lib`
+  fixtures (11/ISA). `README.TXT` is separate. Optional `huge` fixture is
+  **not** seeded: 8,000 functions + 32,768-word table; loaded ~306,944 B
+  ARM / ~363,614 B RV; files 587,388 B / 687,192 B; build with
+  `make -C tests/rp2350-unix-mixt/huge`; copy both ELFs to FAT32 root with
+  card reader or seed with `--app` (changes image ends); `--push` cannot
+  transfer them (>128 KB `pico2` / 120 KB WeAct). `test-shell.py` runs both
+  `huge` apps only when `huge-arm.elf` is present; host gate always runs
+  host `huge`.
+- With `flash_app_cache=1` seeded app files are limited by the app store
+  (`app_store_mb × 1 MiB`: 1 MB `pico2`, 12 MB WeAct; checked by
+  `seed-apps.py --max`); cache-off/fallback limit is `pool_kb × 1024 − 1`.
+  `.lib` ≤1 MB. FAT names ≤63 chars, letters/digits/`-`/`_`, one dot, no
+  duplicates/`README.TXT`. Push limit from selected JSON: 128 KB `pico2`,
+  120 KB WeAct, and runtime free pool block may be smaller.
+- Read `docs/new_app.md`/`docs/libraries.md` for ABI/examples; run host gate
+  for app/library edits.
 
 ### Shell/help/tools
 
-- Test `help` output through final commands (includes `lib`, `flash`,
-  `memstat`, `bench`, etc.) and prompt/markers used by `mux.py --test`
-  and `test-shell.py`.
+- Test `help` output through final commands and prompt/markers used by
+  `mux.py --test`/`test-shell.py`.
 - Host Python edits: `python3 -m py_compile <file>`.
-- `shell.sh --test` without `--root` attaches to running board; with
-  `--root` builds/flashes and implies `--all`; `--mux`/`--pty`/`--test`
-  without root don't build/flash. Respect `--dev`/`DEV`, serial port
-  exclusive.
+- `shell.sh` options: `--board pico2|weact-rp2350` (default `pico2`),
+  `--root arm|riscv`; `--test` with `--root` implies `--all`;
+  `--mux`/`--pty`/`--test` without root attach to running board; `--push`
+  serial copy; `--app FILE` embeds in firmware; `--all`/`--apps` select
+  seed set. Respect `--dev`/`DEV` serial exclusivity.
 
 ### Docs/figures/commit
 
-- After build, get `__flash_image_end` from maps/ELF (or `readelf`), seed
-  counts from `gen/seed_apps*.h`/README, `rv_sup_xip` size/address, then
-  update all affected docs/figures/PDFs and grep old values.
-- Do not run `git diff --check` across binary PDFs; restrict to text.
-- Commit and push on branch `micro-os-tlb-smmu-elf-opt-dyn-share-stream_reloc` (remote
-  `origin`) when the task changes repo; preserve unrelated work and never
-  delete stale backup dirs (e.g. `(copy 1)`).
+- After build read `__flash_image_end`, `__StackTop`, heap symbols, seed
+  counts, supervisor sizes; update all affected docs/figures/PDFs and grep
+  old values across `README*`, `example.md`, `execution_steps.md`,
+  `summary.md`, `PIC.md`, `docs/`, `.opencode/`, `docs/figures/`,
+  `diagrams/`, `execution_steps_figures/`.
+- Regenerate figures (`python3 docs/figures/make-figures.py`,
+  `make-app-workflow*.py`, Graphviz `diagrams/*.dot`) and tracked
+  `BUILD_AND_TEST_COMMANDS.pdf` when its Markdown changes. Do not commit
+  other generated PDFs; do not run `git diff --check` on binaries.
+- Commit/push on branch `dyn-share-stream_reloc` (remote `origin`) when the
+  task changes this repo; preserve unrelated work; do not modify source repo
+  `micro-os-tlb-smmu-elf-opt-dyn-share/`.
 
 ## 4. Build and test commands
 
 ```sh
-# both roots (required after firmware/app/library/config changes)
-cmake --preset arm   && cmake --build --preset arm -j4
-cmake --preset riscv && cmake --build --preset riscv -j4
+# all four presets (required after firmware/app/library/config changes)
+cmake --preset arm         && cmake --build --preset arm -j4
+cmake --preset riscv       && cmake --build --preset riscv -j4
+cmake --preset weact-arm   && cmake --build --preset weact-arm -j4
+cmake --preset weact-riscv && cmake --build --preset weact-riscv -j4
 
-# host-Linux portability gate (apps, libraries, fixtures, solvers, shm_cpp)
+# host-Linux portability gate (42 passed / 0 failed)
 make -C tests/rp2350-unix-mixt/host test
 
-# build+flash+run everything on board (user runs hardware unless authorized)
-./shell.sh --root arm --all
-./shell.sh --root riscv --all
-./shell.sh --root arm --test
-./shell.sh --root riscv --test
-./shell.sh --root arm --mux
-./shell.sh --root riscv --mux
-./shell.sh --test              # attach to running board, no build/flash
-./shell.sh --push file.elf     # serial copy to SD, no reflash
-./shell.sh --cmd "free"        # one shell command over serial
+# board tests (user runs hardware unless authorized; WeAct = default test board)
+./shell.sh --board weact-rp2350 --root arm --test
+./shell.sh --board weact-rp2350 --root riscv --test
+./shell.sh --board pico2 --root arm --test
+./shell.sh --board pico2 --root riscv --test
+./shell.sh --board weact-rp2350 --root arm --mux
+./shell.sh --test              # attach to running board
+./shell.sh --push file.elf     # serial copy (≤128/120 KB)
+./shell.sh --cmd "free"
 ```
 
 Board serial: XV-Link/CMSIS-DAP; one program on port; `--mux` has split
-screen panes with independent scrollback, focus pane before sending keys
-(e.g. `x` to `shm_cpp` pair); `--pty` uses Linux PTYs; close other serial
-readers.
+screen panes with independent scrollback; focus pane before sending keys;
+`--pty` uses Linux PTYs; close other serial readers. Validated on WeAct:
+`mux.py --test` 19/19, `test-shell.py` 44/44 on all four profile/root
+combinations.
 
 ## 5. Fast troubleshooting
 
 | Symptom | Likely cause / fix |
 |---|---|
-| CMake: compiler not under `xpacks/.bin` | old build folder/missing xpm; `xpm install`, `cmake --fresh --preset arm|riscv` |
-| `micro-os-plus-iii is missing` | run `scripts/clone-deps.sh`; patches applied on branch `tlb-smmu-local` |
-| kernel link: image runs into app store / RAM overflow / RISC-V heap <46 KB | reduce `os_config` pools/stacks/frames/apps; check `unix.ld`/`unix_rv.ld` asserts |
-| `exec: ... needs N bytes of SRAM ...` | pool full/fragmented; `free`, `ps`, smaller needs, big data to VRAM/PSRAM heap; kill apps |
-| `exec: too big ... app area` | fallback RAM code/file does not fit the PSRAM app-area gap or SRAM pool; cached path streams from FAT instead (`free` for fallback) |
-| flash cache miss hangs/lost keys | flash erase up to ~81 ms; don't type during fill; park guest/Core1 failure; check flash log |
+| CMake: compiler not under `xpacks/.bin` | old build folder/missing xpm; `xpm install`, `cmake --fresh --preset ...` |
+| `micro-os-plus-iii is missing` | run `scripts/clone-deps.sh` |
+| kernel link: image runs into app store / RAM overflow / RISC-V heap <46 KB | reduce selected JSON pools/stacks/frames/apps; check `unix.ld`/`unix_rv.ld` asserts |
+| `exec: ... needs N bytes of SRAM ...` | pool/cache-globals full or fragmented; `free`, `ps`, smaller `UNIX_APP_NEEDS`, big data to VRAM; kill apps |
+| `exec: too big ...` | active cache path: file exceeds app store (1 MB/12 MB); fallback: file/library group exceeds largest free pool block |
+| flash cache miss hangs/lost keys | flash erase up to ~81 ms; don't type during fill; park guest/Core 1 failure; check flash log |
 | `lib rm` refused | unit/app in use by running process; kill first |
-| guest `Core 1 did not leave scheduler` | native Core1 thread held interrupts during long SD swap/syscall; check timeouts/locks |
+| guest `Core 1 did not leave scheduler` | native Core 1 thread held interrupts during long SD swap/syscall; check timeouts/locks |
 | app stack overflow/corruption | raise `.stack`/`.thread_stack`; learned sizing helps after clean runs but never traps overflow automatically |
 | `help` truncated | `shprintf` 256-byte buffer; split lines |
-| RISC-V guest solver looks stalled | single-task cooperative guest + soft float + Core0 RPC; check progress lines/`ps`; expected slower |
+| RISC-V guest solver looks stalled | single-task cooperative guest + soft float + Core 0 RPC; check progress lines/`ps`; expected slower |
 | app runs from SRAM by accident | check `UNIX_CODE_IN_SRAM` in `.unix_needs`; `UNIX_APP_NEEDS` guarded on host |
 | Host test fails only on Linux | guard `unix.h`/`unix_abi.h`/`UNIX_APP_NEEDS`; include `host/unix_host.h` under `__linux__`; check POSIX semantics |
-| image address/count mismatch docs | rebuild both roots, read actual map addresses and seed counts, sweep docs/figures/PDFs |
+| image address/count mismatch docs | rebuild all presets, read actual map addresses and seed counts, sweep docs/figures/PDFs |
