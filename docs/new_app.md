@@ -1195,7 +1195,11 @@ Rules for shared headers too:
 - `UNIX_APP_NEEDS` is UnixLite-only metadata: wrap it in `#ifndef __linux__`
   so hosted Linux compiles ignore it.
 - The Linux executable uses standard output; the UnixLite build answers the
-  shell test and prints the same `[SMP-MAT] ...` lines.
+  shell test and prints the same `[SMP-MAT] ...` lines. When a guest has no
+  `sys_thread_create()` the app falls back to single-thread mode and prints
+  `[SMP-MAT] eliminate block k / 24 row r / n` after each row block, so
+  progress is visible even when a software-float RISC-V guest is much slower
+  than a native FPU app.
 
 # 14. Troubleshooting and errors
 

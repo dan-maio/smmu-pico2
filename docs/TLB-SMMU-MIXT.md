@@ -539,8 +539,8 @@ or `--apps` (Section 6.2.1):
 | `cons-arm.elf` | `cons-riscv.elf` | shared-memory consumer on `ipc0` |
 | `vmem-arm.elf` | `vmem-riscv.elf` | 16 MB VRAM loop that forces SD swap traffic |
 | `mat-arm.elf` | `mat-riscv.elf` | 1000x1000 float linear solvers: block LU on the Arm FPU / SOR in software float (Section 8.9); 16 KB stack, need raw SD swap |
-| `smp_mat_clean_arm.elf` | `smp_mat_clean_rv.elf` | portable C two-thread parallel block linear solver (N=1000, B=40; native root; 8 KB stack + 8 KB worker stack); compiles standalone on Linux (`cc -O2 -pthread smp_mat_clean.c`) with a thin UnixLite platform layer; checks the solution against x_true |
-| `smp_mat_cpp_arm.elf` | `smp_mat_cpp_rv.elf` | portable C++ version of the same N=1000, B=40 solver; builds on Linux with `g++ -O2 -std=c++20 -pthread smp_mat_cpp.cpp` (std::thread/mutex/condvar/chrono platform layer, VRAM layer on UnixLite) |
+| `smp_mat_clean_arm.elf` | `smp_mat_clean_rv.elf` | portable C two-thread parallel block linear solver (N=1000, B=40; native root; 8 KB stack + 8 KB worker stack; as a guest it falls back to single-thread mode and prints `[SMP-MAT] eliminate block k / 24 row r / n` after each row block); compiles standalone on Linux (`cc -O2 -pthread smp_mat_clean.c`) with a thin UnixLite platform layer; checks the solution against x_true |
+| `smp_mat_cpp_arm.elf` | `smp_mat_cpp_rv.elf` | portable C++ version of the same N=1000, B=40 solver; same guest single-thread per-row progress lines (`[SMP-MAT] eliminate block k / 24 row r / n`); builds on Linux with `g++ -O2 -std=c++20 -pthread smp_mat_cpp.cpp` (std::thread/mutex/condvar/chrono platform layer, VRAM layer on UnixLite) |
 | `sa-arm.elf`, `sb-arm.elf`, `cb-arm.elf`, `sh-cppsh-arm.elf`, `myl-fmif-myl1-myl2-arm.elf`, `pc-prov-cons-arm.elf` | same `-riscv.elf` names | shared-library/multi-library test apps (12 files) seeded with their 22 `.lib` fixtures |
 
 Example session on either root (shown with the ARM root's prompt):
@@ -1193,6 +1193,30 @@ its own), but the same binary is a guest on the other root.
 - Window output: a header, `build rows ... / 1000`, one
   `sweep N  max|dx|=...` line per sweep, then
   `done: sweeps=N x[0]=... max|x-x_true|=...  PASS`.
+
+**Portable C/C++ solvers (`smp_mat_clean` and `smp_mat_cpp`).** These solve
+the same 1000x1000 system with N=1000, B=40 (25 blocks). On the native root
+they run two µOS++ threads (main + worker); as a guest `sys_thread_create()`
+returns `-1`, so they print `no worker thread: single-thread mode` and do all
+row blocks on one task. In that single-thread mode they print progress after
+each finished row block:
+
+```text
+[SMP-MAT] eliminate block 1 / 24 row 1 / 24
+[SMP-MAT] eliminate block 1 / 24 row 2 / 24
+...
+```
+
+On RISC-V (native or guest) every float operation is software float (no
+FPU), and a guest's tile reads/writes are synchronous RPCs to Core 0's
+`guest-proxy`. In a mixed ARM-native + RISC-V-guest run the ARM app can
+therefore finish elimination before the RISC-V `eliminate block 1 / 24`
+line appears; the per-row lines still show the guest solver making progress
+during that first (heaviest) block, and it speeds up once the native app
+exits and the proxy gets all of Core 0. The full solver output ends with
+`[SMP-MAT] done: x[0]=... max|x-x_true|=... PASS` and `0 check(s) failed`.
+The same sources build on Linux with `cc`/`g++ -O2 -pthread` (no
+`UNIX_APP_NEEDS` and no per-row lines in the two-thread Linux run).
 
 **Where they are built, and how they get onto the SD card.**
 

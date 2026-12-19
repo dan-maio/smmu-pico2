@@ -289,10 +289,14 @@ Pico 2 and WeAct always flashes the matching image.
     single-thread guest solver therefore both make progress, but the guest
     gets one thread's share of Core 0 proxy time on top of Core 1 compute and
     is much slower; when the native app finishes, the proxy gets all of
-    Core 0 and the guest speeds up. If a guest did not start at all while a
-    native app was running, check for `[hetero] ERROR: Core 1 did not leave
-    the scheduler` (the switch waits up to 2 s for Core 1's current SD-swap
-    syscall to finish).
+    Core 0 and the guest speeds up. In single-thread guest mode the
+    `smp_mat_clean`/`smp_mat_cpp` solvers print progress after every row
+    block (`[SMP-MAT] eliminate block k / 24 row r / n`) so the guest's slow
+    first elimination pass is visible while a native solver is still
+    running. If a guest did not start at all while a native app was
+    running, check for `[hetero] ERROR: Core 1 did not leave the scheduler`
+    (the switch waits up to 2 s for Core 1's current SD-swap syscall to
+    finish).
 - The WeAct profile allows 5 concurrent apps (`max_procs = 5`) and 2
   µOS++ API threads per process besides its main/second threads; its larger
   defaults (12 KB stack / 6 KB heap / 3 KB thread stack) also apply to apps
