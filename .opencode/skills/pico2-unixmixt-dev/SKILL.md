@@ -1,0 +1,197 @@
+---
+name: Pico 2 / WeAct UnixMixt Development
+description: Work safely in the RP2350 Pico 2 and WeAct RP2350B no-PSRAM UnixMixt port: profiles and os_config JSON, SRAM/flash/SD layouts, CMake presets, loader/guest/scheduler behavior, build/address bookkeeping, docs and host tests. Use for kernel/OS, TLB/SMMU, supervisor, profile, build, script or documentation changes in this repository.
+---
+
+# Pico 2 / WeAct UnixMixt Development
+
+Use this skill whenever you change this repository: kernel OS
+(`tests/rp2350-unix-lite/main.cpp`), `fat32.cpp`, `tlb_smmu`, guest
+supervisors (`rv_sup`, `arm_sup`), profile JSON, CMake/build scripts, host
+tools, docs, or seeded apps.
+
+For implementing a new app or shared library, also load the companion skill
+`unixmixt-portable-app`.
+
+## 1. Read before editing
+
+- `docs/code_organization_and_build.md` — repository tree, CMake pipeline,
+  profile JSON, generated files, app/library/supervisor build rules.
+- `README-PICO2.md` — the two profiles, RAM/flash/SD budgets, build/flash
+  commands, known limits.
+- `docs/TLB-SMMU-MIXT.md` — full OS, loader, guest switch, scheduler and
+  hardware behavior.
+- `docs/new_app.md` — app ABI, `.unix_needs`, portable C/C++ pattern.
+- `docs/libraries.md` — shared-library rules and layout.
+- `docs/psram_flash_apps_design.md` — flash store/directory/extent details.
+
+Do not modify or delete untracked backup folders such as
+`tests/rp2350-unix-mixt/solver (copy 1)/` — they are user/stale backups.
+
+## 2. Hard project facts
+
+### Roots, profiles and builds
+
+There are two root ISAs and two board/resource profiles:
+
+| Preset | Root | Profile | Build folder | Output image |
+|---|---|---|---|---|
+| `arm` | ARM | `pico2` | `build/arm` | `rp2350-unix-lite.elf` |
+| `riscv` | RISC-V | `pico2` | `build/riscv` | `rp2350-unix-mixt-rv.elf` |
+| `weact-arm` | ARM | `weact-rp2350` | `build/weact-arm` | `rp2350-unix-lite.elf` |
+| `weact-riscv` | RISC-V | `weact-rp2350` | `build/weact-riscv` | `rp2350-unix-mixt-rv.elf` |
+
+- `os_config.json` is `pico2`; `os_config-weact-rp2350.json` is WeAct.
+- `cmake/os-config.cmake` converts the selected JSON into
+  `build/<preset>/gen/os_config.h` and `CFG_*` CMake variables, with
+  validation checks. Never hard-code sizes in `main.cpp`; use `os_config`
+  values/generated defines or `CFG_*` in CMake.
+- After ANY change that can affect the firmware or seeded app/library bytes,
+  rebuild **all four presets**:
+  ```sh
+  cmake --build --preset arm -j4
+  cmake --build --preset riscv -j4
+  cmake --build --preset weact-arm -j4
+  cmake --build --preset weact-riscv -j4
+  ```
+- Do not run board tests yourself unless the user explicitly says the
+  environment can do so; normally build/analyze only and let the user run
+  the board. Check the latest images exist before finishing.
+
+### Memory and storage layout
+
+- **pico2:** 4 MB flash; 16 SRAM VRAM frames (64 KB); 32 L2 tables (32 MB
+  window); 160 KB ARM / 128 KB RISC-V SRAM pools; 3 processes; flash app
+  cache and data files disabled; 1 MB app store at `0x10300000` used only
+  for raw `.lib` cache (`FK_LIBFILE`). Apps and linked library code run from
+  the SRAM pool. SD Partition 1 FAT32 holds seeded/user files; optional raw
+  Partition 2 is VRAM swap.
+- **weact-rp2350:** 16 MB flash; 24 frames; 160 KB ARM / 120 KB RISC-V
+  pools; 5 processes; 12 MB app store at `0x10400000`; flash app cache,
+  flash data files and libfile cache enabled; 24 KB SRAM cache-globals
+  region (`flash_cache_globals_kb=24`). Cached app/library code runs XIP
+  from flash; writable globals live in the 24 KB SRAM cache region; heap
+  and stacks come from the SRAM pool. Uncached/`UNIX_CODE_IN_SRAM` apps
+  fall back to SRAM loading.
+- Seeded app files are embedded in the kernel image as byte arrays and
+  rewritten to FAT32 at every boot. Seeded files count is currently 54
+  (`APPS=all`); keep docs/counts/addresses consistent if you change it.
+- Kernel image ends and `.xip` slot addresses are link-time facts:
+  - `pico2`: ARM `0x100D41A0`, RISC-V `0x100E5888`, `rv_sup_xip` at
+    `0x102F0000`
+  - `weact-rp2350`: ARM `0x100D99B0`, RISC-V `0x100EB2A0`
+  - Update these addresses in docs/figures whenever the image changes.
+
+### Scheduler and guests
+
+- Native threads are unpinned (`AFF=0+1`); µOS++ SMP schedules them.
+  `idle_start_cpu()` gives new app/worker threads a one-shot initial
+  placement hint; their trampolines restore `AFF=0x3`.
+- On the first guest app, `core1_enter_guest()` takes Core 1 offline
+  (`cpu_online(1,false)`), waits up to 2 s for Core 1 to leave a
+  PRIMASK/swap critical section, copies the supervisor, switches ARCHSEL
+  and launches Core 1. While a guest is active, all native threads and
+  `guest-proxy` share Core 0.
+- Guest apps are not µOS++ threads: `rv_sup`/`arm_sup` run on Core 1 with a
+  cooperative task scheduler; `sys_thread_create()` returns `-1` for
+  guests. Guest syscalls and VRAM traps are synchronous RPCs to
+  `guest-proxy` on Core 0. Every guest `vread`/`vwrite`/`atomic_add`/print
+  waits for it.
+- RISC-V/Hazard3 has no FPU: float operations call software routines in
+  libgcc/`rv_sup_xip`; ARM has hardware single-precision FPU. A
+  single-thread RISC-V guest doing heavy FP math will appear much slower
+  than a two-thread native ARM app; that is expected, not a scheduler bug.
+  Progress lines in guest/single-thread solvers exist to show liveness.
+- When the last guest exits, `core1_leave_guest()` restores Core 1 to
+  native µOS++ SMP (`cpu_online(1,true)`).
+- `shprintf` formats into a fixed 256-byte buffer. Never print long
+  multi-line help text in one `shprintf`; split into per-line calls or it
+  truncates (`sdrp2350` incident).
+
+## 3. Change-specific rules
+
+### Kernel / TLB / supervisor / scheduler edits
+
+- Preserve both root ISAs: guard ISA-specific code with `ROOT_RV`,
+  `__riscv` or CMake `CMAKE_SYSTEM_PROCESSOR`, and compile all four presets.
+- `tlb_port_lock()` masks interrupts and takes SIO spinlock 31; keep lock
+  hold times bounded and never sleep/yield while holding it.
+- Flash writes park Core 1 per XIP-off sector; do not hold TLB/locks across
+  a flash park or assume XIP while writing.
+- Preserve `TLB_MAX_THREAD_BINDS = max_procs * (2 + uos_threads_per_proc)`
+  and `DL_EXIDX_MAX` checks if changing process/thread counts.
+- `core1_enter_guest()` waiting for core offline must tolerate long
+  interrupt-masked SD swap operations; keep a generous timeout and error.
+- `guest_proxy_func()` must remain responsive to guest RPCs; avoid
+  busy-holding Core 0 or deadlocking on mutexes.
+
+### Shell/help/command edits
+
+- Test `help` output contains the final commands (`lib [ls|rm ...]`), not
+  just `Commands:`; remember `shprintf`'s 256-byte limit.
+- Keep shell commands compatible with `test-shell.py`/`mux.py --test`
+  (prompt `:/# `, markers, timeouts, FRAME counts, etc.).
+- Python host tools: run `python3 -m py_compile <file>` after edits.
+
+### App/build seed changes
+
+- App/supervisor source changes alter the embedded seed arrays and move all
+  four image ends. After rebuild, update addresses in:
+  `README-PICO2.md`, `README.md`, `example.md`, `execution_steps.md`,
+  `docs/ABSTRACT.md`, `docs/ABSTRACT_explained.md`, `docs/TLB-SMMU-MIXT.md`,
+  `docs/cpp_apps_design.md`, `docs/elf_combinations.md`,
+  `docs/libraries.md`, `docs/new_app.md`,
+  `docs/psram_flash_apps_design.md`, `docs/figures/make-figures.py`;
+  then run `python3 docs/figures/make-figures.py`.
+- Seed app files must fit `pool_kb*1024 - 1` (checked by
+  `cmake/seed-apps.py`); `.lib` files up to 1 MB. Names: letters/digits/
+  `-`/`_`, one dot, ≤63 chars; no duplicates or `README.TXT`.
+- `APPS=all` currently means 54 files (14 built-ins + 6 mat/smp_mat
+  solvers + 12 shared-library test apps + 22 `.lib` fixtures), plus
+  `README.TXT` written separately.
+- Keep both `os_config.json` and `os_config-weact-rp2350.json` compatible
+  with shared code; profile-specific behavior must key off `CFG_*` /
+  `FLASH_APP_CACHE` / `FLASH_DATA_FILES` / `FLASH_CACHE_GLOBALS_KB`, not
+  board names.
+
+### Docs and commit bookkeeping
+
+- Build the four presets before updating addresses; grep old addresses to
+  ensure no stale copies remain.
+- Run `git diff --check`; update generated figures and commit/push on
+  `main` when the user asks for changes in this repo (remote is usually
+  `origin main`).
+- Keep docs statements synced across `README.md`, `README-PICO2.md`,
+  `docs/TLB-SMMU-MIXT.md`, `docs/new_app.md`, `docs/code_organization_and_build.md`.
+
+## 4. Linux and host-side checks
+
+- Portable app sources must compile/run on Linux with standard tools:
+  ```sh
+  gcc -O2 -pthread tests/rp2350-unix-mixt/solver/smp_mat_clean.c -o /tmp/opencode/smp_mat_clean
+  g++ -O2 -std=c++20 -pthread tests/rp2350-unix-mixt/solver/smp_mat_cpp.cpp -o /tmp/opencode/smp_mat_cpp
+  ```
+  Both must print `PASS` and `max|x-x_true| ≈ 2e-6`.
+- Board tests (run by user):
+  ```sh
+  ./shell.sh --board pico2       --root arm   --test --dev /dev/ttyACM0
+  ./shell.sh --board pico2       --root riscv --test --dev /dev/ttyACM0
+  ./shell.sh --board weact-rp2350 --root arm   --test --dev /dev/ttyACM0
+  ./shell.sh --board weact-rp2350 --root riscv --test --dev /dev/ttyACM0
+  ```
+- Manual solvers: `./shell.sh --board ... --root ... --mux`, then
+  `spawn smp_mat_cpp_arm.elf smp_mat_cpp_rv.elf`; or `--apps` to reduce
+  the seeded set while iterating.
+
+## 5. Fast troubleshooting
+
+| Symptom | Cause / fix |
+|---|---|
+| HardFault `CFSR=0x00040000` (`INVPC`), bad PC/LR after `sys_thread_create` | Worker stack overflow; add/raise `.stack` and `.thread_stack` in `UNIX_APP_NEEDS` (`smp_mat_clean`: 8 KB + 8 KB, heap 512). |
+| `help` ends at `sdrp2350-arm:/#` | `shprintf` 256 B truncation; print each help line separately. |
+| Guest launch error `[hetero] ERROR: Core 1 did not leave the scheduler` | Native Core 1 thread held interrupts for a long SD-swap syscall; timeout is now 2 s; check lock hold times. |
+| RISC-V guest looks stalled beside native ARM solver | Same reasons as above: single-thread guest + software float + Core 0 RPC proxy share; check `[SMP-MAT] eliminate block k / 24 row r / n` progress lines and `ps`. |
+| `exec: no free SRAM in the pool` / needs N bytes | Reduce app globals/stack/heap (`UNIX_APP_NEEDS`), kill apps (`ps`/`kill`), or check `free`. |
+| `flash put` fails on pico2 | `flash_data_files=0` on pico2; only `weact-rp2350` enables flash data files. |
+| App runs from SRAM on pico2 | Expected: pico2 has flash app cache off; WeAct runs cached apps XIP from its 12 MB app store. |
+| Image address mismatch in docs | Rebuild all four presets and update every doc `__flash_image_end` occurrence + figures. |

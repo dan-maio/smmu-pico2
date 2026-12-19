@@ -531,3 +531,18 @@ own `make`/`app_elf` entry (and an entry in `BUILTIN_APPS` or
 are known to CMake so the seed header regenerates. To add a standalone
 example app that is built with its own Makefile, use
 `tests/rp2350-unix-mixt/elf-app.mk` as described in `docs/new_app.md`.
+
+
+## 10. Project skills for coding agents
+
+Project-level OpenCode skills live under `.opencode/skills/`:
+
+- `.opencode/skills/pico2-unixmixt-dev/SKILL.md` — repository rules,
+  profiles, memory/flash/SD layout, build/address bookkeeping, scheduler
+  and guest behavior, docs and test workflow.
+- `.opencode/skills/unixmixt-portable-app/SKILL.md` — adding apps, shared
+  libraries and `app_lib` integration for both ISAs, including Linux
+  portability (see the `smp_mat_clean.c` / `smp_mat_cpp.cpp` pattern).
+  Supporting references:
+  `references/portable-shim-reference.md` and
+  `references/app-lib-cmake-checklist.md`.
