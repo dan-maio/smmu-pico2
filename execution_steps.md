@@ -75,7 +75,7 @@ Roughly, the 4 MB Flash is used as:
 
 ```text
 0x10000000  Kernel image: vectors, IMAGE_DEF, OS code/rodata, seed arrays
-            (default 54 files end at 0x100D3FC4 ARM / 0x100E56C8 RISC-V)
+            (default 52 files end at 0x100C813C ARM / 0x100D9818 RISC-V)
 0x102F0000  64 KB slot (ARM root): rv_sup_xip C++ runtime in flash (~33.8 KB)
 0x10300000  1 MB reserved app-store region (directory metadata; extents
             reserved for upstream code cache/data files)
@@ -152,7 +152,7 @@ On the Pico 2 lean boot, the OS has:
 - mounted FAT32 on SD Partition 1 and detected the optional raw SD swap
   Partition 2,
 - initialized the 1 MB reserved app-store directory (cache and data-file path disabled) and
-  seeded the default 54 files (14 built-in apps, 6 mat solvers, 12
+  seeded the default 52 files (14 built-in apps, 4 mat solvers, 12
   shared-library test apps, 22 `.lib` fixtures) plus README.TXT to FAT32,
 - initialized 64 KB SRAM frames (16 × 4 KB) and 32 SRAM L2 page tables
   (64 KB) for the 32 MB virtual window (`0x60000000`–`0x61EFFFFF` private,

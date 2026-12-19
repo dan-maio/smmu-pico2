@@ -307,7 +307,6 @@ set (BUILTIN_APPS
   case-riscv:case_rv:RV:lite vmem-riscv:vmem_rv:RV:lite smp-riscv:smpapp_rv:RV:lite
   quiet-riscv:quiet_rv:RV:lite
   mat-arm:mat_arm:ARM:mat mat-riscv:mat_rv:RV:mat
-  smp-mat-arm:smp_mat_arm:ARM:mat smp-mat-riscv:smp_mat_rv:RV:mat
   smp_mat_clean_arm:smp_mat_clean_arm:ARM:matclean
   smp_mat_clean_rv:smp_mat_clean_rv:RV:matclean)
 
@@ -436,8 +435,7 @@ foreach (_e ${BUILTIN_APPS})
   endif ()
   if (_kind STREQUAL "mat")
     set (_src "${MIXT}/solver/${_n}.c")
-    set (_dep "${MIXT}/solver/mat_common.h" "${MIXT}/solver/smp_mat_core.h"
-             "${LITE}/unix_abi.h")
+    set (_dep "${MIXT}/solver/mat_common.h" "${LITE}/unix_abi.h")
   elseif (_kind STREQUAL "matclean")
     set (_src "${MIXT}/solver/smp_mat_clean.c")
     set (_dep "${MIXT}/solver/mat_common.h" "${LITE}/unix_abi.h")

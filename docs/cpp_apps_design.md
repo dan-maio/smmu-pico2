@@ -25,7 +25,7 @@ memory it costs. How to write and build an app step by step is in
 | RISC-V C apps | guests on Core 1 (`rv_sup`) | native |
 | ARM C++ apps (globals, `new`, exceptions, RTTI) | native, runtime in the OS | guests, runtime in `arm_sup` |
 | RISC-V C++ apps (globals, `new`, exceptions, RTTI) | guests, runtime in `rv_sup` (Section 7.3) | native, runtime in the OS (Section 7.3) |
-| Board | Pico 2 lean boot (`PICO2_NO_PSRAM=1`): skips the full self-test, seeds 54 files, enters shell; ARM root shared-library fixtures validated | same lean boot; RISC-V no-PSRAM boot fixed (.data.amo copy) and built for hardware testing |
+| Board | Pico 2 lean boot (`PICO2_NO_PSRAM=1`): skips the full self-test, seeds 52 files, enters shell; ARM root shared-library fixtures validated | same lean boot; RISC-V no-PSRAM boot fixed (.data.amo copy) and built for hardware testing |
 
 Numbers marked *measured* come from the code or from builds with the
 project's compilers (`xpacks/.bin`).
