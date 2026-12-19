@@ -10,6 +10,9 @@ date: "16 December 2026"
 > For the repository layout, CMake targets, generated files and build
 > configuration details, see
 > [`code_organization_and_build.md`](code_organization_and_build.md).
+> Coding agents should load the project skills under `.opencode/skills/`
+> (`pico2-unixmixt-dev`, `unixmixt-portable-app`) or use the
+> `unixmixt-app-builder` agent (`.opencode/agents/`).
 
 # 1. What we build
 

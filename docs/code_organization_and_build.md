@@ -81,6 +81,15 @@ tests/rp2350-unix-lite/         the OS itself (not a test)
   rv_sup/                       RISC-V guest supervisor (rv_sup.c, rv_rt.c,
                                 rv_entry.S, rv_sup.ld, rv_bridge.h)
 
+.opencode/
+  skills/
+    pico2-unixmixt-dev/SKILL.md project rules, profiles, diagnostics, docs/build bookkeeping
+    unixmixt-portable-app/SKILL.md portable app/lib/app_lib integration + Linux pattern
+      references/portable-shim-reference.md
+      references/app-lib-cmake-checklist.md
+  agents/
+    unixmixt-app-builder.md     app/library integration agent (loads both skills)
+
 tests/rp2350-unix-mixt/
   arm_sup/                      ARM guest supervisor (arm_sup.c, arm_rt.c,
                                 arm_entry.S, arm_exports.c, arm_sup.ld)
@@ -233,7 +242,20 @@ the single unwinder).
   `-march=rv32ima_zicsr_zifencei_zba_zbb_zbs_zbkb_zca_zcb_zcmp` for the
   kernel/supervisor and `-march=rv32imc_zicsr_zifencei` multilib link ABI.
 
-### 3.6 Host tools, scripts and tests
+### 3.6 Project skills and agent (`.opencode/`)
+
+- `.opencode/skills/pico2-unixmixt-dev/SKILL.md` — project-wide development
+  rules: profile matrix, memory/flash/SD layout, scheduler/guest behavior,
+  build/address bookkeeping and troubleshooting.
+- `.opencode/skills/unixmixt-portable-app/SKILL.md` — app, shared-library
+  and `app_lib` integration for both ISAs with Linux portability; supporting
+  references `references/portable-shim-reference.md` and
+  `references/app-lib-cmake-checklist.md`.
+- `.opencode/agents/unixmixt-app-builder.md` — agent that loads both skills
+  and implements/verifies app/lib integration, Linux host checks, four-preset
+  builds, ELF/needs/import inspection and documentation/address updates.
+
+### 3.7 Host tools, scripts and tests
 
 - `shell.sh` — user front end: selects preset/profile, configures/builds
   with CMake, checks the `build/.flashed` image hash, runs OpenOCD rescue

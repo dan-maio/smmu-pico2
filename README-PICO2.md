@@ -190,6 +190,8 @@ partition layout.
 The detailed source map, CMake configure/build pipeline, generated-file flow
 and all build options are in
 [`docs/code_organization_and_build.md`](docs/code_organization_and_build.md).
+Project skills and the app/library agent for coding assistants live in
+`.opencode/` and are described in that document §10.
 
 Tools come from `xpacks/.bin` (already linked in this copy; `xpm install` if
 missing). Dependencies are in `build/xpacks` (already cloned/patched). The

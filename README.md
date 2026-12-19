@@ -856,7 +856,8 @@ built into the image, and `main.cpp` writes them to FAT32 at every boot:
 # 8. Folder layout
 
 The detailed component map and build-configuration reference is
-[`docs/code_organization_and_build.md`](docs/code_organization_and_build.md).
+[`docs/code_organization_and_build.md`](docs/code_organization_and_build.md),
+which also lists the project skills and agent under `.opencode/` (§10).
 The short tree below is the orientation view.
 
 ```
@@ -888,6 +889,8 @@ README.md                   this document (PDFs can be generated with docs/build
 docs/                       ABSTRACT, ABSTRACT_explained, TLB-SMMU-MIXT, new_app,
                             cpp_apps_design, elf_combinations, psram_flash_apps_design,
                             code_organization_and_build, figures/, build-pdf.sh
+.opencode/skills/           project skills: pico2-unixmixt-dev, unixmixt-portable-app
+.opencode/agents/           project agent: unixmixt-app-builder
 xpacks/                     (not in git) the linked tools
 build/xpacks/               (not in git) the µOS++ and SCL clones
 build/arm, build/riscv      (not in git) the two builds
