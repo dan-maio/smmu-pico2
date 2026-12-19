@@ -18,6 +18,11 @@ Also read the relevant project docs when needed:
 - `docs/libraries.md`
 - `docs/TLB-SMMU-MIXT.md`
 - `README-PICO2.md`
+- skill references:
+  `.opencode/skills/pico2-unixmixt-dev/references/configuration-and-build-reference.md`,
+  `.opencode/skills/unixmixt-portable-app/references/libunix-and-abi.md`,
+  `.opencode/skills/unixmixt-portable-app/references/portable-shim-reference.md`,
+  `.opencode/skills/unixmixt-portable-app/references/app-lib-cmake-checklist.md`
 
 Treat the portable reference implementations as the source of truth:
 - `tests/rp2350-unix-mixt/solver/smp_mat_clean.c`

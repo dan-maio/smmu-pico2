@@ -1,0 +1,131 @@
+# libunix API, ABI and app/library constraints (reference)
+
+Verified against `tests/rp2350-unix-lite/unix_abi.h`,
+`tests/rp2350-unix-lite/libunix/unix.h`, `libunix/*.c`, `main.cpp`,
+`docs/new_app.md` and `docs/libraries.md`.
+
+## 1. App entry, arguments, output, exit
+
+- Entry: `int main(int argc, char** argv)` (libunix `crt0.c` provides
+  `app_entry` calling `main`). `argv[0]` is the app file name; at most 8
+  arguments including name (`UNIX_MAX_ARGS 8`); argument strings ≤128 B in
+  the slot's `unix_args_t`.
+- Return value is the process exit code (0 success; `exec`/`wait` report
+  `exit 0x...`). Guest apps return through the supervisor the same way.
+- Output goes to the process's own dynamically allocated mux channel
+  (`tty1..8`); headless apps get no channel. `printf`/`vprintf`/`snprintf`/
+  `vsnprintf`/`puts`/`putchar`/`getchar` are provided; `printf` flushes its
+  63-byte chunk buffer before returning. `getchar` is blocking and returns
+  `EOF` when the process is killed.
+
+## 2. libunix functions (from `unix.h`)
+
+- **stdio:** `printf`, `vprintf`, `snprintf`, `vsnprintf`, `puts`,
+  `putchar`, `getchar` (with libc-style `printf` formats supported by
+  `stdio.c`: `%d %i %u %x %X %o %c %s %p %f %%`, width/precision/flags,
+  no `%lld`).
+- **string.h:** `memcpy`, `memmove`, `memset`, `memcmp`, `strlen`,
+  `strcmp`, `strncmp`, `strcpy`, `strcat`, `strncpy`, `strchr`.
+- **stdlib:** `atoi`, `strtol`, `abs`.
+- **process/time:** `getpid`, `usleep(usec)` (1 ms steps), `sleep(sec)`,
+  `sched_yield`, `sched_getcpu` (0/1; guests report 1 on Core 1).
+- **mmap/mprotect:** `mmap(addr, len, prot, flags, fd, off)` (anonymous
+  memory only; `MAP_ANONYMOUS` required; `MAP_PRIVATE`, `MAP_FIXED`,
+  `MAP_GUARD` exist; `MAP_ANON` alias), `munmap`, `mprotect`. VRAM window
+  is `0x60000000` with 32 MB size on both no-PSRAM profiles; SHM window is
+  at `0x61F00000` (1 MB).
+- **sys_* extensions:** `sys_vmalloc(bytes)`, `sys_vfree(ptr)`,
+  `sys_getasid()`, `sys_cycles()`, `sys_write_file(name83, data, len)`,
+  `sys_read_file(name83, dst, max_len, out_len)`,
+  `sys_thread_create(fn, arg)` / `sys_thread_join(tid)`,
+  `sys_should_stop()`, `sys_shm_open(name, bytes, flags)` /
+  `sys_shm_close` / `sys_shm_unlink` (`SHM_CREAT`, `SHM_EXCL`, `SHM_TRUNC`),
+  `sys_getc_nonblock()`, `sys_atomic_add(addr, delta)`,
+  `sys_vread(va, dst, len)`, `sys_vwrite(va, src, len)`,
+  `sys_flash_map(name, size)`, `sys_flash_mmap(name, size)`,
+  `sys_flash_mmap_rw(name, size)`.
+
+### Important semantics
+
+- **Threads:** the current OS supports one extra worker thread per process
+  (`p->worker_active`; `sys_thread_create` returns `-1` if already active,
+  invalid, no pool block, or guest). It returns a thread id ≥0 on success
+  (currently 1); `sys_thread_join(tid)` only accepts that worker id and
+  returns the worker's return value. Guest apps always get `-1`.
+- **Stop:** `sys_should_stop()` returns non-zero after `kill`/Ctrl-C.
+  Long loops must poll it; guest `kill` also sets task `stop_req`; sleeping
+  tasks wake early on `stop_req`.
+- **VRAM:** direct accesses are trapped/bulk-emulated; use
+  `sys_vread`/`sys_vwrite` for tile/block copies. `sys_atomic_add` works on
+  VRAM (serialized by SIO spinlock 31) and SRAM (native atomics); guest
+  VRAM atomics go via RPC.
+- **Guest RPC limits:** guest syscalls/VRAM traps go to `guest-proxy` on
+  Core 0; every call/return is a synchronous mailbox round-trip. Keep
+  blocks large (one vread/vwrite per tile/row) and avoid per-element
+  traps/prints in hot loops.
+- **Flash APIs:** on `weact-rp2350` (`flash_data_files=1`),
+  `flash put FILE [NAME]` creates data files; `sys_flash_map` returns a
+  direct XIP read-only pointer, `sys_flash_mmap` a read-only private VRAM
+  view, `sys_flash_mmap_rw` a copy-on-write writable VRAM view. On `pico2`
+  data files are disabled (`flash_data_files=0`), these APIs return NULL.
+- **SHM:** named shared memory open/close/unlink is global across
+  ISAs/processes; use `sys_atomic_add` for cross-core shared counters/flags.
+- **File I/O:** `sys_write_file`/`sys_read_file` target FAT32 root files;
+  file name is passed as C string (docs/comments call it name83 but long
+  names are handled by FAT32 driver; keep names simple).
+
+## 3. `UNIX_APP_NEEDS` / `.unix_needs`
+
+- Macro in `unix.h` emits a `used` static `unix_needs_t` in section
+  `.unix_needs`: magic `0x4E58554E` (`"NUXN"`), version 1, fields in order
+  `stack`, `heap`, `thread_stack`, `flags` (bytes).
+- Missing section/zero field -> defaults from selected `os_config`:
+  - `pico2`: stack 8 KB, heap 4 KB, thread_stack 2 KB
+  - `weact`: stack 12 KB, heap 6 KB, thread_stack 3 KB
+- Loader rounds each size up to 32 B; stacks capped at 64 KB; heap capped
+  by pool. `.stack` + `.heap` + placed code/libs/globals must fit the pool
+  at exec (pico2 160/128 KB ARM/RV; WeAct 160/120 KB; WeAct cached apps
+  keep code/libraries in flash XIP and globals in 24 KB SRAM cache region,
+  heap+stack still from pool).
+- `.thread_stack` is allocated at `sys_thread_create()` (not included in
+  initial load check), freed at join; size it for both main and worker
+  deepest paths. Default 2 KB is too small for apps with multi-KB local
+  tile buffers -> HardFault `0x00040000`/`INVPC`.
+- `.flags = UNIX_CODE_IN_SRAM` (bit 0) forces code into process SRAM block
+  even on WeAct (`flash_app_cache` fallback); pico2 is always SRAM block.
+- Inspect with `readelf -x .unix_needs`. C++ designated initializers work
+  in the same order; guard macro with `#ifndef __linux__` for portable
+  sources.
+- Process file size limits on no-PSRAM seeding: app ≤ pool−1; at runtime
+  pushed/pool-loaded files must fit largest free pool block; libraries
+  ≤1 MB seeded but all linked code/globals+heap+stack must fit pool.
+
+## 4. Runtime imports available to apps/libraries
+
+Native apps get C/C++ runtime from the OS (and ARM root `g_uos_exports`
+µOS++ API table): `malloc`/`free`/`calloc`/`realloc`, `new`/`delete`,
+`std::nothrow`, `atexit`, C++ guards/exceptions/RTTI (`__cxa_*`,
+`__gxx_personality_*` where supported), `__unix_exit`, `__errno`, math
+`sinf cosf logf sqrtf log`; RISC-V also frame registration symbols.
+Guests get the same class from `arm_sup` / `rv_sup`; guest math comes from
+`m-arm.lib` / `m-riscv.lib` (or explicit library), not libm linked in a
+library.
+
+Libraries must not assume a runtime of their own: libunix/libgcc code is
+localized; their own undefined imports must be supplied by OS/supervisor or
+another same-ISA library. `U __unix_sys` is normal (loader binds the API
+table per module group); no TLS (`thread_local`/`__thread`); constructors/
+destructors allowed and run before/after app in dependency order.
+
+## 5. Library link rules quick matrix
+
+| Item | Rule |
+|---|---|
+| File name | `name-arm.lib` / `name-riscv.lib`, ≤63 chars |
+| Link | `-r ... app_elf.ld`, no crt0, no main; libunix+libgcc-app linked in and localized |
+| Exports | only own source globals; helpers `static`; lowercase `nm` entries are local |
+| Imports | OS/supervisor or other same-ISA library; app-defined imports force app-linked library |
+| Cycles | allowed; treated as one linked unit |
+| Math | don't link `-lm` into general lib; guest uses `m-isa.lib` |
+| C++ | no-exception flags by default; EH requires `-fexceptions -frtti`, R-V `app_elf_eh.ld` + `crtbegin-rv.o`/`crtend-rv.o`, ARM `app_elf.ld`/ARM_FLAGS + EH flags (CMake `app_lib` currently no EH variant; extend or use Makefile) |
+| WeAct/pico2 | pico2: library files cached `FK_LIBFILE` in flash, linked code/globals in SRAM pool; WeAct: files cached, linked code XIP + globals in 24 KB SRAM cache region |

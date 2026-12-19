@@ -84,9 +84,11 @@ tests/rp2350-unix-lite/         the OS itself (not a test)
 .opencode/
   skills/
     pico2-unixmixt-dev/SKILL.md project rules, profiles, diagnostics, docs/build bookkeeping
+      references/configuration-and-build-reference.md
     unixmixt-portable-app/SKILL.md portable app/lib/app_lib integration + Linux pattern
       references/portable-shim-reference.md
       references/app-lib-cmake-checklist.md
+      references/libunix-and-abi.md
   agents/
     unixmixt-app-builder.md     app/library integration agent (loads both skills)
 
@@ -561,13 +563,16 @@ Project-level OpenCode skills live under `.opencode/skills/`:
 
 - `.opencode/skills/pico2-unixmixt-dev/SKILL.md` — repository rules,
   profiles, memory/flash/SD layout, build/address bookkeeping, scheduler
-  and guest behavior, docs and test workflow.
+  and guest behavior, docs and test workflow. Reference:
+  `references/configuration-and-build-reference.md` (complete JSON keys,
+  CMake options/flags, generated files, seed list, shell options).
 - `.opencode/skills/unixmixt-portable-app/SKILL.md` — adding apps, shared
   libraries and `app_lib` integration for both ISAs, including Linux
   portability (see the `smp_mat_clean.c` / `smp_mat_cpp.cpp` pattern).
   Supporting references:
-  `references/portable-shim-reference.md` and
-  `references/app-lib-cmake-checklist.md`.
+  `references/portable-shim-reference.md`,
+  `references/app-lib-cmake-checklist.md` and
+  `references/libunix-and-abi.md`.
 - `.opencode/agents/unixmixt-app-builder.md` — agent definition for
   implementing new apps/libraries and `app_lib` integration, loading both
   skills, verifying Linux/host builds, rebuilding all four presets, checking

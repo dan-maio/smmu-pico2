@@ -74,8 +74,10 @@ my_app-riscv.elf: my_app.c libunix
 	$(RV_OBJCOPY) $(RV_STRIP) $@.full $@
 ```
 
-C++ app: use `$(ARM_CXX)`/`$(RV_CXX)` and `$(CXX_FLAGS)` (or exception
-flags + RISC-V crtbegin/crtend + `app_elf_eh.ld` as in `libs/Makefile`).
+C++ app: use `$(ARM_CXX)`/`$(RV_CXX)` and `$(CXX_FLAGS)` (or
+`$(EH_FLAGS)` with `$(ARM_FLAGS)` on ARM; on RISC-V exception builds use
+`$(RV_EH_FLAGS)` + `crtbegin-rv.o` first / `crtend-rv.o` last as in
+`libs/Makefile`).
 
 Library Makefile (from `tests/rp2350-unix-mixt/libs/Makefile`):
 

@@ -24,6 +24,10 @@ For implementing a new app or shared library, also load the companion skill
 - `docs/new_app.md` — app ABI, `.unix_needs`, portable C/C++ pattern.
 - `docs/libraries.md` — shared-library rules and layout.
 - `docs/psram_flash_apps_design.md` — flash store/directory/extent details.
+- `references/configuration-and-build-reference.md` — verified complete
+  table of `os_config*.json` keys/values/validation, derived values, CMake
+  options and flags, generated outputs, seed list, `shell.sh` options,
+  tool/clone/patch versions and current image addresses.
 
 Do not modify or delete untracked backup folders such as
 `tests/rp2350-unix-mixt/solver (copy 1)/` — they are user/stale backups.
@@ -62,10 +66,12 @@ There are two root ISAs and two board/resource profiles:
 
 - **pico2:** 4 MB flash; 16 SRAM VRAM frames (64 KB); 32 L2 tables (32 MB
   window); 160 KB ARM / 128 KB RISC-V SRAM pools; 3 processes; flash app
-  cache and data files disabled; 1 MB app store at `0x10300000` used only
-  for raw `.lib` cache (`FK_LIBFILE`). Apps and linked library code run from
-  the SRAM pool. SD Partition 1 FAT32 holds seeded/user files; optional raw
-  Partition 2 is VRAM swap.
+  cache and data files disabled; 1 MB app store at `0x10300000`–`0x103FFFFF`
+  holds the dual directory and raw `.lib` cache (`FK_LIBFILE`) plus
+  diagnostics; app code/libraries run from the SRAM pool. SD Partition 1
+  FAT32 holds seeded/user files; optional raw Partition 2 is VRAM swap.
+  See `references/configuration-and-build-reference.md` for every key,
+  CMake option, validation rule, generated file and shell option.
 - **weact-rp2350:** 16 MB flash; 24 frames; 160 KB ARM / 120 KB RISC-V
   pools; 5 processes; 12 MB app store at `0x10400000`; flash app cache,
   flash data files and libfile cache enabled; 24 KB SRAM cache-globals

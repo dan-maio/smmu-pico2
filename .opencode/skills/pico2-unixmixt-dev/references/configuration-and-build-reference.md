@@ -1,0 +1,229 @@
+# Configuration and build reference (verified against the tree)
+
+This file records the concrete build/configuration facts of this repository.
+If code/config changes, update both this file and the corresponding docs.
+
+## 1. Tools and dependencies
+
+- Tools are pinned in `package.json` and linked into `xpacks/.bin/` by
+  `xpm install`:
+  - `@xpack-dev-tools/arm-none-eabi-gcc` `15.2.1-1.1.1`
+  - `@xpack-dev-tools/riscv-none-elf-gcc` `15.2.0-1.1`
+  - `@xpack-dev-tools/openocd` `0.12.0-7.1`
+- `CMakeLists.txt` requires `CMAKE_C_COMPILER` under the project's
+  `xpacks/.bin/`; `shell.sh` runs `xpm install` if `xpacks/.bin` lacks a
+  compiler/OpenOCD.
+- Host requirements: CMake ≥ 3.25 for `CMakePresets.json` (top-level
+  `cmake_minimum_required` is 3.20), Ninja, Python 3, Git, xpm.
+- `scripts/clone-deps.sh` clones/patches under `build/xpacks/`:
+  - `@micro-os-plus/micro-os-plus-iii` (`smp-2026-11-27`) + 6 patches in
+    `patches/micro-os-plus-iii/`
+  - `@micro-os-plus/micro-os-plus-iii-cortexm` (`smp`, ARM root)
+  - `@micro-os-plus/micro-os-plus-iii-devices-rp2xxx` (`smp`, ARM root)
+  - `@micro-os-plus/micro-os-plus-iii-riscv` (`smp`, RISC-V root)
+  - `@dan-maio/SCL-shared-new` (`master`) + its submodule
+    `common-elf-reader`, with 6 patches in `patches/SCL-shared-new/` and
+    1 patch in `patches/elf32_read_parse-new/`.
+  - Environment overrides: `UOS_GIT_BASE`, `UOS_KERNEL_BRANCH`,
+    `UOS_CORTEXM_BRANCH`, `UOS_RISCV_BRANCH`, `UOS_RP2XXX_BRANCH`,
+    `SCL_GIT_BASE`, `SCL_BRANCH`.
+
+## 2. Presets / images / profiles
+
+| Preset | Profile JSON | Toolchain | Build dir | Final ELF |
+|---|---|---|---|---|
+| `arm` | `os_config.json` (`pico2`) | ARM | `build/arm` | `rp2350-unix-lite.elf` |
+| `riscv` | `os_config.json` (`pico2`) | RISC-V | `build/riscv` | `rp2350-unix-mixt-rv.elf` |
+| `weact-arm` | `os_config-weact-rp2350.json` | ARM | `build/weact-arm` | `rp2350-unix-lite.elf` |
+| `weact-riscv` | `os_config-weact-rp2350.json` | RISC-V | `build/weact-riscv` | `rp2350-unix-mixt-rv.elf` |
+
+Common preset: Ninja, `xpacks/.bin` first in `PATH`,
+`INTERACTIVE_SHELL=ON`. `BOARD_PROFILE` is `pico2` or `weact-rp2350`.
+Board titles/descriptions: `Pico 2` / `standard Raspberry Pi Pico 2
+(RP2350A)` or `WeAct RP2350B` / `WeAct RP2350B (RP2350B)`.
+
+## 3. All `os_config*.json` keys and values
+
+Both files share the schema checked by `cmake/os-config.cmake`; keys are
+converted to uppercase defines in `<build>/gen/os_config.h` and decimal
+`CFG_<KEY>` CMake variables.
+
+| Section / key | `pico2` | `weact-rp2350` | Meaning / use |
+|---|---:|---:|---|
+| `board.uart_tx_pin` | `0` | `0` | UART0 TX GPIO (0..47) |
+| `board.uart_rx_pin` | `1` | `1` | UART0 RX GPIO (0..47) |
+| `board.led_pin` | `25` | `25` | Status LED GPIO (0..47) |
+| `sram.frames_kb` | `64` | `96` | TLB SRAM page frames (multiple of 4; 16 vs 24 × 4 KB) |
+| `sram.max_procs` | `3` | `5` | Concurrent process slots |
+| `sram.default_stack_kb` | `8` | `12` | Default app main stack (1..64) |
+| `sram.thread_stack_kb` | `2` | `3` | Default second-thread stack (1..64) |
+| `sram.uos_threads_per_proc` | `1` | `2` | Extra µOS++ API threads allowed (ARM APIs) |
+| `sram.default_heap_kb` | `4` | `6` | Default app heap |
+| `sram.sram_pool_kb_arm` | `160` | `160` | ARM root SRAM process pool |
+| `sram.sram_pool_kb_riscv` | `128` | `120` | RISC-V root SRAM process pool |
+| `sram.l2_tables` | `32` | `32` | SRAM L2 tables (32 × 2 KB = 64 KB) |
+| `sram.vram_window_mb` | `32` | `32` | Virtual VRAM window (must equal `l2_tables`; 2..256) |
+| `guest.guest_max_tasks` | `3` | `5` | Guest mailbox task slots (≥ max_procs; ≤ 11) |
+| `psram.app_area_base` | `"0x11080000"` | same | PSRAM app area key; validated, unused (`PICO2_NO_PSRAM=1`) |
+| `psram.app_area_kb` | `512` | same | PSRAM app area size; unused |
+| `psram.app_area_align` | `32` | same | alignment (power-of-two ≥8); unused |
+| `psram.app_area_blocks` | `96` | same | blocks (≥2); unused |
+| `psram.lib_window_base` | `"0x11100000"` | same | library window base; unused |
+| `psram.lib_window_kb` | `64` | same | library window size; unused |
+| `psram.lib_area_kb` | `512` | same | PSRAM library area; unused |
+| `psram.psram_heap_kb` | `1024` | same | PSRAM heap area; unused |
+| `flash.flash_base` | `"0x10000000"` | same | XIP flash base |
+| `flash.flash_mb` | `4` | `16` | Flash size MB (linker `FLASH` length, OpenOCD/`free`) |
+| `flash.app_store_base` | `"0x10300000"` | `"0x10400000"` | 4 KB aligned app store base inside flash |
+| `flash.app_store_mb` | `1` | `12` | App store size: pico2 FK_LIBFILE cache only; WeAct apps/libs/data |
+| `flash.flash_app_cache` | `0` | `1` | Cache linked apps/libraries in flash app store and run XIP (WeAct) |
+| `flash.flash_data_files` | `0` | `1` | Enable `flash put` / `sys_flash_map*` data files (WeAct) |
+| `flash.flash_libfile_cache` | `1` | `1` | Cache raw `.lib` files in app store as `FK_LIBFILE` |
+| `flash.flash_cache_globals_kb` | `0` | `24` | SRAM globals region for cached apps; must be multiple of 4 KB and ≥4 KB when `flash_app_cache=1` with no PSRAM |
+
+### Derived values and validation (`cmake/os-config.cmake`)
+
+- Computed `SRAM_POOL_KB` = `sram_pool_kb_arm` on ARM or
+  `sram_pool_kb_riscv` on RISC-V.
+- Computed `VRAM_WINDOW_SIZE = VRAM_WINDOW_MB * 1024 * 1024`.
+- Computed `TLB_MAX_THREAD_BINDS = max_procs * (2 + uos_threads_per_proc)`
+  (must be ≤64; `pico2` = 9, WeAct = 20).
+- Computed `DL_EXIDX_MAX = max(16, 4 * max_procs)` (`pico2`/WeAct = 16/20).
+- PSRAM-derived values retained for schema compatibility:
+  `PSRAM_HEAP_BASE`, `PSRAM_HEAP_ROOT_KB` (0 on RISC-V),
+  `TLB_PSRAM_SWAP_OFF`.
+- Checks: pins 0..47; `max_procs ≥1`; `guest_max_tasks` 1..11 and
+  ≥`max_procs`; `l2_tables` 1..256; `vram_window_mb` equal `l2_tables` and
+  2..256; `frames_kb` multiple of 4, 4..2048; stacks 1..64 KB; thread-bind
+  product ≤64; each pool multiple of 4 KB and ≥
+  `default_stack_kb + default_heap_kb + thread_stack_kb`;
+  PSRAM app-area/window alignment and ranges; `flash_base`/app-store 4 KB
+  alignment and store inside flash; cache booleans 0/1; cache-globals
+  multiple of 4 KB and ≥4 KB if app cache is on without PSRAM.
+- Linker asserts (`tests/rp2350-unix-lite/unix.ld` and
+  `tests/rp2350-unix-mixt/root-rv/unix_rv.ld`):
+  - kernel image end ≤ `app_store_base`;
+  - ARM `.rv_sup_xip` at `0x102F0000` fits before `app_store_base`;
+  - RISC-V µOS++ heap ≥ 46 KB.
+- Current image ends (default 54 seeds):
+  - `pico2`: ARM `0x100D41A0`, RISC-V `0x100E5888`;
+    `rv_sup_xip` slot `0x102F0000`–`0x10300000`.
+  - `weact-rp2350`: ARM `0x100D99B0`, RISC-V `0x100EB2A0`.
+
+## 4. CMake options (`CMakeLists.txt`)
+
+| Option | Default | Notes |
+|---|---|---|
+| `BOARD_PROFILE` | `pico2` | `pico2` or `weact-rp2350` (preset sets it) |
+| `SYS_KHZ` | `250000` | System clock kHz |
+| `SD_SPI_MHZ` | `12` | microSD SPI clock MHz (validated 12) |
+| `PICO2_NO_PSRAM` | `ON` | Both profiles no-PSRAM; selects SRAM L2 pool/lean paths |
+| `SD_PIO_SDIO` | `OFF` | If `ON`, configuration fails (only SPI0 GPIO16-19 supported) |
+| `INTERACTIVE_SHELL` | `OFF` normally, `ON` in presets | Interactive shell vs non-interactive build |
+| `EXTRA_DEFS` | empty | Extra compile definitions (`;` list, no `-D`) |
+| `APPS` | `all` | `all`, `none`, or space/comma list of built-in/test names (case/`.elf` insensitive) |
+| `EXTRA_APPS` | empty | Prebuilt absolute paths (`;` list), seeded under basename |
+| `UOS_XPACKS_DIR` | `${PROJECT_SOURCE_DIR}/build/xpacks` | µOS++ + SCL clones root |
+| `CMAKE_C_COMPILER` check | — | Must resolve under `<project>/xpacks/.bin/` |
+
+Kernel compile definitions include: `HW_BUILD`, `OS_NCPU=2`,
+`OS_USE_SMP_SCHEDULER=1`, `INTERACTIVE_SHELL`, `BOARD_PROFILE_NAME`,
+`BOARD_TITLE`, `BOARD_DESC`, `TLB_PSRAM_SWAP_OFF`, `PICO2_NO_PSRAM`,
+`TLB_SRAM_L2_TABLES`, `VRAM_WINDOW_MB`, `TLB_MAX_THREAD_BINDS`,
+`DL_EXIDX_MAX`, `OS_INTEGER_RTOS_MAIN_STACK_SIZE_BYTES` (16 KB ARM root /
+8 KB R-V root), and `EXTRA_DEFS`.
+
+Kernel flags: `-O2 -g3 -ffunction-sections -fdata-sections -Wall -Wextra
+-Wno-unused-parameter -fmacro-prefix-map=...`, C `-std=gnu11`, C++
+`-std=gnu++20 -fno-exceptions -fno-rtti -fno-use-cxa-atexit`. Link:
+`-nostartfiles -Wl,--gc-sections`, root linker script, map file,
+`--specs=nano.specs`, `-Wl,--no-warn-rwx-segments`, linker defs
+`__os_app_store_base=${CFG_APP_STORE_BASE}`,
+`__os_flash_len=${CFG_FLASH_BYTES}`. Libraries linked: kernel objects,
+`tlb-smmu::tlb-smmu`, `micro-os-plus::board`, `m`, `scl::reloc`, full
+`libsupc++.a` (RISC-V with `--wrap=_Unwind_Find_FDE`).
+
+ISA flags:
+- ARM kernel/board: `-mcpu=cortex-m33 -mthumb -mfloat-abi=hard
+  -mfpu=fpv5-sp-d16`; apps add `-mlong-calls -Os -ffreestanding -nostdlib
+  -fno-pic`, no exceptions/RTTI by default.
+- RISC-V kernel/board: `-march=rv32ima_zicsr_zifencei_zba_zbb_zbs_zbkb_zca_zcb_zcmp
+  -mabi=ilp32 -mcmodel=medany` (link `-march=rv32imc_zicsr_zifencei -mabi=ilp32`);
+  apps: `-march=rv32imac_zicsr_zifencei_zba_zbb_zbs -mabi=ilp32
+  -mcmodel=medany -mno-relax -msmall-data-limit=0
+  -fno-asynchronous-unwind-tables -fno-unwind-tables`
+
+## 5. Generated files and build outputs (`build/<preset>/`)
+
+| Path | Produced by | Contents |
+|---|---|---|
+| `gen/os_config.h` | `cmake/os-config.cmake` | profile `#define`s + derived defines |
+| `gen/seed_apps.h` (ARM) / `gen/seed_apps_rv.h` (RV) | `cmake/seed-apps.py` via `cmake/guest-apps.cmake` | supervisor bytes, 54 seeded files arrays, `g_seed_apps[]`, `SEED_NAPPS` |
+| `gen/uos_exports.S` | `cmake/gen-uos-exports.py` | sorted µOS++ export table (`g_uos_exports[]`, `g_uos_exports_count`) |
+| `apps/*.ELF`, `apps/*.LIB` | `app_elf()` / `app_lib()` / `math_lib()` | stripped relocatable app/library objects |
+| `apps/*.elf.full`, `apps/*.lib.full` | same rules | intermediate unstripped objects |
+| `apps/rv_sup.bin`, `apps/rv_sup_xip.bin`, `apps/arm_sup.bin` | `sup_bin()` | guest supervisor SRAM binary (and RV XIP runtime) |
+| `apps/libunix-arm/`, `apps/libunix-rv/` | custom commands in `guest-apps.cmake` | libunix objects/archive, libgcc-app-*.a |
+| `rp2350-unix-lite.elf` / `rp2350-unix-mixt-rv.elf` | final link | flashable image |
+| `rp2350-unix-lite.map` / `rp2350-unix-mixt-rv.map` | linker `-Map` | memory map / `__flash_image_end` |
+
+`cmake/seed-apps.py` limits: app `1..(SRAM_POOL_KB*1024 - 1)` bytes
+(`pico2`: 163,839 ARM / 131,071 RISC-V; WeAct: 163,839 ARM / 122,879
+RISC-V); library `1..1,048,576` bytes; FAT name regex
+`[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)?`, length ≤63, no duplicate and not
+`README.TXT`.
+
+## 6. Seeded files (`APPS=all`, 54 files)
+
+- 14 built-ins: `hello`, `vmem`, `smp`, `prod`, `cons`, `quiet`, `case`
+  × ARM/RISC-V.
+- 6 solvers: `mat-arm.elf`, `mat-riscv.elf`, `smp_mat_clean_arm.elf`,
+  `smp_mat_clean_rv.elf`, `smp_mat_cpp_arm.elf`, `smp_mat_cpp_rv.elf`.
+- 12 shared-library test apps × ARM/RISC-V: `sa`, `sb`, `sh-cppsh`, `cb`,
+  `myl-fmif-myl1-myl2`, `pc-prov-cons`.
+- 22 `.lib` fixtures × ARM/RISC-V: `shp`, `shq`, `shc`, `cppsh`, `cbk`,
+  `fmif`, `myl1`, `myl2`, `prov`, `cons`, `m` (11 per ISA).
+- `README.TXT` is additionally written at boot and is not counted among 54.
+- Only selected `APPS` are compiled/embedded; `shell.sh --test` implies
+  `APPS=all`; `shell.sh` always passes `-DAPPS`/`-DEXTRA_APPS`.
+
+## 7. `shell.sh` options and modes
+
+- Build/flash: `--board pico2|weact-rp2350` (alias `--profile`),
+  `--root arm|riscv`, `--sd-mhz N`, `--spi` accepted, `--sdio` rejected,
+  `--all`, `--apps "LIST"`, `--app ABS_OR_REL_FILE` (repeatable),
+  `--flash`, `--dev /dev/ttyACMx`.
+- Attach/terminal: `-a|--attach`, `--mux`, `--pty`, `--test`.
+  `--mux/--pty/--test` without `--root` attach to running board without
+  build/flash.
+- Transfer/commands: `--push FILE [REMOTE]`, `--pull REMOTE [LOCAL]`,
+  `--cmd "CMD"`.
+- Environment: `DEV`, `SYS_KHZ` (250000), `SD_SPI_MHZ` (12),
+  `SD_PIO_SDIO` (0), `OPENOCD` (`xpacks/.bin/openocd`).
+- Build behavior: requires xpacks; runs `scripts/clone-deps.sh` if kernel
+  clone absent; configures preset with explicit `-DBOARD_PROFILE`,
+  `-DSYS_KHZ`, `-DSD_SPI_MHZ`, `-DSD_PIO_SDIO`, `-DINTERACTIVE_SHELL=ON`,
+  `-DAPPS`, `-DEXTRA_APPS`; Ninja build; skips flash when root+profile+
+  SHA-256 ELF matches `build/.flashed` (unless `--flash`) and does SWD reset;
+  OpenOCD uses `interface/cmsis-dap.cfg`, `target/rp2350.cfg`, `FLASHSIZE`
+  `0x400000`/`0x1000000`; rescue reset; prints `Verified OK` check.
+- `--test` runs `tests/rp2350-unix-mixt/mux.py --test DEV` then
+  `tests/rp2350-unix-mixt/test-shell.py DEV`; `test-shell.py --mat` adds long
+  solvers.
+
+## 8. Flash/SD/persistence summary
+
+- **Flash pico2 (4 MB):** kernel image at `0x10000000` (~0.67/0.75 MB),
+  `rv_sup_xip` 64 KB slot `0x102F0000`, 1 MB app store `0x10300000`–`0x103FFFFF`
+  with dual directory copies + `FK_LIBFILE` cache and diagnostics;
+  `flash_app_cache=0`, `flash_data_files=0`.
+- **Flash weact (16 MB):** kernel ends `0x100D99B0`/`0x100EB2A0`, same
+  `0x102F0000` `rv_sup_xip`, 12 MB app store `0x10400000`–`0x10FFFFFF` for
+  `FK_APP`, `FK_LIBUNIT`, `FK_LIBFILE`, `FK_DATA`; cached code runs XIP,
+  globals in 24 KB SRAM cache region; `flash put` data files enabled.
+- **SD Partition 1:** FAT32 (`RP2350DATA`) contains seeded files, logs,
+  user files and uploaded files. Partition 2 (optional, type `0x82`, 1 GB)
+  is raw VRAM swap; `free`/`vmem` show swap stats; large solvers need it.
+- Every boot rewrites seeded names to FAT32; user files with other names
+  stay. Apps load from FAT32 into the process block (pico2) or flash cache
+  (WeAct).

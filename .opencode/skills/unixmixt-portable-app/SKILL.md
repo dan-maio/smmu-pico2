@@ -21,6 +21,9 @@ rules). Read that too for build addresses, profiles and commit bookkeeping.
     platform shims, barrier, worker fallback and progress examples.
   - `references/app-lib-cmake-checklist.md` — `cmake/guest-apps.cmake`
     wiring, standalone Makefile templates for apps/libraries and checks.
+  - `references/libunix-and-abi.md` — complete libunix function list,
+    syscall semantics/limits, `.unix_needs` defaults/fields, runtime imports
+    and library link matrix.
 - Reference examples:
   - portable C: `tests/rp2350-unix-mixt/solver/smp_mat_clean.c`
   - portable C++: `tests/rp2350-unix-mixt/solver/smp_mat_cpp.cpp`
@@ -180,12 +183,13 @@ ISA and loaded on the SD card as `name-arm.lib` / `name-riscv.lib`.
   `free`, `__unix_sys`, etc.) comes from the OS/supervisor, not the
   library.
 - C++ without exceptions: `-fno-exceptions -fno-rtti -fno-threadsafe-statics
-  -fno-use-cxa-atexit`, `app_elf.ld`. C++ with exceptions on RISC-V needs
-  `app_elf_eh.ld`, `crtbegin-rv.o` first/`crtend-rv.o` last, and
-  `-fexceptions -frtti`; on ARM use `app_elf_eh.ld` + EH flags when needed.
-  Do not promise EH support in CMake `app_lib` unless the rule is extended
-  to match `libs/Makefile`; prefer plain C / no-exception C++ for new
-  reusable libraries unless EH is required.
+  -fno-use-cxa-atexit`, `app_elf.ld`. C++ with exceptions: add
+  `-fexceptions -frtti`; on RISC-V additionally use `app_elf_eh.ld` and
+  link `crtbegin-rv.o` first / `crtend-rv.o` last (`ARM_FLAGS` +
+  `EH_FLAGS` uses the normal `app_elf.ld` on ARM). Do not promise EH support
+  in CMake `app_elf`/`app_lib` unless the rules are extended to match
+  `libs/Makefile`; prefer plain C / no-exception C++ for new reusable
+  libraries unless EH is required.
 - Library that imports symbols defined by the **app** is linked with that
   app (not shared); dependency cycles form one unit. The loader resolves
   closure automatically from symbols; no manifest list.
