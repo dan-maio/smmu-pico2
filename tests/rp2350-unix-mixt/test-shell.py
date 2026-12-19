@@ -183,7 +183,7 @@ def main() -> int:
         smp_mat_cpp = "smp_mat_cpp_rv.elf" if "rp2350-riscv" in boot else "smp_mat_cpp_arm.elf"
 
         tests = [
-            ("help", "Commands:", "help lists commands"),
+            ("help", "lib [ls|rm <name.lib>]", "help lists commands through the final line (no truncation)"),
             ("uname", "RP2350-UnixLite", "uname identifies 2-core SMP OS"),
             ("echo Hello_Interactive_Shell!", "Hello_Interactive_Shell!", "echo prints args"),
             ("ls", "hello-arm.elf", "ls shows FAT32 PIC binaries"),

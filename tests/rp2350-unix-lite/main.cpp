@@ -9655,13 +9655,15 @@ run_shell_cmd (const char* line, bool echo_prompt)
 
   if (std::strcmp (argv[0], "help") == 0)
     {
-      shprintf ("  Commands: uname, arch, ls, cat <f>, write <f> <txt>, rm <f|*.LOG>, echo <txt>,\n"
-                "            rx <f> <sz>, tx <f>, free, ps, shm [rm <n>|clear],\n"
-                "            exec <bin>, spawn <b1> [b2..], kill <pid|name|all> [...],\n"
-                "            wait, mux [on|off], vtest, sdbench, exit,\n"
-                "            flash [ls|test|check|put <f> [name]|rm <name>|clear|evtest|pctest],\n"
-                "            bench <app> [runs],\n"
-                "            lib [ls|rm <name.lib>]\n");
+      /* Each line is a separate call: shprintf() formats into a 256-byte
+       * buffer, and one long string would truncate the last commands. */
+      shprintf ("  Commands: uname, arch, ls, cat <f>, write <f> <txt>, rm <f|*.LOG>, echo <txt>,\n");
+      shprintf ("            rx <f> <sz>, tx <f>, free, ps, shm [rm <n>|clear],\n");
+      shprintf ("            exec <bin>, spawn <b1> [b2..], kill <pid|name|all> [...],\n");
+      shprintf ("            wait, mux [on|off], vtest, sdbench, exit,\n");
+      shprintf ("            flash [ls|test|check|put <f> [name]|rm <name>|clear|evtest|pctest],\n");
+      shprintf ("            bench <app> [runs],\n");
+      shprintf ("            lib [ls|rm <name.lib>]\n");
       return 0;
     }
   if (std::strcmp (argv[0], "arch") == 0)
