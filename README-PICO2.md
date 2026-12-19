@@ -187,6 +187,10 @@ partition layout.
 
 ## Build
 
+The detailed source map, CMake configure/build pipeline, generated-file flow
+and all build options are in
+[`docs/code_organization_and_build.md`](docs/code_organization_and_build.md).
+
 Tools come from `xpacks/.bin` (already linked in this copy; `xpm install` if
 missing). Dependencies are in `build/xpacks` (already cloned/patched). The
 `pico2` profile selects `os_config.json`; `weact-rp2350` selects

@@ -244,6 +244,11 @@ two busy threads run one per core, and `smp-arm.elf`'s sleeping threads report
 
 # 6. Building, Flashing and Using It
 
+> The full code-organisation tree (main.cpp subsystems, libtlb_smmu files,
+> libunix/apps/supervisors, CMake targets, generated files and profile JSON
+> validation) is in
+> [`code_organization_and_build.md`](code_organization_and_build.md).
+
 ## 6.1 What you need, and building with CMake
 
 | Tool | Where it comes from |
@@ -1269,6 +1274,9 @@ prebuilt with `--app FILE.ELF`, or simply copied to a running board with
 | App prints `cpu=0` only | light app, or Core 1 is a guest right now | `arch` shows whether Core 1 is online |
 
 # 10. Where Everything Is
+
+For the detailed per-file component map and configure/build pipeline, see
+[`code_organization_and_build.md`](code_organization_and_build.md).
 
 | Path | What |
 |---|---|
