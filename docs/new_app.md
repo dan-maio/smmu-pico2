@@ -1101,9 +1101,9 @@ UNIX_APP_NEEDS (.stack = 8192, .heap = 512, .thread_stack = 8192);
 
 The same source builds on Linux without `UNIX_APP_NEEDS` (guarded by
 `#ifndef __linux__`), because hosted Linux uses pthreads and the process
-stack. Without the declaration, `UNIX_APP_NEEDS` defaults gave the worker a
-2 KB stack on Pico 2, which overflowed as soon as the two solver threads
-started.
+stack (see §13.2). Without the declaration, `UNIX_APP_NEEDS` defaults gave
+the worker a 2 KB stack on Pico 2, which overflowed as soon as the two
+solver threads started.
 
 ### Inspecting and troubleshooting
 
@@ -1124,6 +1124,74 @@ readelf -x .unix_needs myapp-arm.elf
 - If an app uses `sys_thread_create()` and crashes soon after starting the
   second thread, check `.thread_stack` first. Declare enough stack for the
   deepest call path of **both** threads.
+
+## 13.2 Portable C apps that also compile on Linux
+
+A shell app can share the same C source with a hosted Linux build by keeping
+all UnixLite-specific pieces behind `__linux__` guards. The reference is
+`tests/rp2350-unix-mixt/solver/smp_mat_clean.c` plus its shared header
+`mat_common.h`:
+
+```sh
+# hosted Linux build, no extra headers or Makefile needed:
+cc -O2 -pthread tests/rp2350-unix-mixt/solver/smp_mat_clean.c -o smp_mat_clean
+./smp_mat_clean
+```
+
+Pattern used by `smp_mat_clean.c`:
+
+```c
+#define _GNU_SOURCE
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#ifdef __linux__
+#include <pthread.h>
+#include <sched.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/mman.h>
+#include <time.h>
+#else
+#include "unix.h"          /* only on UnixLite */
+#endif
+
+#include "mat_common.h"
+
+#ifndef __linux__
+UNIX_APP_NEEDS (.stack = 8192, .heap = 512, .thread_stack = 8192);
+#endif
+```
+
+Rules for shared headers too:
+
+- Guard the UnixLite include and provide the standard header on Linux, for
+  example in `mat_common.h`:
+  ```c
+  #ifndef __linux__
+  #include "../../rp2350-unix-lite/unix_abi.h"
+  #else
+  #include <stdint.h>
+  #endif
+  ```
+- Keep all differences in a thin platform layer at the top:
+  - threads: `pthread_create()` / `pthread_join()` on Linux vs
+    `sys_thread_create()` / `sys_thread_join()` on UnixLite (and
+    single-thread fallback when a guest returns `-1`);
+  - synchronization: `pthread_barrier_t` on Linux vs a VRAM atomic barrier
+    (`sys_atomic_add`) on UnixLite;
+  - paged memory: `memcpy` on Linux vs `sys_vread()` / `sys_vwrite()` on
+    UnixLite;
+  - `mmap` flags: `MAP_PRIVATE | MAP_ANONYMOUS` on Linux vs `MAP_ANONYMOUS`
+    on UnixLite;
+  - timing/stop: `clock_gettime()` / no stop flag on Linux vs
+    `sys_cycles()` / `sys_should_stop()` on UnixLite.
+- `UNIX_APP_NEEDS` is UnixLite-only metadata: wrap it in `#ifndef __linux__`
+  so hosted Linux compiles ignore it.
+- The Linux executable uses standard output; the UnixLite build answers the
+  shell test and prints the same `[SMP-MAT] ...` lines.
 
 # 14. Troubleshooting and errors
 
