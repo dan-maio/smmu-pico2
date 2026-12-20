@@ -115,9 +115,9 @@ tests/rp2350-unix-mixt/
   elf-app.mk                    standalone app Makefile rules
   mux.py, term.py, xfer.py      host UART tools (split-screen, terminal, transfer)
   test-shell.py                 automated shell/board test
-  paged/                        code-VMEM paged fixtures (paged.c, paged_main.c, app_elf_paged.ld, Makefile)
+  paged/                        code-VMEM paged + Level-2A overlay fixtures (paged.c, paged_main.c, overlay_a.c, overlay_b.c, overlay_main.c, app_elf_paged.ld, Makefile)
 
-tests/code-vmem/                host unit test for the portable code-VMEM core (164 checks)
+tests/code-vmem/                host unit test for the portable code-VMEM core (191 checks)
 
 docs/                           design notes, figures, this document
 xpacks/                         xPack tools (not in git; created by xpm install)
@@ -145,14 +145,20 @@ UnixMixt. Its main groups are:
   (`FK_APP`, `FK_LIBUNIT`, `FK_LIBSHARE`, `FK_LIBFILE`, `FK_DATA`),
   CRC/name checks, streamed `cache_setup` / `cache_build` (SCL patch 0007),
   global fixed-VA `.unix_share` units and RTOS flash write with Core 1 park.
-  Store format is `dyn-share-objhdr-v4`; paged `FK_APP` entries carry a
-  per-page CRC-32 manifest verified on page-in and by `flash check`.
+  Store format is `dyn-share-objhdr-v5`; paged main and overlay `FK_APP`
+  entries carry per-page CRC-32 manifests verified on page-in and by
+  `flash check`.
 - **Code-VMEM (SRAM arena, no PSRAM)** — `code_vmem.c` runtime manager,
   SRAM code arena carved from the top of `s_sram` (`code_arena_kb=64`),
   Flash app-extent page backing through a 4 KB SRAM staging buffer,
   ARM UsageFault / RISC-V illegal-instruction hooks, guest
   `RV_RPC_CODE_FAULT`, LRU eviction/refill (`code limit`/`code evict`),
   `codetest` and `code [info|stats|limit|evict|reset]` shell commands.
+  Level-2A overlays reserve `.overlay_pages` at the end of a paged app's
+  span, load `UNIX_CODE_OVERLAY` images through `sys->overlay_load`
+  (`RV_RPC_OVERLAY_LOAD`, `code_vmem_remap_pages`), and allow logical code
+  larger than the arena; overlay `FK_APP` entries are cached with CRC
+  manifests. Guest RPC waits park on Core 0's flash-write halt request.
 - **Native/guest switching** — `core1_enter_guest()` /
   `core1_leave_guest()`, ARCHSEL switching, supervisor copy/launch, guest
   mailbox `rv_bridge_t`, `guest_proxy_func()` RPC server.
@@ -440,7 +446,7 @@ Profile summary:
 | SRAM cache globals | 24 KB | 24 KB |
 | Fixed shared-VA data window | 4 MB at `0x61B00000`–`0x61EFFFFF` | 4 MB at `0x61B00000`–`0x61EFFFFF` |
 | Default seeded files | 58 | 58 |
-| Image end (58 seeds) ARM / RISC-V | `0x100efb98` / `0x10101fc8` | `0x100f08a4` / `0x10102c98` |
+| Image end (58 seeds) ARM / RISC-V | `0x100f17a8` / `0x10103f18` | `0x100f250c` / `0x10104bd8` |
 
 The link checks in `unix.ld` / `unix_rv.ld` enforce that the kernel image
 ends below `app_store_base`, that `.rv_sup_xip` fits before the app store,

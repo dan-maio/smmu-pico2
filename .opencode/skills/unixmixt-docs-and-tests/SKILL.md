@@ -78,14 +78,14 @@ and must be regenerated when its Markdown changes.
      (40/32 × 4 KB frames idle; floor 64 KB); 48 page tables = 96 KB;
      32 MB window, fixed shared-VA data window 4 MB
      `0x61B00000`–`0x61EFFFFF`, SHM at `0x61F00000`; image ends ARM
-     `0x100efb98`, RV `0x10101fc8`; ARM spare 14,968 B; RV heap 51,264 B
+     `0x100f17a8`, RV `0x10103f18`; ARM spare 14,760 B; RV heap 51,264 B
      (link assert ≥46 KB).
    - `weact-rp2350`: 16 MB flash, app store 12 MB at `0x10400000`,
      `flash_app_cache=1`, `flash_data_files=1`, `flash_libfile_cache=1`,
      `flash_cache_globals_kb=24`; 5 processes / 5 guest tasks; defaults
      12/6/3 KB; `uos_threads_per_proc=2`; configured pools 160/120 KB (effective 96/56 KB with the 64 KB code arena); arena
      160 KB ARM / 120 KB RV (40/30 frames); same 48 tables/32 MB window;
-     image ends ARM `0x100f08a4`, RV `0x10102c98`; ARM spare 12,560 B;
+     image ends ARM `0x100f250c`, RV `0x10104bd8`; ARM spare 12,256 B;
      RV heap 59,296 B.
    - Both: 520 KB SRAM, no PSRAM, microSD SPI0 GPIO16–19 @12 MHz, UART0
      GPIO0/1, LED GPIO25, `PICO2_NO_PSRAM=1`; `rv_sup.bin` 5,676 B at
@@ -109,8 +109,9 @@ and must be regenerated when its Markdown changes.
      solvers, library fixtures/test apps).
    - Board validation on WeAct RP2350B: all four profile/root images boot;
      `mux.py --test` 19/19 and `test-shell.py` 46/46 default / 52/52 with
-     the four paged fixtures (`weact-arm`, `weact-riscv`, `pico2-arm`,
-     `pico2-riscv`); code-VMEM host test `tests/code-vmem` 164/164;
+     the four paged fixtures / 54/54 with the overlay fixtures too
+     (`weact-arm`, `weact-riscv`, `pico2-arm`, `pico2-riscv`); code-VMEM
+     host test `tests/code-vmem` 191/191;
      Pico 2 hardware with `code_arena_kb=64`: ARM/RISC-V paged fixtures,
      LRU eviction/refill, paged kill and `flash check` CRC OK. `test-shell.py` checks
      `free` frames 40/40 ARM, 32/32 Pico 2 RV, 30/30 WeAct RV idle, SHM
@@ -119,7 +120,9 @@ and must be regenerated when its Markdown changes.
 - Code-VMEM: `code_arena_kb=64` SRAM arena carved from `s_sram` (`40/32`
   or `40/30` usable frames; effective pools 96/64 or 96/56 KB);
   `UNIX_CODE_PAGED` fixtures in `tests/rp2350-unix-mixt/paged/`;
-  shell `codetest` / `code`; Flash store format `dyn-share-objhdr-v4`
+  shell `codetest` / `code`; Level-2A overlays (`UNIX_CODE_OVERLAY`,
+  `.overlay_pages`, `sys_overlay_load`, `RV_RPC_OVERLAY_LOAD = 31`); Flash
+  store format `dyn-share-objhdr-v5`
   with per-page CRC manifests.
 4. Do not silently change counts/paths in only one file: grep old values
    and update all affected docs, figure scripts, SVGs/PNGs and PDFs.
@@ -207,7 +210,7 @@ cmake --preset weact-riscv && cmake --build --preset weact-riscv -j4
   ```
 - `--test` = `mux.py --test` (19/19 on WeAct: windows per app, dynamic
   exec/kill, SHM `ipc0` at `0x61f00000`, headless `/XXX.TXT`, keyboard
-  `case`, dynamic free-frame check) then `test-shell.py` (46/46 default, 52/52 with paged fixtures: shell/FAT32,
+  `case`, dynamic free-frame check) then `test-shell.py` (46/46 default, 52/52 with paged fixtures, 54/54 with overlay fixtures: shell/FAT32,
   hello/wait, smp kill, prod+cons `shm_cpp`, vtest 1 MiB, ps/free, SHM at
   `0x61f00000`, line editing, `shx`/14 shared-library app tests, concurrent
   `cb`+`shx`; `--mat` adds 3 long solvers; optional `huge` adds 2 checks

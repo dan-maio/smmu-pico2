@@ -51,8 +51,8 @@ undefined symbols.
 | PSRAM | **none** (`PICO2_NO_PSRAM=1`); PSRAM keys retained only for validation |
 | Flash app store | `pico2`: 1 MB at `0x10300000`–`0x103FFFFF` (streamed app cache, `.lib` cache, shared units; data files off); WeAct: 12 MB at `0x10400000`–`0x10FFFFFF` (plus data files on) |
 | Seeded files (`--all`) | **58 files**: 14 built-in apps + 6 mat/smp_mat solvers + 2 `shm_cpp` apps + 14 shared-library test apps + 22 `.lib` fixtures (11/ISA); `README.TXT` separate |
-| Kernel image ends (58 seeds) | `pico2` ARM `0x100efb98`, RV `0x10101fc8`; WeAct ARM `0x100f08a4`, RV `0x10102c98`; `rv_sup_xip` at `0x102F0000` (64 KB slot) |
-| Link headroom | `pico2` ARM spare 14,968 B (`__StackTop` `0x20078588`), RV heap 51,264 B (assert ≥46 KB); WeAct ARM 12,560 B (`0x20078EF0`), RV heap 59,296 B |
+| Kernel image ends (58 seeds) | `pico2` ARM `0x100f17a8`, RV `0x10103f18`; WeAct ARM `0x100f250c`, RV `0x10104bd8`; `rv_sup_xip` at `0x102F0000` (64 KB slot) |
+| Link headroom | `pico2` ARM spare 14,760 B (`__StackTop` `0x20078658`), RV heap 51,264 B (assert ≥46 KB); WeAct ARM 12,256 B (`0x20079020`), RV heap 59,296 B |
 | `rv_sup` / `arm_sup` | `rv_sup.bin` 5,676 B SRAM at `0x2007C000`; `rv_sup_xip.bin` 33,864 B at `0x102F0000`; `arm_sup.bin` ~19 KB (19,004 B pico2 / 19,012 B WeAct) at `0x2007A000` (20 KB slot) |
 | Host portability gate | 42 passed, 0 failed (includes the `huge` fixture) |
 | Board validation (WeAct) | all four profile/root images boot; `mux.py --test` 19/19, `test-shell.py` 46/46 each (`weact-arm`, `weact-riscv`, `pico2-arm`, `pico2-riscv`, default 58 seeds) |

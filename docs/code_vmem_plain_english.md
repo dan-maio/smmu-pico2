@@ -90,12 +90,39 @@ keeps a 64 KB fast-memory workbench, loads 4 KB code pieces from flash when
 touched, throws out old pieces when needed, and checks each piece for
 corruption.
 
-Currently a paged program's whole code span must fit the 16 boxes (64 KB),
-although only a few boxes need to be in fast memory at once. Truly large
-programs use the normal flash-running mode, which can use the full app store
-(1 MB on `pico2`, 12 MB on `weact-rp2350`). The paged mode is selected per
-program with `UNIX_CODE_PAGED`; the fixtures are in
-`tests/rp2350-unix-mixt/paged/` and fit in 10 pages each.
+A regular paged program's whole code span must fit the 16 boxes (64 KB),
+although only a few boxes need to be in fast memory at once. To go beyond
+that with the paged mechanism, a paged app can reserve a **shared overlay
+window** at the end of its 16 boxes:
+
+- The base app declares how many boxes it wants for overlays
+  (`.overlay_pages = N`).
+- Its base code uses the other boxes; the overlay window is a fixed set of
+  boxes at the end of the app's span.
+- Separate overlay files are built with `UNIX_CODE_OVERLAY`. Each one is
+  self-contained read-only code/rodata and is linked for the same overlay
+  window address.
+- The app calls `sys_overlay_load("overlay.elf")`. The system links the
+  overlay once into flash (with per-page checksums), throws away the old
+  overlay in the window, maps the new one there, and returns its entry
+  point. The app calls that entry point; calling another overlay later
+  replaces the window again. Old overlay pointers are no longer valid.
+- Overlay A, overlay B, overlay C … can be any number of files; only the
+  base app plus the **currently selected** overlay need to fit the 16
+  boxes. For example, the fixtures use 5 base pages + an 8-page window:
+  base + A + B are 5 + 8 + 8 = 21 logical pages (84 KB), larger than the
+  64 KB arena, while at run time only 13 boxes are reserved.
+- Because `sys_overlay_load` is explicit (the app calls it before switching),
+  no tracking of function pointers or automatic relocation is needed. This
+  is the Level-2A overlay design from `code-vmem-smmu.md`.
+
+Truly large programs that do not need overlay switching still use the
+normal flash-running mode, which can use the full app store (1 MB on
+`pico2`, 12 MB on `weact-rp2350`). The paged mode is selected per program
+with `UNIX_CODE_PAGED`; the fixtures are in
+`tests/rp2350-unix-mixt/paged/` (`paged*` use up to 10 pages;
+`paged-overlay*` + `paged-ovl-a/b*` use 5 base + 8 overlay-window pages,
+with two interchangeable 8-page overlay images).
 
 ## What the OS does when a big app loads and runs
 
@@ -174,12 +201,17 @@ The code arena is 64 KB of fast SRAM, divided into 16 boxes of 4 KB. The OS:
 4. Copies fixed read-only data pages into the arena and keeps them
    permanently.
 5. Fills the executable code pages with stop markers instead of real code.
-6. Puts the app's variables in the 24 KB shared data area, and its heap and
+6. If it declared an overlay window, reserves those trailing pages too,
+   initially as empty stop-marker pages.
+7. Puts the app's variables in the 24 KB shared data area, and its heap and
    stack in the SRAM pool.
 
-The app's code span must stay within the 16 available pages. That is the
-current limit for a paged app. Normal flash-running apps do not have that
-64 KB code limit; they can use the whole app store.
+The app's base span (including any reserved overlay window) must stay within
+the 16 available pages. A single overlay image must fit inside the window.
+Many overlay images can share that window one after another, and the system
+caches each overlay's linked pages in flash so switching back is fast.
+Normal flash-running apps do not have that 64 KB code limit; they can use
+the whole app store.
 
 ### 5. Starting the app
 
@@ -229,6 +261,16 @@ one. Fixed pages are never thrown out. If the app is a guest, the guest asks
 the main core to do the load, because the main core owns the flash store and
 arena.
 
+For an overlay paged app, the app calls `sys_overlay_load(name)` before it
+calls into an overlay. The OS (on the main core, even for a guest app) looks
+up or builds the overlay's flash entry, replaces all pages in the reserved
+overlay window with the new image's stop markers (and installs its fixed
+read-only page), and returns the new entry point. If a guest asks for an
+overlay that is not cached yet, the main core has to write flash; while the
+guest waits for that RPC it parks the same way the supervisor does during a
+normal flash write, so the write can safely turn XIP off and then resume the
+guest.
+
 ### 8. When the app ends or is killed
 
 The OS cleans up:
@@ -252,9 +294,14 @@ build changes and the entry is stale.
 - **Paged app:** keep code in flash as 4 KB pieces, put a 16-page (64 KB)
   workbench in fast SRAM, load pieces when first used, throw out old pieces
   when needed, and keep checksums so bad flash data is caught.
+- **Paged app with overlays:** reserve a fixed overlay window inside those
+  16 pages and call `sys_overlay_load` to swap in a new overlay image from
+  flash; many overlay files can therefore pass through one window, so total
+  logical code can exceed the 64 KB arena.
 - **OS job during the whole time:** find/cache the app, link it, allocate
   memory, start it on the right core, handle missing code pieces or data
-  pages, and clean everything up on exit or kill.
+  pages, swap overlay windows on request, and clean everything up on exit
+  or kill.
 
 ## Quick checks
 
@@ -264,9 +311,17 @@ code stats                       # shows how many boxes are free/loaded
 code limit 4                     # limit loaded pieces to 4 (evict old ones)
 exec paged-main-arm.elf          # run a normal multi-piece test program
 wait
+exec paged-overlay-arm.elf       # base app + overlay A, B, then A again
+wait
 flash check                      # verify the stored piece checksums
 ```
 
-Host checks (no board): `make -C tests/code-vmem test` (164 checks) and
+The overlay fixture needs its two overlay files on the card as well:
+`paged-ovl-a-arm.elf` and `paged-ovl-b-arm.elf` (use `paged-overlay-riscv.elf`
+with the `-riscv` overlay names on a RISC-V guest/root). It prints
+`PAGED OVERLAY OK`. Only 13 of the 16 arena pages are reserved, while the
+base + A + B code is 21 logical pages.
+
+Host checks (no board): `make -C tests/code-vmem test` (191 checks) and
 `make -C tests/rp2350-unix-mixt/host test` (42 checks). Board test commands
 are in `README.md` §7.5.1 and `BUILD_AND_TEST_COMMANDS.md` §2.1.

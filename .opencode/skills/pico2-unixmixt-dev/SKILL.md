@@ -93,21 +93,24 @@ There are two root ISAs and two board/resource profiles:
   region; heap and stacks come from the SRAM pool. Uncached/`UNIX_CODE_IN_SRAM`
   apps fall back to SRAM loading.
 - **Code-VMEM:** `tlb_smmu/code_vmem.c` + host test `tests/code-vmem`
-  (164 checks); `code_arena_kb=64` SRAM arena; `UNIX_CODE_PAGED` paged
+  (191 checks); `code_arena_kb=64` SRAM arena; `UNIX_CODE_PAGED` paged
   fixtures `tests/rp2350-unix-mixt/paged/` (build with `make ... paged all`,
   seed with `--app`); Flash app-store backing with CRC manifests
-  (`dyn-share-objhdr-v4`); hooks ARM `tlb_usagefault_hook`/RISC-V
+  (`dyn-share-objhdr-v5`), Level-2A explicit overlays (`UNIX_CODE_OVERLAY`,
+  `.overlay_pages`, `sys_overlay_load`, `RV_RPC_OVERLAY_LOAD = 31`,
+  `code_vmem_remap_pages`, A/B overlay fixtures > arena); hooks ARM `tlb_usagefault_hook`/RISC-V
   `tlb_code_fault_rv`, guest `RV_RPC_CODE_FAULT`; shell `codetest` and
   `code [info|stats|limit <n>|evict <pid> [page]|reset]`; board-verified
   native/guest fixtures, LRU eviction/refill, paged kill, `flash check`
-  CRC OK on Pico 2 ARM/RISC-V; `test-shell.py` 52/52 with paged fixtures.
+  CRC OK on Pico 2 ARM/RISC-V; `test-shell.py` 52/52 with paged fixtures,
+  54/54 with overlay fixtures too.
 - Seeded app files are embedded in the kernel image as byte arrays and
   rewritten to FAT32 at every boot. Seeded files count is currently 58
   (`APPS=all`); keep docs/counts/addresses consistent if you change it.
 - Kernel image ends and `.xip` slot addresses are link-time facts:
-  - `pico2`: ARM `0x100efb98`, RISC-V `0x10101fc8`, `rv_sup_xip` at
+  - `pico2`: ARM `0x100f17a8`, RISC-V `0x10103f18`, `rv_sup_xip` at
     `0x102F0000`
-  - `weact-rp2350`: ARM `0x100f08a4`, RISC-V `0x10102c98`
+  - `weact-rp2350`: ARM `0x100f250c`, RISC-V `0x10104bd8`
   - Update these addresses in docs/figures whenever the image changes.
 
 ### Scheduler and guests

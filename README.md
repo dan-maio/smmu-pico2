@@ -4,7 +4,7 @@ subtitle: "How it is built: xpm tools, cloning µOS++, patching, building with C
 date: "19 December 2026"
 ---
 
-> **Board profiles note:** This tree builds two no-PSRAM profiles from the same source and the selected JSON: **`pico2`** (default; standard Raspberry Pi Pico 2, RP2350A, 520 KB SRAM, 4 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config.json`) and **`weact-rp2350`** (WeAct RP2350B, 520 KB SRAM, 16 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config-weact-rp2350.json`). Both use microSD on **SPI0 GPIO16-19 (12 MHz)**; PSRAM-dependent features (PSRAM app area, PSRAM fast swap tier, PSRAM heap, PSRAM library windows) are **disabled** by `PICO2_NO_PSRAM=1`. Both profiles enable the **streamed flash app cache** (`flash_app_cache=1`, SCL patch 0007; code/exports in flash XIP, globals in the 24 KB SRAM cache-globals region) and the **FK_LIBFILE `.lib` cache**; `weact-rp2350` also enables **flash data files** (`flash put`, `sys_flash_map`/`mmap`) in its 12 MB app store at `0x10400000`, while `pico2` keeps data files disabled and uses its 1 MB app store at `0x10300000` for app/unit/libfile entries. Both have a **32 MB VRAM window** with **48 SRAM 2 KB page tables (96 KB)**, SHM at `0x61F00000` (1 MB) and the 4 MB fixed shared-library data window at `0x61B00000`–`0x61EFFFFF`. Both share one SRAM arena between TLB frames and the process pool with a 64 KB TLB floor (`frames_min_kb=64`), and both enable a **64 KB SRAM code-VMEM arena** (`code_arena_kb=64`, carved from the top of the same `s_sram` storage; `UNIX_CODE_PAGED` apps page in from Flash app-store extents). Unless stated otherwise, numbers below are the `pico2` profile: `max_procs = 3`, defaults 8 KB main stack / 4 KB heap / 2 KB thread stack, SRAM configured pools 160 KB ARM / 128 KB RISC-V (effective 96/64 KB with the 64 KB code arena), usable TLB/pool arena 160 KB ARM / 128 KB RISC-V (40 / 32 × 4 KB frames when the pool is empty) plus the 64 KB SRAM code arena carved from the same 224/192 KB s_sram storage, 58 seeded files. The `weact-rp2350` profile has `max_procs = 5`, defaults 12/6/3 KB, `uos_threads_per_proc = 2`, SRAM configured pools 160 KB ARM / 120 KB RISC-V (effective 96/56 KB with the 64 KB code arena), usable TLB/pool arena 160 KB ARM / 120 KB RISC-V (40 / 30 × 4 KB frames when the pool is empty) plus the 64 KB SRAM code arena carved from the same 224/184 KB s_sram storage, 16 MB Flash, and a 12 MB app store at `0x10400000`; 58 seeded files. Current image ends: `pico2` ARM `0x100efb98`, RISC-V `0x10101fc8`; `weact-rp2350` ARM `0x100f08a4`, RISC-V `0x10102c98`; `rv_sup_xip` is in a 64 KB slot at `0x102F0000`. See [`README-PICO2.md`](README-PICO2.md) for the full profile summary. Build with `cmake --preset weact-arm` / `weact-riscv` or `./shell.sh --board weact-rp2350 --root arm|riscv`.
+> **Board profiles note:** This tree builds two no-PSRAM profiles from the same source and the selected JSON: **`pico2`** (default; standard Raspberry Pi Pico 2, RP2350A, 520 KB SRAM, 4 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config.json`) and **`weact-rp2350`** (WeAct RP2350B, 520 KB SRAM, 16 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config-weact-rp2350.json`). Both use microSD on **SPI0 GPIO16-19 (12 MHz)**; PSRAM-dependent features (PSRAM app area, PSRAM fast swap tier, PSRAM heap, PSRAM library windows) are **disabled** by `PICO2_NO_PSRAM=1`. Both profiles enable the **streamed flash app cache** (`flash_app_cache=1`, SCL patch 0007; code/exports in flash XIP, globals in the 24 KB SRAM cache-globals region) and the **FK_LIBFILE `.lib` cache**; `weact-rp2350` also enables **flash data files** (`flash put`, `sys_flash_map`/`mmap`) in its 12 MB app store at `0x10400000`, while `pico2` keeps data files disabled and uses its 1 MB app store at `0x10300000` for app/unit/libfile entries. Both have a **32 MB VRAM window** with **48 SRAM 2 KB page tables (96 KB)**, SHM at `0x61F00000` (1 MB) and the 4 MB fixed shared-library data window at `0x61B00000`–`0x61EFFFFF`. Both share one SRAM arena between TLB frames and the process pool with a 64 KB TLB floor (`frames_min_kb=64`), and both enable a **64 KB SRAM code-VMEM arena** (`code_arena_kb=64`, carved from the top of the same `s_sram` storage; `UNIX_CODE_PAGED` apps page in from Flash app-store extents). Unless stated otherwise, numbers below are the `pico2` profile: `max_procs = 3`, defaults 8 KB main stack / 4 KB heap / 2 KB thread stack, SRAM configured pools 160 KB ARM / 128 KB RISC-V (effective 96/64 KB with the 64 KB code arena), usable TLB/pool arena 160 KB ARM / 128 KB RISC-V (40 / 32 × 4 KB frames when the pool is empty) plus the 64 KB SRAM code arena carved from the same 224/192 KB s_sram storage, 58 seeded files. The `weact-rp2350` profile has `max_procs = 5`, defaults 12/6/3 KB, `uos_threads_per_proc = 2`, SRAM configured pools 160 KB ARM / 120 KB RISC-V (effective 96/56 KB with the 64 KB code arena), usable TLB/pool arena 160 KB ARM / 120 KB RISC-V (40 / 30 × 4 KB frames when the pool is empty) plus the 64 KB SRAM code arena carved from the same 224/184 KB s_sram storage, 16 MB Flash, and a 12 MB app store at `0x10400000`; 58 seeded files. Current image ends: `pico2` ARM `0x100f17a8`, RISC-V `0x10103f18`; `weact-rp2350` ARM `0x100f250c`, RISC-V `0x10104bd8`; `rv_sup_xip` is in a 64 KB slot at `0x102F0000`. See [`README-PICO2.md`](README-PICO2.md) for the full profile summary. Build with `cmake --preset weact-arm` / `weact-riscv` or `./shell.sh --board weact-rp2350 --root arm|riscv`.
 
 
 # Pico 2 (no PSRAM, 4 MB Flash) port
@@ -32,8 +32,12 @@ The port also includes the **code-VMEM demand-paging implementation**
 (`tlb_smmu/code_vmem.c` + host test `tests/code-vmem`, `UNIX_CODE_PAGED`
 Flash-backed paged apps, ARM/RISC-V fault hooks, LRU eviction and guest
 `RV_RPC_CODE_FAULT`) adapted to a **64 KB SRAM executable arena** (Flash
-extent backing, no PSRAM; see README-PICO2.md and §6.6). A plain-English
-guide to how normal large programs and the paged mode work is in
+extent backing, no PSRAM; see README-PICO2.md and §6.6). **Level-2A
+explicit overlays** (`UNIX_CODE_OVERLAY`, `.overlay_pages`,
+`sys_overlay_load`, guest RPC 31, store format v5) let a paged app reserve a
+fixed overlay window and swap in page-separated read-only overlay images,
+so its total logical code can exceed the 16-page arena. A plain-English
+guide to how normal large programs, the paged mode and overlays work is in
 [`docs/code_vmem_plain_english.md`](docs/code_vmem_plain_english.md).
 The VRAM window is **32 MB** (`0x60000000`–`0x61FFFFFF`, with SHM at
 `0x61F00000`–`0x61FFFFFF` and the 4 MB fixed shared-library window at
@@ -96,9 +100,9 @@ library (`tests/rp2350-unix-mixt/`, `docs/new_app.md`).
 every profile/root. The `pico2` profile was exercised on the same board
 (RP2350 UART/SD pins and the first 4 MB flash layout match); a standard
 4 MB Pico 2 board was also tested with `code_arena_kb = 64` (ARM and
-RISC-V roots: `codetest`, native/guest paged fixtures, cached reuse, LRU
-eviction/refill, paged kill cleanup and `flash check` CRC OK; RISC-V
-`test-shell.py` 52/52 with the four paged fixtures). The RISC-V no-PSRAM
+RISC-V roots: `codetest`, native/guest paged and overlay fixtures, cached
+reuse, LRU eviction/refill, paged kill cleanup and `flash check` CRC OK;
+`test-shell.py` 54/54 with the ten paged + overlay fixtures). The RISC-V no-PSRAM
 `.data.amo` AMO copy fix is included. The Linux host gate is 42/42.
 
 The four steps, each described below:
@@ -558,7 +562,7 @@ where different:
 | `app_area_base`, `app_area_kb`, `app_area_align`, `app_area_blocks` | `"0x11080000"`, `512`, `32`, `96` [same] | PSRAM app-area keys retained for validation; **unused on both profiles** (`PICO2_NO_PSRAM=1`) |
 | `lib_window_base`, `lib_window_kb`, `lib_area_kb`, `psram_heap_kb` | `"0x11100000"`, `64`, `512`, `1024` [same] | PSRAM library-window/heap keys retained for validation; **unused on both profiles** (non-share libraries link with the app in flash extents; `.unix_share` units use the fixed-VA window; fallback loads into the SRAM pool block) |
 | `flash_base`, `flash_mb` | `"0x10000000"`, `4` [`16`] | Pico 2 4 MB [`WeAct RP2350B 16 MB`] QSPI Flash |
-| `app_store_base`, `app_store_mb` | with care | must stay above the kernel image (the link checks it): with the default 58-file seed set `pico2` ends at `0x100efb98` (ARM) / `0x10101fc8` (RISC-V), and on the ARM root `rv_sup` occupies the 64 KB slot at `0x102F0000`; its app store is 1 MB at `0x10300000`–`0x103FFFFF` (streamed app cache, `.lib` cache, shared units; data files disabled). `weact-rp2350` uses 12 MB at `0x10400000`–`0x10FFFFFF` (ends `0x100f08a4` / `0x10102c98`) with app cache, data files and `.lib` cache enabled |
+| `app_store_base`, `app_store_mb` | with care | must stay above the kernel image (the link checks it): with the default 58-file seed set `pico2` ends at `0x100f17a8` (ARM) / `0x10103f18` (RISC-V), and on the ARM root `rv_sup` occupies the 64 KB slot at `0x102F0000`; its app store is 1 MB at `0x10300000`–`0x103FFFFF` (streamed app cache, `.lib` cache, shared units; data files disabled). `weact-rp2350` uses 12 MB at `0x10400000`–`0x10FFFFFF` (ends `0x100f250c` / `0x10104bd8`) with app cache, data files and `.lib` cache enabled |
 | `flash_app_cache` | `1` [`1`] | `1` caches linked apps (and their needed libraries) in flash extents with streamed relocation (SCL patch 0007) and runs their code in place; globals live in the 24 KB SRAM cache region on both no-PSRAM profiles |
 | `flash_data_files` | `0` [`1`] | `1` enables `flash put` / data files in the app store and `sys_flash_map` / `sys_flash_mmap` / `sys_flash_mmap_rw`; `0` disables them |
 | `flash_libfile_cache` | `1` [same] | `1` caches raw `.lib` files in the app store as FK_LIBFILE extents; keeps library files out of the SRAM process block (important on Pico 2's 128 KB RISC-V pool) |
@@ -600,7 +604,7 @@ largest free block. What is left with today's values (the `--all` build):
 
 | Root | `pico2` spare SRAM | `weact-rp2350` spare SRAM |
 |---|---|---|
-| ARM | 14,968 B between the linker stack top (`__StackTop` `0x20078588`) and RAM end `0x2007C000` (µOS++ heap 32 KB, boot stack 8 KB; arena, 48 table slots, swap bitmap and 24 KB cache globals are inside `.bss`, already counted) | 12,560 B (`__StackTop` `0x20078EF0`; 224 KB ARM `s_sram` storage (160 KB usable arena + 64 KB code arena), 48 table slots 96 KB, 24 KB SRAM cache globals in `.bss`) |
+| ARM | 14,760 B between the linker stack top (`__StackTop` `0x20078658`) and RAM end `0x2007C000` (µOS++ heap 32 KB, boot stack 8 KB; arena, 48 table slots, swap bitmap and 24 KB cache globals are inside `.bss`, already counted) | 12,256 B (`__StackTop` `0x20079020`; 224 KB ARM `s_sram` storage (160 KB usable arena + 64 KB code arena), 48 table slots 96 KB, 24 KB SRAM cache globals in `.bss`) |
 | RISC-V | µOS++ heap = **51,264 B (~54 KB)** from `_Heap_Begin` `0x2006D7C0` to `_Heap_Limit` `0x2007A000` in the current build; link refuses less than 46 KB | µOS++ heap = **59,296 B (~62 KB)** from `_Heap_Begin` `0x2006B860` to `_Heap_Limit` `0x2007A000`; above the 46 KB link assert |
 
 The RISC-V heap is used at run time (µOS++, `new`). The ARM root runs
@@ -629,7 +633,7 @@ static margin than Pico 2 (especially on ARM), though both build cleanly.
 | `lib_area_kb` | PSRAM-only key | `max_procs × lib_window_kb` validation remains; unused without PSRAM |
 | `flash_base` | **no** | the hardware's XIP address |
 | `flash_mb` | only to match the chip | **4 MB** on the standard Pico 2 (`pico2`), **16 MB** on the WeAct RP2350B (`weact-rp2350`). `free` and the flash writer use it; a value bigger than the chip would write past it. The linker `FLASH` length also follows it (`__os_flash_len`) |
-| `app_store_base`, `app_store_mb` | with care | must stay above the kernel image (the link checks it): with the default 58-file seed set the `pico2` image ends at `0x100efb98` (ARM, ~0.94 MB) and `0x10101fc8` (RISC-V, ~1.02 MB), and on the ARM root `rv_sup`'s flash part takes the 64 KB at `0x102F0000`, so the 1 MB base `0x10300000` leaves room. `weact-rp2350` uses `0x10400000` / 12 MB (images end `0x100f08a4` / `0x10102c98`) for the active flash app cache, `.lib` cache, shared units and data files. `pico2` keeps data files disabled; its 1 MB app store holds the streamed app cache and `FK_LIBFILE` `.lib` copies (`flash_libfile_cache=1`). |
+| `app_store_base`, `app_store_mb` | with care | must stay above the kernel image (the link checks it): with the default 58-file seed set the `pico2` image ends at `0x100f17a8` (ARM, ~0.94 MB) and `0x10103f18` (RISC-V, ~1.02 MB), and on the ARM root `rv_sup`'s flash part takes the 64 KB at `0x102F0000`, so the 1 MB base `0x10300000` leaves room. `weact-rp2350` uses `0x10400000` / 12 MB (images end `0x100f250c` / `0x10104bd8`) for the active flash app cache, `.lib` cache, shared units and data files. `pico2` keeps data files disabled; its 1 MB app store holds the streamed app cache and `FK_LIBFILE` `.lib` copies (`flash_libfile_cache=1`). |
 | `flash_app_cache`, `flash_data_files`, `flash_libfile_cache`, `flash_cache_globals_kb` | per profile | `pico2`: `1`, `0`, `1`, `24` (streamed flash app cache + library-file cache in the 1 MB app store, data files off). `weact-rp2350`: `1`, `1`, `1`, `24` (streamed app cache + data files + library file cache in the 12 MB app store). `flash_cache_globals_kb` must be a multiple of 4 KB when the cache is on without PSRAM |
 
 **What the file does not set.** These are fixed in the code and the
@@ -816,7 +820,7 @@ The result is printed as `[PASS]` / `[FAIL]` lines per check, then a summary.
 | Order | Test | What it checks |
 |---|---|---|
 | 1 | `mux.py --test` | It waits for the idle prompt (after a flash or a reset, the lean boot enters the shell directly), then switches to framed mode (`mux on`). It checks that `exec` of the two-thread app returns at once, that `ps` and `kill` work (`cpus=0+1`), and that three apps at once (`spawn hello-arm.elf vmem-arm.elf <smp>`) each open and close a window. It also checks the shared-memory ring of `prod-arm.elf` / `cons-arm.elf` on `ipc0`, and `shm rm`. It checks that the headless `quiet-arm.elf` opens no window and writes `/XXX.TXT`, then the keyboard input of a window (`case-arm.elf`), and that `free` shows all arena frames free (`40/40` ARM, `32/32` Pico 2 RV, `30/30` WeAct RV when idle) and 0 SD errors. At the end it switches back with `mux off`. |
-| 2 | `test-shell.py` | Plain mode. It checks the shell commands: `help`, `uname`, `echo`, `ls`, then `write` / `cat` / `rm` on FAT32. Then the apps: `exec hello-arm.elf` and `wait` (exit `0x100` + ASID, `/HELLO.LOG`), `kill <smp>` (both cores), `spawn prod-arm.elf cons-arm.elf` with `shm` and `kill`, three apps with `kill all`. Then `shm_cpp`, the 14 shared-library test apps (`sa`, `sb`, `sh-cppsh`, `cb`, `shx`, `myl`, `pc` for both ISAs), `vtest` (1 MiB `new[]` / `delete[]` + 1 MiB `.vram_bss`), `ps`, `free` (all frames free; count read from the board), `shm` at `0x61F00000`, an unknown command, and line editing (backspace, Left arrow, Up-arrow history). When the four `paged-*.elf` fixtures are seeded with `--app`, it also runs each fixture, a `code limit 4` LRU eviction/refill check, and a paged kill/cleanup check (46 checks default, 52 with all four paged fixtures). `test-shell.py ... --mat` additionally waits for both 1000×1000 solvers (up to 300 s each; raw swap Partition 2 required). |
+| 2 | `test-shell.py` | Plain mode. It checks the shell commands: `help`, `uname`, `echo`, `ls`, then `write` / `cat` / `rm` on FAT32. Then the apps: `exec hello-arm.elf` and `wait` (exit `0x100` + ASID, `/HELLO.LOG`), `kill <smp>` (both cores), `spawn prod-arm.elf cons-arm.elf` with `shm` and `kill`, three apps with `kill all`. Then `shm_cpp`, the 14 shared-library test apps (`sa`, `sb`, `sh-cppsh`, `cb`, `shx`, `myl`, `pc` for both ISAs), `vtest` (1 MiB `new[]` / `delete[]` + 1 MiB `.vram_bss`), `ps`, `free` (all frames free; count read from the board), `shm` at `0x61F00000`, an unknown command, and line editing (backspace, Left arrow, Up-arrow history). When the four `paged-*.elf` fixtures are seeded with `--app`, it also runs each fixture, a `code limit 4` LRU eviction/refill check, and a paged kill/cleanup check (46 checks default, 52 with all four paged fixtures); seeding the six overlay files (`paged-overlay-{arm,riscv}.elf` + `paged-ovl-{a,b}-{arm,riscv}.elf`) adds native and guest overlay-window runs (54 checks total). `test-shell.py ... --mat` additionally waits for both 1000×1000 solvers (up to 300 s each; raw swap Partition 2 required). |
 
 `test-shell.py` uses the ARM apps `hello-arm vmem-arm prod-arm cons-arm` plus the
 native two-thread app `<smp>` of each root; `mux.py --test` uses those and also
@@ -860,13 +864,14 @@ Host tests (no board needed):
 cd /home/dan/Downloads/PICO2/mmu-pico2
 
 make -C tests/code-vmem test
-# code-vmem host test: 164 checks, 0 failed
+# code-vmem host test: 191 checks, 0 failed
 
 make -C tests/rp2350-unix-mixt/host test
 # Host tests: 42 passed, 0 failed
 
 make -C tests/rp2350-unix-mixt/paged all
-# builds: paged-arm.elf, paged-riscv.elf, paged-main-arm.elf, paged-main-riscv.elf
+# builds paged-{arm,riscv}, paged-main-{arm,riscv},
+#        paged-overlay-{arm,riscv}, paged-ovl-{a,b}-{arm,riscv}
 ```
 
 Check the code-VMEM configuration (both profiles commit `code_arena_kb = 64`,
@@ -877,32 +882,29 @@ grep -A2 '"code_arena_kb"' os_config.json              # pico2
 grep -A2 '"code_arena_kb"' os_config-weact-rp2350.json # weact-rp2350
 ```
 
-Run the complete board tests with native and guest paged fixtures seeded.
-`--root ... --test` builds and flashes (if the image changed), resets the
-board, implies `--all`, and runs both suites. Add `--board weact-rp2350` for
-the WeAct profile:
+Run the complete board tests with native and guest paged + overlay fixtures
+seeded. Set `PAGED="$(pwd)/tests/rp2350-unix-mixt/paged"` and pass the ten
+`--app` options (or just the four `paged-*`/`paged-main-*` files for 52
+checks). `--root ... --test` builds and flashes (if the image changed),
+resets the board, implies `--all`, and runs both suites. Add
+`--board weact-rp2350` for the WeAct profile:
 
 ```sh
+PAGED="$(pwd)/tests/rp2350-unix-mixt/paged"
+APPS="--app $PAGED/paged-arm.elf --app $PAGED/paged-riscv.elf \
+      --app $PAGED/paged-main-arm.elf --app $PAGED/paged-main-riscv.elf \
+      --app $PAGED/paged-overlay-arm.elf --app $PAGED/paged-overlay-riscv.elf \
+      --app $PAGED/paged-ovl-a-arm.elf --app $PAGED/paged-ovl-b-arm.elf \
+      --app $PAGED/paged-ovl-a-riscv.elf --app $PAGED/paged-ovl-b-riscv.elf"
+
 # Pico 2 ARM root:
-./shell.sh --root arm --test \
-  --app "$(pwd)/tests/rp2350-unix-mixt/paged/paged-arm.elf" \
-  --app "$(pwd)/tests/rp2350-unix-mixt/paged/paged-main-arm.elf" \
-  --app "$(pwd)/tests/rp2350-unix-mixt/paged/paged-riscv.elf" \
-  --app "$(pwd)/tests/rp2350-unix-mixt/paged/paged-main-riscv.elf"
+./shell.sh --root arm --test $APPS
 
 # Pico 2 RISC-V root:
-./shell.sh --root riscv --test \
-  --app "$(pwd)/tests/rp2350-unix-mixt/paged/paged-arm.elf" \
-  --app "$(pwd)/tests/rp2350-unix-mixt/paged/paged-main-arm.elf" \
-  --app "$(pwd)/tests/rp2350-unix-mixt/paged/paged-riscv.elf" \
-  --app "$(pwd)/tests/rp2350-unix-mixt/paged/paged-main-riscv.elf"
+./shell.sh --root riscv --test $APPS
 
 # WeAct RP2350B (same pins/SD; 16 MB flash):
-./shell.sh --board weact-rp2350 --root arm --test \
-  --app "$(pwd)/tests/rp2350-unix-mixt/paged/paged-arm.elf" \
-  --app "$(pwd)/tests/rp2350-unix-mixt/paged/paged-main-arm.elf" \
-  --app "$(pwd)/tests/rp2350-unix-mixt/paged/paged-riscv.elf" \
-  --app "$(pwd)/tests/rp2350-unix-mixt/paged/paged-main-riscv.elf"
+./shell.sh --board weact-rp2350 --root arm --test $APPS
 ```
 
 If the serial port is not auto-detected:
@@ -917,12 +919,13 @@ Force a reflash when the built image matches the last flashed one:
 ./shell.sh --root arm --flash --test --app ...
 ```
 
-Expected results with the four paged fixtures:
+Expected results with the four paged + six overlay fixtures:
 
 - `mux.py --test`: **19/19** (dynamic PTYs, SHM, keyboard/kill, all frames
   free in `free`, 0 SD errors).
-- `test-shell.py`: **52/52** with the four paged fixtures (**46/46** without
-  them, since those six checks are optional).
+- `test-shell.py`: **54/54** with all ten paged/overlay fixtures (**52/52**
+  with the four `paged*` fixtures only, **46/46** without them, since those
+  checks are optional).
 - final line: `==> --test: both tests PASS`.
 - The lean boot enters the interactive shell directly; it does not run the
   full PSRAM/52-app self-test. The code-VMEM self-test checks in `main.cpp`
@@ -962,6 +965,10 @@ exec paged-main-arm.elf
 wait
 exec paged-main-riscv.elf
 wait
+exec paged-overlay-arm.elf
+wait
+exec paged-overlay-riscv.elf
+wait
 code limit 4
 exec paged-main-arm.elf
 wait
@@ -975,6 +982,11 @@ Expected:
 - Paged fixtures print `PAGED OK` / `PAGED MAIN OK`; the optional `wait`
   mode (`exec paged-main-arm.elf wait`) prints `PAGED WAIT` and can be
   stopped with `kill paged-main-arm.elf`.
+- Overlay fixtures print `PAGED OVERLAY OK`: the base app reserves 8 pages
+  (5 base + 8 overlay window), loads overlay A, switches to B at the same
+  window address, then swaps cached A back; logical code is 5 + 8 + 8 = 21
+  pages (84 KB) while only 13 of the 16 arena pages are reserved. Seed
+  `paged-ovl-{a,b}-{arm,riscv}.elf` alongside the overlay main apps.
 - `code stats` shows `Code Arena : 16 pages (64 KB)`, with `stubbed 0
   resident 0` and `free 16` after exit; `code limit 4` causes `evictions` >
   0 during a multi-page fixture run (LRU eviction/refill).
@@ -987,17 +999,20 @@ Expected:
   - WeAct ARM / RISC-V: `TLB Frames 160 KB (40/40)` / `128 KB (30/30)`,
     `Proc Pool 96 KB` / `56 KB`, `Code Arena 64 KB`.
 - `flash check` reports `OK`; it verifies the per-page CRC-32 manifests in
-  persistent `dyn-share-objhdr-v4` app-store entries.
+  persistent `dyn-share-objhdr-v5` app-store entries (including overlay
+  entries).
 - With `code_arena_kb = 0` (off), `codetest` and `code` print a disabled
   message and `UNIX_CODE_PAGED` apps run through the ordinary loader/cache
-  path; the code-VMEM host test still passes 164/164.
+  path; the code-VMEM host test still passes 191/191.
 
 **Hardware results recorded for this branch:** on a standard 4 MB Pico 2
 board, both ARM and RISC-V roots (with `code_arena_kb = 64`) ran the native
-and guest `paged-*.elf` / `paged-main-*.elf` fixtures, cached entry reuse,
+and guest `paged-*.elf` / `paged-main-*.elf` fixtures, native and guest
+`paged-overlay-*.elf` overlay fixtures (A/B/cached-A switching, guest
+overlay Flash write accepted through the RPC park loop), cached entry reuse,
 `code limit 4` LRU eviction/refill, paged `wait`/kill cleanup, and
 `flash check` CRC verification; `mux.py --test` was 19/19 and
-`test-shell.py` 52/52 with the four paged fixtures on both roots.
+`test-shell.py` 54/54 with all ten fixtures on both roots.
 
 ## 7.6 Files without reflashing
 
@@ -1152,12 +1167,13 @@ every limit:
   code runs XIP from flash (slower on XIP-cache miss than SRAM) and cannot
   run from VRAM.
 - **Validation:** Linux host gate 42 passed / 0 failed (including `huge`);
-  portable code-VMEM host test `make -C tests/code-vmem test` 164/164.
+  portable code-VMEM host test `make -C tests/code-vmem test` 191/191.
   On a WeAct RP2350B (16 MB flash), all four profile/root images boot and
   pass `mux.py --test` 19/19 and `test-shell.py` 46/46 (52/52 when the four
-  paged fixtures are seeded); with `code_arena_kb = 64` on a Pico 2 board
-  the native/guest paged fixtures, cached reuse, LRU eviction/refill, paged
-  kill cleanup and `flash check` page CRCs all passed. Optional `huge`
+  paged fixtures are seeded, 54/54 with the overlay fixtures too); with
+  `code_arena_kb = 64` on a Pico 2 board the native/guest paged and overlay
+  fixtures, cached reuse, LRU eviction/refill, paged kill cleanup and
+  `flash check` page CRCs all passed. Optional `huge`
   fixture source is in `tests/rp2350-unix-mixt/huge/` (8,000 functions +
   32,768-word table; loaded ~306,944 B ARM / 363,614 B RISC-V; file
   587,388 B / 687,192 B). **It is not in the default 58-file seed, so a

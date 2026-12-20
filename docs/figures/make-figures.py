@@ -118,7 +118,7 @@ def mem_sram():
         ("0x20045000", 82, "os", ["other .bss + s_procs 169,348 B:", "48 x 2 KB page tables (96 KB), code stage,", "32 KB bitmap, stacks, cache state"]),
         ("0x2006E588", 30, "os", ["µOS++ heap 32 KB", "(.heap in unix.ld)"]),
         ("0x20076588", 22, "os", ["boot stack 8 KB"]),
-        ("0x20078588", 30, "free", ["free 14,968 B", "to 0x2007C000"]),
+        ("0x20078658", 30, "free", ["free 14,760 B", "to 0x2007C000"]),
         ("0x2007C000", 29, "guest", ["rv_sup.bin 8 KB slot", "uses 5,676 B; 4 KB gap"]),
         ("0x2007F000", 27, "guest", ["mailbox 1 KB + rv_sup stack 3 KB", "top 0x20080000"]),
         ("0x20080000", 18, "free", ["last 8 KB unused"]),

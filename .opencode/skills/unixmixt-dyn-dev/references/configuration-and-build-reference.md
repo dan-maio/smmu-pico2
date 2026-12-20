@@ -89,8 +89,8 @@ uppercase defines in `<build>/gen/os_config.h` and decimal `CFG_<KEY>`.
   ≥4 KB when app cache is on without PSRAM.
 - Linker asserts: kernel image end ≤ `app_store_base`; ARM `.rv_sup_xip` at
   `0x102F0000` fits before app store; RISC-V µOS++ heap ≥46 KB.
-- Current image ends (default 58 seeds): `pico2` ARM `0x100efb98`, RV
-  `0x10101fc8`; `weact-rp2350` ARM `0x100f08a4`, RV `0x10102c98`.
+- Current image ends (default 58 seeds): `pico2` ARM `0x100f17a8`, RV
+  `0x10103f18`; `weact-rp2350` ARM `0x100f250c`, RV `0x10104bd8`.
   `rv_sup_xip` slot `0x102F0000`–`0x10300000`.
 
 ## 4. CMake options (`CMakeLists.txt`)
@@ -148,8 +148,8 @@ ISA flags:
   RV. `rv_sup.bin` 5,676 B at `0x2007C000` (8 KB slot; entry `0x2007C200`),
   `rv_sup_xip.bin` 33,864 B at `0x102F0000`; `arm_sup.bin` ~19 KB (19,004 B
   pico2 / 19,012 B WeAct) at `0x2007A000` (20 KB slot); mailbox
-  `0x2007F000`; guest stack top `0x20080000`. ARM spare 14,968 B (`pico2`,
-  `__StackTop 0x20078588`) / 12,560 B (WeAct, `0x20078EF0`); RV µOS++ heap
+  `0x2007F000`; guest stack top `0x20080000`. ARM spare 14,760 B (`pico2`,
+  `__StackTop 0x20078658`) / 12,256 B (WeAct, `0x20079020`); RV µOS++ heap
   51,264 B (pico2, `0x2006D7C0`–`0x2007A000`) / 59,296 B (WeAct,
   `0x2006B860`–`0x2007A000`), link assert ≥46 KB.
 - **SRAM arena/tables:** shared `s_sram` storage
@@ -213,6 +213,7 @@ ISA flags:
 - Host tools: `mux.py` split TUI/PTY/`--test` (19/19 on WeAct),
   `term.py`, `xfer.py` (CRC32 push/pull/cmd, baud bounce), `test-shell.py`
   (46/46 default 58 seeds; 52/52 when the four paged fixtures are seeded;
+  54/54 with the overlay fixtures too;
   checks help/commands/FAT32/`shm_cpp`/`shx`+14 shared-library apps/vtest/
   line editing/SHM `0x61f00000`/free frames 40 Pico 2 ARM, 32 Pico 2 RV,
   40 WeAct ARM, 30 WeAct RV with 64 KB code arena; paged fixture runs,
@@ -221,13 +222,13 @@ ISA flags:
 
 ## 8. Flash/SD/persistence and source ownership
 
-- **Flash `pico2` (4 MB):** kernel ~0.94/1.02 MB ends `0x100efb98` /
-  `0x10101fc8`; `rv_sup_xip` slot `0x102F0000`; 1 MB store
+- **Flash `pico2` (4 MB):** kernel ~0.94/1.02 MB ends `0x100f17a8` /
+  `0x10103f18`; `rv_sup_xip` slot `0x102F0000`; 1 MB store
   `0x10300000`–`0x103FFFFF`: two 16 KB directory copies (253 usable entries,
   CRC superblocks), extents for streamed `FK_APP`/`FK_LIBSHARE`, raw
   `.lib` copies (`FK_LIBFILE`), last 4 KB scratch; `flash_data_files=0`.
-- **Flash `weact-rp2350` (16 MB):** kernel ends `0x100f08a4` /
-  `0x10102c98`; same `rv_sup_xip`; 12 MB store `0x10400000`–`0x10FFFFFF`
+- **Flash `weact-rp2350` (16 MB):** kernel ends `0x100f250c` /
+  `0x10104bd8`; same `rv_sup_xip`; 12 MB store `0x10400000`–`0x10FFFFFF`
   with app cache, `.lib` cache, shared units and `FK_DATA` data files.
 - Both: `flash_app_cache=1` (SCL patch 0007), cached code XIP, globals in
   24 KB SRAM cache region, `.unix_share` fixed-VA at `0x61B00000`–`0x61EFFFFF`;

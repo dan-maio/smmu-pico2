@@ -34,9 +34,9 @@
 <line x1="136.0" y1="342.0" x2="140.0" y2="342.0" stroke="#888" stroke-width="1"/>
 <text x="290.0" y="356.7" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="10.5" text-anchor="middle" font-weight="bold" fill="#222">boot stack 8 KB</text>
 <rect x="140.0" y="364.0" width="300.0" height="30.0" rx="0" fill="#f4f4f4" stroke="#9a9a9a" stroke-width="1.2" stroke-dasharray="5 3"/>
-<text x="134.0" y="368.0" font-family="DejaVu Sans Mono, Menlo, monospace" font-size="10.5" text-anchor="end" font-weight="normal" fill="#444">0x20078588</text>
+<text x="134.0" y="368.0" font-family="DejaVu Sans Mono, Menlo, monospace" font-size="10.5" text-anchor="end" font-weight="normal" fill="#444">0x20078658</text>
 <line x1="136.0" y1="364.0" x2="140.0" y2="364.0" stroke="#888" stroke-width="1"/>
-<text x="290.0" y="376.1" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="10.5" text-anchor="middle" font-weight="bold" fill="#222">free 14,968 B</text>
+<text x="290.0" y="376.1" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="10.5" text-anchor="middle" font-weight="bold" fill="#222">free 14,760 B</text>
 <text x="290.0" y="389.2" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="10.5" text-anchor="middle" font-weight="normal" fill="#222">to 0x2007C000</text>
 <rect x="140.0" y="394.0" width="300.0" height="29.0" rx="0" fill="#e8dff5" stroke="#7a5aa8" stroke-width="1.2"/>
 <text x="134.0" y="398.0" font-family="DejaVu Sans Mono, Menlo, monospace" font-size="10.5" text-anchor="end" font-weight="normal" fill="#444">0x2007C000</text>

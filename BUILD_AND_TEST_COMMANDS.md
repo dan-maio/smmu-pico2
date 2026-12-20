@@ -160,25 +160,27 @@ The portable code-VMEM core is host-tested with:
 
 ```sh
 make -C tests/code-vmem test
-# code-vmem host test: 164 checks, 0 failed
+# code-vmem host test: 191 checks, 0 failed
 ```
 
-Build the page-separated paged fixtures for both ISAs (needed for paged
-board tests):
+Build the page-separated paged and Level-2A overlay fixtures for both ISAs:
 
 ```sh
 make -C tests/rp2350-unix-mixt/paged all
-# paged-arm.elf, paged-riscv.elf, paged-main-arm.elf, paged-main-riscv.elf
+# paged-{arm,riscv}.elf, paged-main-{arm,riscv}.elf,
+# paged-overlay-{arm,riscv}.elf, paged-ovl-{a,b}-{arm,riscv}.elf
 ```
 
 Seed them with `--app` on `shell.sh`, e.g.:
 
 ```sh
-./shell.sh --root arm --test \
-  --app "$(pwd)/tests/rp2350-unix-mixt/paged/paged-arm.elf" \
-  --app "$(pwd)/tests/rp2350-unix-mixt/paged/paged-main-arm.elf" \
-  --app "$(pwd)/tests/rp2350-unix-mixt/paged/paged-riscv.elf" \
-  --app "$(pwd)/tests/rp2350-unix-mixt/paged/paged-main-riscv.elf"
+PAGED="$(pwd)/tests/rp2350-unix-mixt/paged"
+APPS="--app $PAGED/paged-arm.elf --app $PAGED/paged-riscv.elf \
+      --app $PAGED/paged-main-arm.elf --app $PAGED/paged-main-riscv.elf \
+      --app $PAGED/paged-overlay-arm.elf --app $PAGED/paged-overlay-riscv.elf \
+      --app $PAGED/paged-ovl-a-arm.elf --app $PAGED/paged-ovl-b-arm.elf \
+      --app $PAGED/paged-ovl-a-riscv.elf --app $PAGED/paged-ovl-b-riscv.elf"
+./shell.sh --root arm --test $APPS
 ```
 
 With `code_arena_kb = 64`, the boot/shell can be checked manually with:
@@ -192,6 +194,10 @@ exec paged-riscv.elf
 wait
 exec paged-main-arm.elf
 wait
+exec paged-overlay-arm.elf
+wait
+exec paged-overlay-riscv.elf
+wait
 code limit 4
 exec paged-main-arm.elf
 wait
@@ -200,12 +206,16 @@ flash check
 ```
 
 Expected: `codetest` prints `page-in=OK value=42 loads=1 faults=1 free=OK`;
-paged fixtures print `PAGED OK` / `PAGED MAIN OK`; `code limit 4` makes
+paged fixtures print `PAGED OK` / `PAGED MAIN OK`; overlay fixtures print
+`PAGED OVERLAY OK` (base 5 pages + 8-page overlay window; overlays A/B are
+8 pages each, 21 logical pages > the 16-page arena); `code limit 4` makes
 `code stats` show `evictions` > 0; `free` shows `Code Arena` back at 0 KB
 used/free 16 pages after exit; `flash check` verifies the per-page CRC
-manifests and reports OK. `test-shell.py` automatically runs the four paged
-fixtures, an LRU eviction check and a paged kill/arena-free check when
-they are on the card (52 checks total).
+manifests (including overlay entries) and reports OK. `test-shell.py`
+automatically runs the four paged fixtures, an LRU eviction check and a
+paged kill/arena-free check when they are on the card (52 checks), plus the
+native/guest overlay checks when the six overlay files are present (54
+checks total).
 
 # 4. Automated board tests
 

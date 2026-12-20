@@ -120,9 +120,9 @@ converted to uppercase defines in `<build>/gen/os_config.h` and decimal
   - ARM `.rv_sup_xip` at `0x102F0000` fits before `app_store_base`;
   - RISC-V µOS++ heap ≥ 46 KB.
 - Current image ends (default 58 seeds):
-  - `pico2`: ARM `0x100efb98`, RISC-V `0x10101fc8`;
+  - `pico2`: ARM `0x100f17a8`, RISC-V `0x10103f18`;
     `rv_sup_xip` slot `0x102F0000`–`0x10300000`.
-  - `weact-rp2350`: ARM `0x100f08a4`, RISC-V `0x10102c98`.
+  - `weact-rp2350`: ARM `0x100f250c`, RISC-V `0x10104bd8`.
 
 ## 4. CMake options (`CMakeLists.txt`)
 
@@ -228,10 +228,10 @@ ISA flags:
   to 4 regions). Keep multi-KB buffers in VRAM via `mmap`/`sys_vmalloc`,
   not stack/heap.
 - **Flash:** pico2 4 MB `0x10000000`–`0x103FFFFF`, kernel image ends
-  `0x100efb98` (ARM) / `0x10101fc8` (RV), `rv_sup_xip` slot
+  `0x100f17a8` (ARM) / `0x10103f18` (RV), `rv_sup_xip` slot
   `0x102F0000`–`0x10300000`, app store `0x10300000`–`0x103FFFFF` (1 MB).
-  WeAct 16 MB `0x10000000`–`0x10FFFFFF`, kernel ends `0x100f08a4` /
-  `0x10102c98`, app store `0x10400000`–`0x10FFFFFF` (12 MB).
+  WeAct 16 MB `0x10000000`–`0x10FFFFFF`, kernel ends `0x100f250c` /
+  `0x10104bd8`, app store `0x10400000`–`0x10FFFFFF` (12 MB).
 - **SD:** Partition 1 FAT32 (4 MiB aligned, type 0x0C label RP2350DATA),
   Partition 2 optional raw swap 1 GB type 0x82 (cleaned at boot;
   `scripts/format-sdcard.sh /dev/sdX [swap_mib=1024]`, swap 16..1024 MiB).
@@ -242,12 +242,14 @@ ISA flags:
 ## 5.2 Code-VMEM runtime (no-PSRAM adaptation)
 
 - `tlb_smmu/code_vmem.c` + `include/tlb_smmu/code_vmem.h` host-tested by
-  `tests/code-vmem` (164 checks); compiled into the kernel from Flash XIP
+  `tests/code-vmem` (191 checks); compiled into the kernel from Flash XIP
   (outside `src/`).
 - `main.cpp` when `CODE_ARENA_PAGES > 0`: SRAM arena at
   `s_sram + kArenaBytes`, static `code_page_t` descriptors, 4 KB
   `s_code_stage`; Flash app-store backing with per-page CRC-32 manifests
-  (`dyn-share-objhdr-v4`), LRU eviction/refill, `codetest` and
+  (`dyn-share-objhdr-v5`), Level-2A overlays (`UNIX_CODE_OVERLAY`,
+  `.overlay_pages`, `sys_overlay_load`, `code_vmem_remap_pages`), LRU
+  eviction/refill, `codetest` and
   `code [info|stats|limit <n>|evict <pid> [page]|reset]`.
 - ARM `tlb_usagefault_hook` (`SHCSR.USGFAULTENA` in `tlb_mpu_install`);
   RISC-V `tlb_code_fault_rv` in `tlb_emulate_rv.c`; guests forward faults
@@ -374,7 +376,7 @@ reconfigure. `build/.flashed` stores `<profile> <root> <sha256>`.
   `flash_app_cache=1`, `flash_data_files=0` (`flash put`/data APIs disabled);
   cached globals live in the 24 KB SRAM cache region; the loader keeps a
   16 KB transient pool reserve while loading libraries.
-- **Flash weact (16 MB):** kernel ends `0x100f08a4`/`0x10102c98`, same
+- **Flash weact (16 MB):** kernel ends `0x100f250c`/`0x10104bd8`, same
   `0x102F0000` `rv_sup_xip`, 12 MB app store `0x10400000`–`0x10FFFFFF` for
   `FK_APP`, `FK_LIBUNIT`, `FK_LIBSHARE`, `FK_LIBFILE`, `FK_DATA`; cached
   code runs XIP, globals in 24 KB SRAM cache region; `flash put` data files

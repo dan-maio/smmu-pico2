@@ -82,14 +82,14 @@ sections; use their *as implemented* / *Implemented* notes.
   (40/32 × 4 KB frames idle), TLB floor 64 KB (16 frames); 48 page tables
   = 96 KB; 32 MB VRAM window; fixed shared-VA data window 4 MB
   `0x61B00000`–`0x61EFFFFF`; SHM at `0x61F00000` (1 MB); image ends ARM
-  `0x100efb98`, RV `0x10101fc8`; ARM spare 14,968 B; RV heap 51,264 B
+  `0x100f17a8`, RV `0x10103f18`; ARM spare 14,760 B; RV heap 51,264 B
   (link assert ≥46 KB).
 - **weact-rp2350:** 16 MB flash; app store **12 MB at `0x10400000`**,
   `flash_app_cache=1`, `flash_data_files=1`, `flash_libfile_cache=1`,
   `flash_cache_globals_kb=24`; 5 processes / 5 guest tasks; defaults
   12/6/3 KB; `uos_threads_per_proc=2`; configured pools 160 KB ARM / 120 KB RISC-V (effective 96/56 KB with the 64 KB code arena);
   arena 160 KB ARM / 120 KB RV (40/30 frames); same 48 tables/32 MB window;
-  image ends ARM `0x100f08a4`, RV `0x10102c98`; ARM spare 12,560 B; RV heap
+  image ends ARM `0x100f250c`, RV `0x10104bd8`; ARM spare 12,256 B; RV heap
   59,296 B.
 - **No hardware MMU:** `libtlb_smmu` traps the 32 MB window
   `0x60000000`–`0x61FFFFFF` via MPU (ARM)/PMP (RISC-V) and emulates
@@ -108,9 +108,12 @@ sections; use their *as implemented* / *Implemented* notes.
   `0x2007C000`, RISC-V RAM ends `0x2007A000`.
 - **Code-VMEM (no-PSRAM, `code_arena_kb=64`):** SRAM executable arena
   carved from top of `s_sram` (effective pools 96/64 KB pico2, 96/56 KB
-  WeAct); portable core `tlb_smmu/code_vmem.c` + host test 164 checks;
-  Flash app-store page backing (`dyn-share-objhdr-v4` per-page CRC
+  WeAct); portable core `tlb_smmu/code_vmem.c` + host test 191 checks;
+  Flash app-store page backing (`dyn-share-objhdr-v5` per-page CRC
   manifests), `UNIX_CODE_PAGED` fixtures `tests/rp2350-unix-mixt/paged/`,
+  Level-2A overlay support (`UNIX_CODE_OVERLAY`, `.overlay_pages`,
+  `sys_overlay_load`, guest `RV_RPC_OVERLAY_LOAD = 31`,
+  `code_vmem_remap_pages`; A/B fixtures 21 logical pages > 16-page arena),
   ARM UsageFault / RISC-V illegal-instruction hooks, guest
   `RV_RPC_CODE_FAULT`, LRU eviction/refill and `codetest`/`code` commands.
 - **Streamed flash app cache (both profiles):** SCL patch 0007 streams
@@ -250,7 +253,7 @@ make -C tests/rp2350-unix-mixt/host test
 Board serial: XV-Link/CMSIS-DAP; one program on port; `--mux` has split
 screen panes with independent scrollback; focus pane before sending keys;
 `--pty` uses Linux PTYs; close other serial readers. Validated on WeAct:
-`mux.py --test` 19/19, `test-shell.py` 46/46 default / 52/52 with paged fixtures on all four profile/root
+`mux.py --test` 19/19, `test-shell.py` 46/46 default / 52/52 with paged fixtures / 54/54 with overlay fixtures on all four profile/root
 combinations.
 
 ## 5. Fast troubleshooting

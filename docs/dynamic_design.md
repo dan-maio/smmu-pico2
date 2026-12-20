@@ -76,14 +76,14 @@ the decisions that were open at the time.
 | `s_procs[3]` (process table) | 2,628 B (876 B each; L1/VMA/L2 tables come from the shared 48-table SRAM pool, not PSRAM) | `max_procs` |
 | other `.bss` after `s_procs` (96 KB SRAM page-table pool `g_l2_sram`, 32 KB swap bitmap, Core 1/guest stacks, `tlb_g`, cache/store/loader state) | 155,040 B | source, 48 SRAM tables, `TLB_MAX_SWAP_SLOTS = 262144` (1 GB) |
 | µOS++ heap | 32 KB (`0x2006d358`–`0x20075358`) | `unix.ld` |
-| boot stack | 8 KB (`0x20075358`–`0x20078588`) | `unix.ld` |
-| spare to `rv_sup` slot | 14,968 B (`0x20078588`–`0x2007C000`) | link assertion / `unix.ld` |
+| boot stack | 8 KB (`0x20075358`–`0x20078658`) | `unix.ld` |
+| spare to `rv_sup` slot | 14,760 B (`0x20078658`–`0x2007C000`) | link assertion / `unix.ld` |
 | top reserve: `rv_sup` 8 KB slot (uses 5,676 B) at `0x2007C000`, 4 KB gap, mailbox 1 KB at `0x2007F000`, guest stack 3 KB | 16 KB (to `0x20080000`) | `rv_sup.ld`, `unix.ld`, `rv_bridge.h` |
 
 The 32 KB swap bitmap (1 bit per 4 KB slot, 1 GB max) stays in SRAM on the
 no-PSRAM profiles. On `weact-rp2350` the ARM root has the same 224 KB `s_sram` storage (160 KB usable arena + 64 KB code arena)
-(floor 64 KB + pool 160 KB), the same 24 KB cache globals, and 12,560 B
-spare (`__StackTop` `0x20078EF0`); `s_procs[5]` is 4,500 B because
+(floor 64 KB + pool 160 KB), the same 24 KB cache globals, and 12,256 B
+spare (`__StackTop` `0x20079020`); `s_procs[5]` is 4,500 B because
 `uos_threads_per_proc = 2` (900 B per ARM slot). The RISC-V roots have
 `s_sram` storage 192 KB on `pico2` (useful arena 128 KB = 32 frames idle; configured pool 128 KB minus 64 KB code arena = 64 KB effective) and
 184 KB on WeAct (useful arena 120 KB = 30 frames; added 64 KB code arena), the same 24 KB cache and 48 SRAM

@@ -53,8 +53,8 @@ without PSRAM.
 | Fixed shared-VA data window | **4 MB** `0x61B00000`–`0x61EFFFFF` | **4 MB** `0x61B00000`–`0x61EFFFFF` |
 | Default seed set | **58 files** (`APPS=all`) | **58 files** (`APPS=all`) |
 | PSRAM | none | none |
-| Image end (58 seeds) | ARM `0x100efb98`, RISC-V `0x10101fc8` | ARM `0x100f08a4`, RISC-V `0x10102c98` |
-| Link headroom | ARM spare `14,968 B`; RISC-V heap `51,264 B` (assert ≥46 KB) | ARM spare `12,560 B`; RISC-V heap `59,296 B` (assert ≥46 KB) |
+| Image end (58 seeds) | ARM `0x100f17a8`, RISC-V `0x10103f18` | ARM `0x100f250c`, RISC-V `0x10104bd8` |
+| Link headroom | ARM spare `14,760 B`; RISC-V heap `51,264 B` (assert ≥46 KB) | ARM spare `12,256 B`; RISC-V heap `59,296 B` (assert ≥46 KB) |
 
 Native app/worker threads are created with a one-shot placement hint for
 an idle online core (then immediately restored to `AFF=0+1`), so two apps
@@ -98,9 +98,10 @@ is used or required):
   `TLB Frames` (40/32 or 40/30), `Proc Pool` and `Code Arena`.
 - Portable core: `tlb_smmu/code_vmem.c` + `tlb_smmu/include/tlb_smmu/code_vmem.h`
   (flash-XIP, outside `src/`), host-tested by `tests/code-vmem`
-  (`make -C tests/code-vmem test`: **164 checks, 0 failed**). It provides
+  (`make -C tests/code-vmem test`: **191 checks, 0 failed**). It provides
   contiguous spans, trap-stub fill, the fault state machine, BUSY retry,
-  LRU eviction/pinning/`can_evict`, mixed ISA and CRC-32.
+  LRU eviction/pinning/`can_evict`, explicit overlay-window page remapping
+  (`code_vmem_remap_pages`), mixed ISA and CRC-32.
 - OS integration in `tests/rp2350-unix-lite/main.cpp` (compiled when
   `CODE_ARENA_PAGES > 0`): ARM `tlb_usagefault_hook` (UsageFault vector
   override + `SHCSR.USGFAULTENA` enabled in `tlb_mpu_install`) and RISC-V
@@ -111,16 +112,35 @@ is used or required):
 - `UNIX_CODE_PAGED` (`unix_abi.h`, flag `1 << 1`) selects a single-module
   app with the page-separated layout. The first `exec` stream-links it for
   an arena span into a persistent Flash `FK_APP` extent
-  (`dyn-share-objhdr-v4`) with per-page CRC-32 manifests; later runs reuse
+  (`dyn-share-objhdr-v5`) with per-page CRC-32 manifests; later runs reuse
   the cached entry/span. Fixed RO pages are resident/pinned; RX pages are
   trap-stubbed and page in from Flash through the 4 KB SRAM staging buffer;
   globals live in the 24 KB SRAM cache-globals region. `flash check`
   verifies the page CRC manifests.
+- **Level-2A explicit overlays (code bigger than the arena):**
+  `UNIX_APP_NEEDS` version 2 adds `.overlay_pages`; a paged main app
+  reserves that many trailing pages of its span as a fixed overlay window
+  (main pages + overlay window must fit the 16-page arena). Overlay ELF
+  files are flagged `UNIX_CODE_OVERLAY` (`1 << 2`), are self-contained
+  read-only page-separated code/rodata, and all link for the same overlay
+  window base. `sys->overlay_load(name)` (new `unix_api_t` slot, libunix
+  `sys_overlay_load`, guest RPC `RV_RPC_OVERLAY_LOAD = 31`) links/caches the
+  overlay in its own Flash `FK_APP` entry (overlay marker + per-page CRC
+  manifests), remaps the window with `code_vmem_remap_pages`, installs fixed
+  pages resident, and returns the overlay entry. Reloading replaces the
+  previous overlay; old overlay pointers become invalid. Guest overlay loads
+  park inside the supervisor RPC wait loop when Core 0 needs XIP off for the
+  Flash write. The fixture reserves 5 base + 8 overlay-window pages and
+  switches two 8-page overlays A/B: 5 + 8 + 8 = 21 logical pages (84 KB)
+  > the 16-page / 64 KB arena.
 - Fixtures (`tests/rp2350-unix-mixt/paged/`, build with
   `make -C tests/rp2350-unix-mixt/paged all`): `paged-{arm,riscv}.elf`
-  direct `app_entry` (10 pages, 9 RX) and `paged-main-{arm,riscv}.elf`
+  direct `app_entry` (10 pages, 9 RX); `paged-main-{arm,riscv}.elf`
   normal libunix `main()`/crt0/puts (10 pages, 9 RX; optional `wait` mode
-  for kill testing). Both fit the 64 KB arena. Seed them with `--app`.
+  for kill testing); `paged-overlay-{arm,riscv}.elf` main app with an
+  8-page overlay window; and overlay A/B images
+  `paged-ovl-{a,b}-{arm,riscv}.elf` (8 pages each: 7 RX + 1 fixed rodata).
+  Seed them with `--app`.
 - Shell commands: `codetest` (native page-in probe) and
   `code [info|stats|limit <n>|evict <pid> [page]|reset]` (LRU limit,
   explicit eviction, timing/failure diagnostics). With
@@ -130,7 +150,9 @@ is used or required):
   RISC-V guest paged fixtures both print `PAGED OK` / `PAGED MAIN OK`,
   cached entries are reused, `code limit 4` triggers LRU eviction/refill
   (`evictions` > 0) and restores cleanly, kill frees the arena span, and
-  `flash check` reports OK. Host gates: `tests/code-vmem` 164/164 and
+  `flash check` reports OK. Native and guest overlay fixtures print
+  `PAGED OVERLAY OK` (load overlay A, B, then cached A again; all pages
+  return free after exit). Host gates: `tests/code-vmem` 191/191 and
   `tests/rp2350-unix-mixt/host` 42/42.
 
 ## Wiring (standard Pico 2, `pico2` profile)
@@ -306,13 +328,13 @@ cmake --build --preset weact-riscv -j4
 Images:
 
 - Pico 2 ARM: `build/arm/rp2350-unix-lite.elf` — image used through
-  `0x100efb98`, with `rv_sup_xip` separately at `0x102F0000`
+  `0x100f17a8`, with `rv_sup_xip` separately at `0x102F0000`
 - Pico 2 RISC-V: `build/riscv/rp2350-unix-mixt-rv.elf` — image used through
-  `0x10101fc8`
+  `0x10103f18`
 - WeAct ARM: `build/weact-arm/rp2350-unix-lite.elf` — image used through
-  `0x100f08a4`
+  `0x100f250c`
 - WeAct RISC-V: `build/weact-riscv/rp2350-unix-mixt-rv.elf` — image used
-  through `0x10102c98`
+  through `0x10104bd8`
 
 ## Flash with OpenOCD
 
@@ -430,16 +452,18 @@ python3 tests/rp2350-unix-mixt/test-shell.py /dev/ttyACM0 --mat  # include mat
 Code-VMEM host test and paged fixtures:
 
 ```sh
-make -C tests/code-vmem test                 # 164 checks, 0 failed
-make -C tests/rp2350-unix-mixt/paged all     # paged-arm/riscv, paged-main-arm/riscv
+make -C tests/code-vmem test                 # 191 checks, 0 failed
+make -C tests/rp2350-unix-mixt/paged all     # paged-*, paged-main-*, paged-overlay-*, paged-ovl-{a,b}-*
 ```
 
-Seed the four fixtures with `--app` as in `BUILD_AND_TEST_COMMANDS.md` §2.1;
-`test-shell.py` then adds their native/guest runs, LRU eviction/refill and
-paged kill checks (52 checks total). Manual shell checks: `codetest`,
-`code [info|stats|limit <n>|evict <pid> [page]|reset]`, `free` (Code Arena
-row), `exec paged-arm.elf` / `exec paged-riscv.elf` / `exec paged-main-*.elf`
-and `flash check`.
+Seed the four paged fixtures (or all ten including overlays) with `--app` as
+in `BUILD_AND_TEST_COMMANDS.md` §2.1; `test-shell.py` then adds their
+native/guest runs, LRU eviction/refill, paged kill and (when the overlay
+files are present) both overlay-window runs (52 checks with the four paged
+fixtures, 54 with the six overlay fixtures too). Manual shell checks:
+`codetest`, `code [info|stats|limit <n>|evict <pid> [page]|reset]`, `free`
+(Code Arena row), `exec paged-arm.elf` / `exec paged-main-*.elf` /
+`exec paged-overlay-*.elf` and `flash check`.
 
 `test-shell.py` reads the active profile's frame count and window from
 `free` on the board, then checks the shell, FAT32 file commands, `vtest`
@@ -448,8 +472,9 @@ and `flash check`.
 RISC-V with the 64 KB code arena), SHM at `0x61f00000`, `shm_cpp`, all 14
 shared-library test apps (`sa`, `sb`, `sh-cppsh`, `cb`, `shx`, `myl`, `pc`
 for both ISAs), and — when the paged fixtures are on the card — their
-native/guest runs, LRU eviction/refill and paged kill (`test-shell.py`
-52 checks with all four fixtures). `--mat`
+native/guest runs, LRU eviction/refill, paged kill and the native/guest
+overlay-window fixture runs (`test-shell.py` 52 checks with the four paged
+fixtures, 54 with the overlay fixtures too). `--mat`
 additionally waits for the mat/smp_mat solvers (up to 300 s each).
 `mux.py --test` covers dynamic PTY windows, SHM IPC, keyboard input and
 kill/reap, and checks all frames are free dynamically.
@@ -510,10 +535,13 @@ Raspberry Pi Debug Probe (CMSIS-DAP) and the external SPI0 microSD adapter:
   RP2350 UART/SD pins and flash layout in the first 4 MB). On a standard
   **Pico 2 (4 MB)** board with `code_arena_kb = 64` the ARM and RISC-V roots
   both ran `codetest` (`page-in=OK value=42 loads=1 faults=1 free=OK`), all
-  four paged fixtures (native and guest, `PAGED OK`/`PAGED MAIN OK`), cached
-  entry reuse, `code limit 4` LRU eviction/refill (`evictions > 0`, clean
-  arena after exit), paged `wait`/kill cleanup and `flash check` CRC OK;
-  RISC-V `test-shell.py` passed 52/52 with the four fixtures.
+  four paged fixtures (native and guest, `PAGED OK`/`PAGED MAIN OK`), both
+  overlay fixtures (native and guest, `PAGED OVERLAY OK`, A/B/A switching
+  with 21 logical pages in a 16-page arena), cached entry reuse, `code limit
+  4` LRU eviction/refill (`evictions > 0`, clean arena after exit), paged
+  `wait`/kill cleanup and `flash check` CRC OK; `mux.py --test` passed 19/19
+  and `test-shell.py` 54/54 on both ARM and RISC-V roots with all ten paged
+  and overlay fixtures seeded.
 
 ## Files changed in this port
 
