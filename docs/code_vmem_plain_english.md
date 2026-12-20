@@ -97,6 +97,165 @@ programs use the normal flash-running mode, which can use the full app store
 program with `UNIX_CODE_PAGED`; the fixtures are in
 `tests/rp2350-unix-mixt/paged/` and fit in 10 pages each.
 
+## What the OS does when a big app loads and runs
+
+Here is the whole journey from typing `exec bigapp.elf` to cleanup.
+
+### 1. `exec` picks a free process slot and reads the file
+
+The shell:
+
+1. Looks for a free process slot (`pico2`: up to 3, `weact-rp2350`: up to 5).
+2. Reads the `.elf` file directly from the SD card.
+3. Reads the app's declarations (`UNIX_APP_NEEDS`) for stack, heap, thread
+   stack and special flags.
+4. Checks the file's CPU type:
+   - same CPU as the root → runs as a normal local app;
+   - other CPU → runs as a guest on the second core.
+
+### 2. It looks in the flash app store first
+
+The OS keeps a copy of already-linked apps in a reserved part of flash:
+
+- `pico2`: 1 MB,
+- `weact-rp2350`: 12 MB.
+
+It checks whether this exact file is already there:
+
+- same name,
+- same size,
+- same contents checksum,
+- same CPU type,
+- same OS build.
+
+If found, it reuses that copy. If not, it links the app and writes a new copy
+into flash.
+
+The flash copy is written through a small directory with checksums, so a
+power loss during writing does not corrupt the store. Only one copy of an app
+runs from flash at a time; a second copy falls back to another loading path.
+
+### 3. For a normal big app: code goes to flash, data goes to fast memory
+
+On the normal path:
+
+- The **instructions and constants** are linked directly for their flash
+  address and written into the flash app store. They are not copied into
+  RAM. The CPU runs them straight from flash.
+- The **writable data** (initial values of variables) is copied into a
+  24 KB shared block in fast SRAM. This is called the cache-data area.
+- The **heap and main stack** are taken from the shared SRAM pool as
+  separate blocks. Their sizes come from the app's declaration or the profile
+  defaults (`pico2`: 4 KB heap + 8 KB stack; `weact-rp2350`: 6 KB heap +
+  12 KB stack).
+- A second thread, if the app creates one, gets another small stack block
+  from the pool when needed.
+
+So a big program can have a lot of code because the code stays in flash. Its
+live data must fit in the 24 KB shared data area, and its heap and stack must
+fit in the SRAM pool.
+
+If the app cannot use the shared data area, the OS has a fallback: it loads
+the whole app into one large block of the SRAM pool. That is much more limited
+because RAM is small.
+
+### 4. For a paged app: code is split into 4 KB pieces
+
+If the app is built in the special paged layout (`UNIX_CODE_PAGED`), the OS
+does something different.
+
+The code arena is 64 KB of fast SRAM, divided into 16 boxes of 4 KB. The OS:
+
+1. Links the app's code for a position inside this arena.
+2. Stores the resulting code pages in a flash app-store entry, together with
+   a checksum for each 4 KB piece.
+3. Reserves a span of arena pages for this app. At most 16 pages fit because
+   the whole arena is 64 KB.
+4. Copies fixed read-only data pages into the arena and keeps them
+   permanently.
+5. Fills the executable code pages with stop markers instead of real code.
+6. Puts the app's variables in the 24 KB shared data area, and its heap and
+   stack in the SRAM pool.
+
+The app's code span must stay within the 16 available pages. That is the
+current limit for a paged app. Normal flash-running apps do not have that
+64 KB code limit; they can use the whole app store.
+
+### 5. Starting the app
+
+The OS then starts the app:
+
+- local app → creates one thread with the app's stack and calls its entry
+  point;
+- guest app → puts the app's details in the mailbox and wakes the guest
+  supervisor on the second core.
+
+From the app's point of view, it is just a normal program starting.
+
+### 6. While a normal big app runs
+
+The CPU fetches instructions directly from flash. That is slower than fast
+SRAM when the small flash cache misses, but it means huge instruction lists
+do not have to fit in RAM.
+
+When the app uses memory, the OS still manages it:
+
+- ordinary variables, heap and stack are in SRAM;
+- large virtual-memory areas (`mmap`, very large allocations) are backed by
+  the software memory manager;
+- when that manager runs out of SRAM frames, dirty pages are written to the
+  SD-card swap area, and read back when needed;
+- code never runs from that virtual-memory area; only data can live there.
+
+### 7. While a paged app runs
+
+The first time the CPU reaches a code page that still has a stop marker:
+
+1. The CPU traps.
+2. The OS sees which app and page is missing.
+3. If another core is already loading that page, it briefly waits and tries
+   again.
+4. Otherwise it copies the 4 KB piece from flash through a small staging
+   buffer into the arena page.
+5. It updates the instruction-fetch state.
+6. It marks the page as loaded and retries the same instruction.
+
+When the page is loaded, it runs at normal speed until another unloaded page
+is reached.
+
+If the app has a resident-page limit set with `code limit`, the OS may first
+throw out the least-recently-used code page of that app, then load the new
+one. Fixed pages are never thrown out. If the app is a guest, the guest asks
+the main core to do the load, because the main core owns the flash store and
+arena.
+
+### 8. When the app ends or is killed
+
+The OS cleans up:
+
+- closes its terminal;
+- destroys its address space and frees its SRAM frames and swap slots;
+- frees its heap, stack and second-thread stack blocks;
+- frees its code-arena pages, so they return to the free pool;
+- frees its saved code/backing information;
+- removes its process-table entry.
+
+The cached copy in flash is normally kept for the next run. It is only
+removed when the store needs room, when you clear/remove it, or when the OS
+build changes and the entry is stale.
+
+### The short version
+
+- **Normal big app:** stream-link it once into flash, keep code in flash,
+  put variables in the 24 KB data area and heap/stack in SRAM; then run
+  directly from flash.
+- **Paged app:** keep code in flash as 4 KB pieces, put a 16-page (64 KB)
+  workbench in fast SRAM, load pieces when first used, throw out old pieces
+  when needed, and keep checksums so bad flash data is caught.
+- **OS job during the whole time:** find/cache the app, link it, allocate
+  memory, start it on the right core, handle missing code pieces or data
+  pages, and clean everything up on exit or kill.
+
 ## Quick checks
 
 ```text
