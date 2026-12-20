@@ -1638,7 +1638,7 @@ or a base register to indirect to per-slot addresses:
   5/7). The SMMU does not turn VRAM into executable memory.
 - **It uses SRAM frames / swap for library data.** Every touched 4 KB
   library data page in every process takes an SRAM frame from the shared
-  arena (with TLB and process pool; 224/192 KB `pico2`, 224/184 KB WeAct);
+  arena (with TLB and process pool; 160/128 KB usable `pico2`, 160/120 KB usable WeAct);
   dirty pages are evicted to SD swap (upstream: PSRAM/SD), and page
   faults can evict other pages/frames. Note the 24 KB SRAM cache-globals
   region is separate on no-PSRAM. The shared initial template is one
@@ -1848,7 +1848,7 @@ no-PSRAM `pico2` and `weact-rp2350` profiles) on top of the dyn branch:
   passes 42/42; all four CMake presets (`arm`, `riscv`, `weact-arm`,
   `weact-riscv`) build; WeAct RP2350B validation boots all four
   profile/root images and passes `mux.py --test` (19/19) and
-  `test-shell.py` (44/44 each) with the default 58 seeds (no dedicated
+  `test-shell.py` (46/46 each) with the default 58 seeds (no dedicated
   trap-cost timing benchmark yet; `huge` is optional, not default seeded).
 
 **Remaining limits in this implementation:** the initial data image of

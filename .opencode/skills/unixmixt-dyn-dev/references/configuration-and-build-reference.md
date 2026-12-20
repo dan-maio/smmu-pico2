@@ -57,6 +57,7 @@ uppercase defines in `<build>/gen/os_config.h` and decimal `CFG_<KEY>`.
 | `sram.sram_pool_kb_riscv` | 128 | 120 | RISC-V root pool |
 | `sram.l2_tables` | 48 | 48 | SRAM 2 KB page tables (96 KB total; 32 window + L1/VMA) |
 | `sram.vram_window_mb` | 32 | 32 | VRAM window MB |
+| `sram.code_arena_kb` | 64 | 64 | SRAM code-VMEM arena carved from `s_sram` top (0..512, multiple of 4) |
 | `guest.guest_max_tasks` | 3 | 5 | mailbox guest tasks (`max_procs..11`) |
 | `psram.*` | `0x11080000`, 512, 32, 96, `0x11100000`, 64, 512, 1024 | same | retained for schema/validation; **unused** (`PICO2_NO_PSRAM=1`) |
 | `flash.flash_base` | `"0x10000000"` | same | XIP flash base |
@@ -73,20 +74,23 @@ uppercase defines in `<build>/gen/os_config.h` and decimal `CFG_<KEY>`.
 - `SRAM_POOL_KB` = ARM/RISC-V key for root; `VRAM_WINDOW_SIZE = VRAM_WINDOW_MB
   * 1024 * 1024`; `TLB_MAX_THREAD_BINDS = max_procs * (2 +
   uos_threads_per_proc)` = 9 `pico2` / 20 WeAct (≤64);
-  `DL_EXIDX_MAX = max(16, 4*max_procs)` = 16 / 20.
+  `DL_EXIDX_MAX = max(16, 4*max_procs)` = 16 / 20;
+  `CODE_ARENA_PAGES = code_arena_kb / 4` = 16; usable arena is
+  `(frames_kb + sram_pool_kb)*1024 - code_arena_kb*1024`.
 - PSRAM-derived defines still emitted for schema compatibility:
   `PSRAM_HEAP_BASE`, `PSRAM_HEAP_ROOT_KB`, `TLB_PSRAM_SWAP_OFF` (unused).
 - Validation: pins 0..47; `max_procs ≥1`; `guest_max_tasks` 1..11 and
   ≥`max_procs`; `l2_tables` 1..256; `vram_window_mb ≤ l2_tables` and 2..256;
   frames multiple of 4/min ≤ frames; stacks 1..64 KB; thread-bind product
-  ≤64; pools multiple of 4 KB and ≥ defaults sum; PSRAM keys still within
-  their validation ranges; flash/app-store 4 KB aligned inside flash; cache
-  booleans 0/1; `flash_cache_globals_kb` multiple of 4 KB and ≥4 KB when app
-  cache is on without PSRAM.
+  ≤64; pools multiple of 4 KB and ≥ defaults sum; `code_arena_kb` multiple
+  of 4, 0..512 KB and leaves ≥ default app in both profile pools; PSRAM keys
+  still within their validation ranges; flash/app-store 4 KB aligned inside
+  flash; cache booleans 0/1; `flash_cache_globals_kb` multiple of 4 KB and
+  ≥4 KB when app cache is on without PSRAM.
 - Linker asserts: kernel image end ≤ `app_store_base`; ARM `.rv_sup_xip` at
   `0x102F0000` fits before app store; RISC-V µOS++ heap ≥46 KB.
-- Current image ends (default 58 seeds): `pico2` ARM `0x100ec22c`, RV
-  `0x100fde08`; `weact-rp2350` ARM `0x100ece20`, RV `0x100fea08`.
+- Current image ends (default 58 seeds): `pico2` ARM `0x100efb98`, RV
+  `0x10101fc8`; `weact-rp2350` ARM `0x100f08a4`, RV `0x10102c98`.
   `rv_sup_xip` slot `0x102F0000`–`0x10300000`.
 
 ## 4. CMake options (`CMakeLists.txt`)
@@ -144,15 +148,18 @@ ISA flags:
   RV. `rv_sup.bin` 5,676 B at `0x2007C000` (8 KB slot; entry `0x2007C200`),
   `rv_sup_xip.bin` 33,864 B at `0x102F0000`; `arm_sup.bin` ~19 KB (19,004 B
   pico2 / 19,012 B WeAct) at `0x2007A000` (20 KB slot); mailbox
-  `0x2007F000`; guest stack top `0x20080000`. ARM spare 19,624 B (`pico2`,
-  `__StackTop 0x20077358`) / 17,296 B (WeAct, `0x20077C70`); RV µOS++ heap
-  55,360 B (pico2, `0x2006C7C0`–`0x2007A000`) / 63,392 B (WeAct,
-  `0x2006A860`–`0x2007A000`), link assert ≥46 KB.
-- **SRAM arena/tables:** shared arena `(frames_kb+pool_kb)*1024`: `pico2`
-  224 KB ARM / 192 KB RV (56/48 frames idle), WeAct 224 KB ARM / 184 KB RV
-  (56/46); TLB floor 64 KB (16 frames); pools 160/128 KB pico2,
-  160/120 KB WeAct; 48 SRAM page tables = 96 KB; swap bitmap 32 KB;
-  SRAM cache-globals 24 KB.
+  `0x2007F000`; guest stack top `0x20080000`. ARM spare 14,968 B (`pico2`,
+  `__StackTop 0x20078588`) / 12,560 B (WeAct, `0x20078EF0`); RV µOS++ heap
+  51,264 B (pico2, `0x2006D7C0`–`0x2007A000`) / 59,296 B (WeAct,
+  `0x2006B860`–`0x2007A000`), link assert ≥46 KB.
+- **SRAM arena/tables:** shared `s_sram` storage
+  `(frames_kb+pool_kb)*1024`: `pico2` 224/192 KB, WeAct 224/184 KB; top
+  `code_arena_kb` = 64 KB is the SRAM code-VMEM arena, leaving usable
+  TLB/pool arena `pico2` 160 KB ARM / 128 KB RV (40/32 frames idle), WeAct
+  160 KB ARM / 120 KB RV (40/30); TLB floor 64 KB (16 frames); configured
+  pools 160/128 KB pico2, 160/120 KB WeAct (effective 96/64 and 96/56 KB);
+  48 SRAM page tables = 96 KB; swap bitmap 32 KB; SRAM cache-globals 24 KB;
+  code arena descriptors static + 4 KB `s_code_stage` staging buffer.
 - **VRAM:** 32 MB `0x60000000`–`0x61FFFFFF`: 27 MB private/general
   (`0x60000000`–`0x61AFFFFF`), 4 MB fixed shared-VA data window
   `0x61B00000`–`0x61EFFFFF` (`__unix_sys` page at `0x61B00000`, allocations
@@ -205,20 +212,22 @@ ISA flags:
   checked by `Verified OK`.
 - Host tools: `mux.py` split TUI/PTY/`--test` (19/19 on WeAct),
   `term.py`, `xfer.py` (CRC32 push/pull/cmd, baud bounce), `test-shell.py`
-  (44/44 on WeAct all four profiles with default 58 seeds; checks
-  help/commands/FAT32/`shm_cpp`/`shx`+14 shared-library apps/vtest/line
-  editing/SHM `0x61f00000`/free frames 56 ARM, 48 pico2 RV, 46 WeAct RV;
-  `--mat` adds solvers; optional `huge` pair if present).
+  (46/46 default 58 seeds; 52/52 when the four paged fixtures are seeded;
+  checks help/commands/FAT32/`shm_cpp`/`shx`+14 shared-library apps/vtest/
+  line editing/SHM `0x61f00000`/free frames 40 Pico 2 ARM, 32 Pico 2 RV,
+  40 WeAct ARM, 30 WeAct RV with 64 KB code arena; paged fixture runs,
+  `code limit 4` eviction and paged kill; `--mat` adds solvers; optional
+  `huge` pair if present).
 
 ## 8. Flash/SD/persistence and source ownership
 
-- **Flash `pico2` (4 MB):** kernel ~0.94/1.02 MB ends `0x100ec22c` /
-  `0x100fde08`; `rv_sup_xip` slot `0x102F0000`; 1 MB store
+- **Flash `pico2` (4 MB):** kernel ~0.94/1.02 MB ends `0x100efb98` /
+  `0x10101fc8`; `rv_sup_xip` slot `0x102F0000`; 1 MB store
   `0x10300000`–`0x103FFFFF`: two 16 KB directory copies (253 usable entries,
   CRC superblocks), extents for streamed `FK_APP`/`FK_LIBSHARE`, raw
   `.lib` copies (`FK_LIBFILE`), last 4 KB scratch; `flash_data_files=0`.
-- **Flash `weact-rp2350` (16 MB):** kernel ends `0x100ece20` /
-  `0x100fea08`; same `rv_sup_xip`; 12 MB store `0x10400000`–`0x10FFFFFF`
+- **Flash `weact-rp2350` (16 MB):** kernel ends `0x100f08a4` /
+  `0x10102c98`; same `rv_sup_xip`; 12 MB store `0x10400000`–`0x10FFFFFF`
   with app cache, `.lib` cache, shared units and `FK_DATA` data files.
 - Both: `flash_app_cache=1` (SCL patch 0007), cached code XIP, globals in
   24 KB SRAM cache region, `.unix_share` fixed-VA at `0x61B00000`–`0x61EFFFFF`;

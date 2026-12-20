@@ -70,7 +70,7 @@ endforeach ()
 # The checks: what the code relies on.
 foreach (_k UART_TX_PIN UART_RX_PIN LED_PIN
             FRAMES_KB FRAMES_MIN_KB MAX_PROCS DEFAULT_STACK_KB THREAD_STACK_KB UOS_THREADS_PER_PROC DEFAULT_HEAP_KB
-            SRAM_POOL_KB_ARM SRAM_POOL_KB_RISCV L2_TABLES VRAM_WINDOW_MB GUEST_MAX_TASKS APP_AREA_BASE APP_AREA_KB APP_AREA_ALIGN
+            SRAM_POOL_KB_ARM SRAM_POOL_KB_RISCV L2_TABLES VRAM_WINDOW_MB CODE_ARENA_KB GUEST_MAX_TASKS APP_AREA_BASE APP_AREA_KB APP_AREA_ALIGN
             APP_AREA_BLOCKS LIB_WINDOW_BASE LIB_WINDOW_KB LIB_AREA_KB PSRAM_HEAP_KB FLASH_BASE FLASH_MB
             APP_STORE_BASE APP_STORE_MB FLASH_APP_CACHE FLASH_DATA_FILES FLASH_LIBFILE_CACHE FLASH_CACHE_GLOBALS_KB)
   if (NOT DEFINED CFG_${_k})
@@ -124,6 +124,19 @@ foreach (_k SRAM_POOL_KB_ARM SRAM_POOL_KB_RISCV)
   math (EXPR _pm "${CFG_${_k}} % 4")
   _cfg_check ("${_k} must be a multiple of 4 and hold one app with the defaults (default_stack_kb + default_heap_kb + thread_stack_kb = ${_one} KB)" ${_pm} EQUAL 0 AND ${CFG_${_k}} GREATER_EQUAL ${_one})
 endforeach ()
+# Opt-in code-VMEM arena on no-PSRAM boards: carved from the shared SRAM
+# arena's pool budget (not PSRAM); must leave room for at least one app with
+# the profile defaults on both roots.
+math (EXPR _ca "${CFG_CODE_ARENA_KB} % 4")
+_cfg_check ("code_arena_kb must be a multiple of 4, 0 to 512 (SRAM code arena pages)" ${_ca} EQUAL 0 AND ${CFG_CODE_ARENA_KB} GREATER_EQUAL 0 AND ${CFG_CODE_ARENA_KB} LESS_EQUAL 512)
+if (CFG_CODE_ARENA_KB GREATER 0)
+  foreach (_k SRAM_POOL_KB_ARM SRAM_POOL_KB_RISCV)
+    math (EXPR _left "${CFG_${_k}} - ${CFG_CODE_ARENA_KB}")
+    _cfg_check ("code_arena_kb (${CFG_CODE_ARENA_KB} KB) must leave room in ${_k} for one app with the defaults (${_one} KB); ${_left} KB left" ${_left} GREATER_EQUAL ${_one})
+  endforeach ()
+endif ()
+math (EXPR CFG_CODE_ARENA_PAGES "${CFG_CODE_ARENA_KB} / 4")
+string (APPEND _defs "#define CODE_ARENA_PAGES ${CFG_CODE_ARENA_PAGES}u /* computed: code_arena_kb / 4 (SRAM code arena) */\n")
 math (EXPR _p2 "${CFG_APP_AREA_ALIGN} & (${CFG_APP_AREA_ALIGN} - 1)")
 _cfg_check ("app_area_align must be a power of two, at least 8" ${CFG_APP_AREA_ALIGN} GREATER_EQUAL 8 AND ${_p2} EQUAL 0)
 math (EXPR _ab "${CFG_APP_AREA_BASE} % ${CFG_APP_AREA_ALIGN}")

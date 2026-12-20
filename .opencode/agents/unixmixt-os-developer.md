@@ -68,17 +68,17 @@ Read the docs relevant to the change, remembering which are historical:
 - **pico2:** 4 MB flash, app store 1 MB `0x10300000`,
   `flash_app_cache=1`, `flash_data_files=0`, `flash_libfile_cache=1`,
   `flash_cache_globals_kb=24`; 3 processes/guest tasks; defaults 8/4/2 KB;
-  `uos_threads_per_proc=1`; pools 160/128 KB; arena 224 KB ARM / 192 KB RV
-  (56/48 frames idle; floor 64 KB); 48 page tables = 96 KB; 32 MB window,
+  `uos_threads_per_proc=1`; configured pools 160/128 KB (effective 96/64 KB with the 64 KB code arena); arena 160 KB ARM / 128 KB RV
+  (40/32 frames idle; floor 64 KB); 48 page tables = 96 KB; 32 MB window,
   fixed shared-VA 4 MB `0x61B00000`–`0x61EFFFFF`, SHM `0x61F00000`;
-  image ends ARM `0x100ec22c`, RV `0x100fde08`; ARM spare 19,624 B; RV heap
-  55,360 B (assert ≥46 KB).
+  image ends ARM `0x100efb98`, RV `0x10101fc8`; ARM spare 14,968 B; RV heap
+  51,264 B (assert ≥46 KB).
 - **weact-rp2350:** 16 MB flash, app store 12 MB `0x10400000`,
   `flash_app_cache=1`, `flash_data_files=1`, `flash_libfile_cache=1`,
   `flash_cache_globals_kb=24`; 5/5 slots; defaults 12/6/3 KB;
-  `uos_threads_per_proc=2`; pools 160/120 KB; arena 224 KB ARM / 184 KB RV
-  (56/46 frames); image ends ARM `0x100ece20`, RV `0x100fea08`; ARM spare
-  17,296 B; RV heap 63,392 B.
+  `uos_threads_per_proc=2`; configured pools 160/120 KB (effective 96/56 KB with the 64 KB code arena); arena 160 KB ARM / 120 KB RV
+  (40/30 frames); image ends ARM `0x100f08a4`, RV `0x10102c98`; ARM spare
+  12,560 B; RV heap 59,296 B.
 - **No hardware MMU:** `libtlb_smmu` traps 32 MB window
   `0x60000000`–`0x61FFFFFF` via MPU(ARM)/PMP(RV), emulates loads/stores/
   atomics/FPU (~2 µs hit); soft TLB 32 entries 2-way `(ASID,VPN)`; code
@@ -170,7 +170,7 @@ Read the docs relevant to the change, remembering which are historical:
   app/lib/host changes; `python3 -m py_compile` edited scripts;
   `git diff --check` text files only; board tests user-run:
   `./shell.sh --board weact-rp2350 --root arm|riscv --test` (WeAct
-  19/19 mux, 44/44 shell per profile/root) or `--board pico2`; never claim
+  19/19 mux, 46/46 shell default / 52/52 with paged fixtures per profile/root) or `--board pico2`; never claim
   hardware pass without output.
 - **Commit/push:** branch `dyn-share-stream_reloc`, remote `origin`, when
   task changes this repo; preserve unrelated work; never touch stale backup

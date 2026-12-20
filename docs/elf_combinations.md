@@ -1,4 +1,4 @@
-> **Board profiles note:** This tree builds two no-PSRAM profiles from the same source and the selected JSON: **`pico2`** (default; standard Raspberry Pi Pico 2, RP2350A, 520 KB SRAM, 4 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config.json`) and **`weact-rp2350`** (WeAct RP2350B, 520 KB SRAM, 16 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config-weact-rp2350.json`). Both use microSD on **SPI0 GPIO16-19 (12 MHz)**; PSRAM-dependent features (PSRAM app area, PSRAM fast swap tier, PSRAM heap, PSRAM library windows) are **disabled** by `PICO2_NO_PSRAM=1`. Both profiles enable the **streamed flash app cache** (`flash_app_cache=1`, SCL patch 0007; code/exports in flash XIP, globals in the 24 KB SRAM cache-globals region) and the **FK_LIBFILE `.lib` cache**; `weact-rp2350` also enables **flash data files** (`flash put`, `sys_flash_map`/`mmap`) in its 12 MB app store at `0x10400000`, while `pico2` keeps data files disabled and uses its 1 MB app store at `0x10300000` for app/unit/libfile entries. Both have a **32 MB VRAM window** with **48 SRAM 2 KB page tables (96 KB)**, SHM at `0x61F00000` (1 MB) and the 4 MB fixed shared-library data window at `0x61B00000`–`0x61EFFFFF`. Both share one SRAM arena between TLB frames and the process pool with a 64 KB TLB floor (`frames_min_kb=64`). Unless stated otherwise, numbers below are the `pico2` profile: `max_procs = 3`, defaults 8 KB main stack / 4 KB heap / 2 KB thread stack, SRAM pools 160 KB ARM / 128 KB RISC-V, arena 224 KB ARM / 192 KB RISC-V (56 / 48 × 4 KB frames when the pool is empty), 58 seeded files. The `weact-rp2350` profile has `max_procs = 5`, defaults 12/6/3 KB, `uos_threads_per_proc = 2`, SRAM pools 160 KB ARM / 120 KB RISC-V, arena 224 KB ARM / 184 KB RISC-V (56 / 46 frames), 16 MB Flash, and a 12 MB app store at `0x10400000`; 58 seeded files. Current image ends: `pico2` ARM `0x100ec22c`, RISC-V `0x100fde08`; `weact-rp2350` ARM `0x100ece20`, RISC-V `0x100fea08`; `rv_sup_xip` is in a 64 KB slot at `0x102F0000`. See [`README-PICO2.md`](../README-PICO2.md) for the full profile summary. Build with `cmake --preset weact-arm` / `weact-riscv` or `./shell.sh --board weact-rp2350 --root arm|riscv`.
+> **Board profiles note:** This tree builds two no-PSRAM profiles from the same source and the selected JSON: **`pico2`** (default; standard Raspberry Pi Pico 2, RP2350A, 520 KB SRAM, 4 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config.json`) and **`weact-rp2350`** (WeAct RP2350B, 520 KB SRAM, 16 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config-weact-rp2350.json`). Both use microSD on **SPI0 GPIO16-19 (12 MHz)**; PSRAM-dependent features (PSRAM app area, PSRAM fast swap tier, PSRAM heap, PSRAM library windows) are **disabled** by `PICO2_NO_PSRAM=1`. Both profiles enable the **streamed flash app cache** (`flash_app_cache=1`, SCL patch 0007; code/exports in flash XIP, globals in the 24 KB SRAM cache-globals region) and the **FK_LIBFILE `.lib` cache**; `weact-rp2350` also enables **flash data files** (`flash put`, `sys_flash_map`/`mmap`) in its 12 MB app store at `0x10400000`, while `pico2` keeps data files disabled and uses its 1 MB app store at `0x10300000` for app/unit/libfile entries. Both have a **32 MB VRAM window** with **48 SRAM 2 KB page tables (96 KB)**, SHM at `0x61F00000` (1 MB) and the 4 MB fixed shared-library data window at `0x61B00000`–`0x61EFFFFF`. Both share one SRAM arena between TLB frames and the process pool with a 64 KB TLB floor (`frames_min_kb=64`). Unless stated otherwise, numbers below are the `pico2` profile: `max_procs = 3`, defaults 8 KB main stack / 4 KB heap / 2 KB thread stack, SRAM configured pools 160 KB ARM / 128 KB RISC-V (effective 96/64 KB with the 64 KB code arena), usable TLB/pool arena 160 KB ARM / 128 KB RISC-V (40 / 32 × 4 KB frames when the pool is empty) plus the 64 KB SRAM code arena carved from the same 224/192 KB s_sram storage, 58 seeded files. The `weact-rp2350` profile has `max_procs = 5`, defaults 12/6/3 KB, `uos_threads_per_proc = 2`, SRAM configured pools 160 KB ARM / 120 KB RISC-V (effective 96/56 KB with the 64 KB code arena), usable TLB/pool arena 160 KB ARM / 120 KB RISC-V (40 / 30 × 4 KB frames when the pool is empty) plus the 64 KB SRAM code arena carved from the same 224/184 KB s_sram storage, 16 MB Flash, and a 12 MB app store at `0x10400000`; 58 seeded files. Current image ends: `pico2` ARM `0x100efb98`, RISC-V `0x10101fc8`; `weact-rp2350` ARM `0x100f08a4`, RISC-V `0x10102c98`; `rv_sup_xip` is in a 64 KB slot at `0x102F0000`. See [`README-PICO2.md`](../README-PICO2.md) for the full profile summary. Build with `cmake --preset weact-arm` / `weact-riscv` or `./shell.sh --board weact-rp2350 --root arm|riscv`.
 
 # .ELF apps: the four ARM / RISC-V combinations
 
@@ -314,8 +314,8 @@ is slower. `sys_vread` / `sys_vwrite` (one call per block) help most there.
   19,012 B on WeAct in the current build) in its 20 KB slot at
   `0x2007A000`, built with `--gc-sections`.
   - The RISC-V root's RAM in `unix_rv.ld` went from 496 KB to 488 KB.
-  - Its µOS++ heap is 55,360 B (~54 KB) in the current `pico2` build
-    (63,392 B on `weact-rp2350`, up to `0x2007A000`); the upstream `--all`
+  - Its µOS++ heap is 51,264 B (~54 KB) in the current `pico2` build
+    (59,296 B on `weact-rp2350`, up to `0x2007A000`); the upstream `--all`
     self-test used 56,992 B with a 41,600 B peak (9.17).
 - **QEMU results:**
   - `cppdemo-arm.elf` reports 0 failed checks, and its heap is fully freed at
@@ -406,11 +406,11 @@ Host-driven tests:
 
 - `./shell.sh --board pico2|weact-rp2350 --root arm|riscv --test` run
   `mux.py --test` (dynamic PTY windows, SHM IPC, keyboard, kill, `free`
-  reports all arena frames free: 56/56 ARM, 48/48 Pico 2 RV, 46/46 WeAct
+  reports all arena frames free: 40/40 ARM, 32/32 Pico 2 RV, 30/30 WeAct
   RV idle) and `test-shell.py` (shell, FAT32, `vtest`, `shm_cpp`, `shx`,
   and the 14 shared-library app tests, `shm` at `0x61f00000`, line
   editing). Validated on WeAct: `mux.py --test` 19/19 and `test-shell.py`
-  44/44 on all four board/root combinations (`pico2`/`weact-rp2350` ×
+  46/46 on all four board/root combinations (`pico2`/`weact-rp2350` ×
   ARM/RISC-V).
 - `test-shell.py ... --mat` waits for `mat-arm.elf` and `mat-riscv.elf`
   plus the native-root `smp_mat_clean` and `smp_mat_cpp` two-thread solvers
@@ -442,7 +442,7 @@ the cost.
 
 There is no PSRAM app area. Cached apps' code lives in the flash app store,
 their globals in the 24 KB SRAM cache-globals region, and their heap/stack
-in the shared SRAM arena (floor 64 KB; 56/48 Pico 2 ARM/RV, 56/46 WeAct
+in the shared SRAM arena (floor 64 KB; 40/32 Pico 2 ARM/RV, 40/30 WeAct
 ARM/RV frames when idle). Fallback/`UNIX_CODE_IN_SRAM` loads use one pool
 block for code + libraries + globals + heap + stack.
 
@@ -667,8 +667,8 @@ block for code + libraries + globals + heap + stack.
 
 - **What:** the RISC-V root's µOS++ heap is what is left between its
   `.bss` + stacks and `arm_sup`. With the current lean Pico 2 build it is
-  **55,360 B (~54 KB)** (`_Heap_Begin` `0x2006C7C0` to `_Heap_Limit`
-  `0x2007A000`; WeAct builds 63,392 B); the link refuses below 46 KB.
+  **51,264 B (~54 KB)** (`_Heap_Begin` `0x2006D7C0` to `_Heap_Limit`
+  `0x2007A000`; WeAct builds 59,296 B); the link refuses below 46 KB.
   The upstream `--all` self-test used 56,992 B with a 41,600 B peak.
 - **Why:**
   - Every static buffer, and the `arm_sup` area, comes out of it.
@@ -753,7 +753,7 @@ block for code + libraries + globals + heap + stack.
    `app_entry`, then the destructors), since the libraries.
 3. **Step 2 memory (answered).** `arm_sup.bin` is about 19 KB (19,004 B
    on `pico2`, 19,012 B on WeAct) in its 20 KB area at `0x2007A000`. The RISC-V root's RAM went from 496 KB to 488 KB;
-   with the current lean Pico 2 build its µOS++ heap is 55,360 B (~54 KB,
-   from `0x2006C7C0` to `0x2007A000`; link refuses below 46 KB;
-   `weact-rp2350` builds 63,392 B).
+   with the current lean Pico 2 build its µOS++ heap is 51,264 B (~54 KB,
+   from `0x2006D7C0` to `0x2007A000`; link refuses below 46 KB;
+   `weact-rp2350` builds 59,296 B).
    Static buffers must still stay small (9.17).

@@ -65,6 +65,7 @@ converted to uppercase defines in `<build>/gen/os_config.h` and decimal
 | `sram.sram_pool_kb_riscv` | `128` | `120` | RISC-V root SRAM process pool |
 | `sram.l2_tables` | `48` | `48` | SRAM 2 KB page tables (48 × 2 KB = 96 KB; includes per-space L1/VMA) |
 | `sram.vram_window_mb` | `32` | `32` | Virtual VRAM window (≤ `l2_tables`, 2..256) |
+| `sram.code_arena_kb` | `64` | `64` | Opt-in SRAM code-VMEM arena carved from top of `s_sram` (multiple of 4, 0..512; leaves ≥ one default app in both profile pools; effective pool reduced by this amount) |
 | `guest.guest_max_tasks` | `3` | `5` | Guest mailbox task slots (≥ max_procs; ≤ 11) |
 | `psram.app_area_base` | `"0x11080000"` | same | PSRAM app area key; validated, unused (`PICO2_NO_PSRAM=1`) |
 | `psram.app_area_kb` | `512` | same | PSRAM app area size; unused |
@@ -88,6 +89,9 @@ converted to uppercase defines in `<build>/gen/os_config.h` and decimal
 - Computed `SRAM_POOL_KB` = `sram_pool_kb_arm` on ARM or
   `sram_pool_kb_riscv` on RISC-V.
 - Computed `VRAM_WINDOW_SIZE = VRAM_WINDOW_MB * 1024 * 1024`.
+- Computed `CODE_ARENA_PAGES = code_arena_kb / 4` (`64` KB → 16 pages);
+  `code_arena.c` runtime manager carves `kArenaBytes = (frames_kb +
+  sram_pool_kb) * 1024 - code_arena_kb * 1024` from the same `s_sram`.
 - Computed `CFG_TLB_MAX_THREAD_BINDS = max_procs * (2 +
   uos_threads_per_proc)` (must be ≤64; `pico2` = 9, WeAct = 20); written to
   `gen/os_config.h` as `TLB_MAX_THREAD_BINDS` and passed as a compile
@@ -105,7 +109,9 @@ converted to uppercase defines in `<build>/gen/os_config.h` and decimal
   stacks 1..64 KB; thread-bind
   product ≤64; each pool multiple of 4 KB and ≥
   `default_stack_kb + default_heap_kb + thread_stack_kb`;
-  PSRAM app-area/window alignment and ranges; `flash_base`/app-store 4 KB
+  PSRAM app-area/window alignment and ranges; `code_arena_kb` multiple of 4,
+  0..512 KB and leaving ≥ default app (`default_stack_kb + default_heap_kb +
+  thread_stack_kb`) in both profile pools; `flash_base`/app-store 4 KB
   alignment and store inside flash; cache booleans 0/1; cache-globals
   multiple of 4 KB and ≥4 KB if app cache is on without PSRAM.
 - Linker asserts (`tests/rp2350-unix-lite/unix.ld` and
@@ -114,9 +120,9 @@ converted to uppercase defines in `<build>/gen/os_config.h` and decimal
   - ARM `.rv_sup_xip` at `0x102F0000` fits before `app_store_base`;
   - RISC-V µOS++ heap ≥ 46 KB.
 - Current image ends (default 58 seeds):
-  - `pico2`: ARM `0x100ec22c`, RISC-V `0x100fde08`;
+  - `pico2`: ARM `0x100efb98`, RISC-V `0x10101fc8`;
     `rv_sup_xip` slot `0x102F0000`–`0x10300000`.
-  - `weact-rp2350`: ARM `0x100ece20`, RISC-V `0x100fea08`.
+  - `weact-rp2350`: ARM `0x100f08a4`, RISC-V `0x10102c98`.
 
 ## 4. CMake options (`CMakeLists.txt`)
 
@@ -196,10 +202,11 @@ ISA flags:
 - **SRAM MMU tables/frames:** 48 tables × 2 KB = 96 KB (`g_l2_sram`,
   `TLB_SRAM_L2_TABLES=48`: 32 for the 32 MB window plus per-space L1/VMA
   tables); shared SRAM arena `(frames_kb + pool_kb) × 1024` with TLB floor
-  `frames_min_kb` 64 KB: pico2 224 KB ARM / 192 KB RV (56/48 frames when
-  pool empty), WeAct 224 KB ARM / 184 KB RV (56/46 frames). SRAM pools are
-  160/128 KB (pico2 ARM/RV) and 160/120 KB (WeAct ARM/RV); both profiles
-  reserve 24 KB SRAM cache-globals region. Fixed shared data window is 4 MB
+  `frames_min_kb` 64 KB and `code_arena_kb=64` carved from its top: usable
+  TLB/pool arena pico2 160 KB ARM / 128 KB RV (40/32 frames when pool
+  empty), WeAct 160 KB ARM / 120 KB RV (40/30 frames), plus 64 KB SRAM code
+  arena. Configured pools 160/128 KB (pico2) / 160/120 KB (WeAct), effective
+  96/64 and 96/56 KB; both reserve 24 KB SRAM cache-globals region. Fixed shared data window is 4 MB
   at `0x61B00000`–`0x61EFFFFF` (page 0 = per-process `__unix_sys`, fixed
   code/data into a 32 MB window whose top 1 MB is SHM at `0x61F00000`).
 - **Virtual VRAM:** 32 MB window `0x60000000`–`0x61FFFFFF` (`vram_window_mb`
@@ -221,16 +228,36 @@ ISA flags:
   to 4 regions). Keep multi-KB buffers in VRAM via `mmap`/`sys_vmalloc`,
   not stack/heap.
 - **Flash:** pico2 4 MB `0x10000000`–`0x103FFFFF`, kernel image ends
-  `0x100ec22c` (ARM) / `0x100fde08` (RV), `rv_sup_xip` slot
+  `0x100efb98` (ARM) / `0x10101fc8` (RV), `rv_sup_xip` slot
   `0x102F0000`–`0x10300000`, app store `0x10300000`–`0x103FFFFF` (1 MB).
-  WeAct 16 MB `0x10000000`–`0x10FFFFFF`, kernel ends `0x100ece20` /
-  `0x100fea08`, app store `0x10400000`–`0x10FFFFFF` (12 MB).
+  WeAct 16 MB `0x10000000`–`0x10FFFFFF`, kernel ends `0x100f08a4` /
+  `0x10102c98`, app store `0x10400000`–`0x10FFFFFF` (12 MB).
 - **SD:** Partition 1 FAT32 (4 MiB aligned, type 0x0C label RP2350DATA),
   Partition 2 optional raw swap 1 GB type 0x82 (cleaned at boot;
   `scripts/format-sdcard.sh /dev/sdX [swap_mib=1024]`, swap 16..1024 MiB).
 - **Process slots / guests:** `max_procs` = 3 pico2 / 5 WeAct; guest mailbox
   `tasks[GUEST_MAX_TASKS]` matches slots; one guest task per slot index;
   process table ~3 KB per slot; `DL_EXIDX_MAX` = max(16,4×slots).
+
+## 5.2 Code-VMEM runtime (no-PSRAM adaptation)
+
+- `tlb_smmu/code_vmem.c` + `include/tlb_smmu/code_vmem.h` host-tested by
+  `tests/code-vmem` (164 checks); compiled into the kernel from Flash XIP
+  (outside `src/`).
+- `main.cpp` when `CODE_ARENA_PAGES > 0`: SRAM arena at
+  `s_sram + kArenaBytes`, static `code_page_t` descriptors, 4 KB
+  `s_code_stage`; Flash app-store backing with per-page CRC-32 manifests
+  (`dyn-share-objhdr-v4`), LRU eviction/refill, `codetest` and
+  `code [info|stats|limit <n>|evict <pid> [page]|reset]`.
+- ARM `tlb_usagefault_hook` (`SHCSR.USGFAULTENA` in `tlb_mpu_install`);
+  RISC-V `tlb_code_fault_rv` in `tlb_emulate_rv.c`; guests forward faults
+  via `RV_RPC_CODE_FAULT` (RPC 30).
+- `UNIX_CODE_PAGED` flag (`unix_abi.h`), page-separated fixtures in
+  `tests/rp2350-unix-mixt/paged/` (10 pages each; direct + normal libunix
+  main, both ISAs, optional `wait` mode for kill tests), seed with `--app`.
+- Verified on Pico 2 with `code_arena_kb=64`: native/guest fixtures,
+  cached reuse, `code limit 4` LRU eviction (`evictions > 0`), paged kill
+  cleanup, `flash check` CRC OK; ARM and RISC-V roots.
 
 ## 6. Seeded files (`APPS=all`, 58 files)
 
@@ -347,7 +374,7 @@ reconfigure. `build/.flashed` stores `<profile> <root> <sha256>`.
   `flash_app_cache=1`, `flash_data_files=0` (`flash put`/data APIs disabled);
   cached globals live in the 24 KB SRAM cache region; the loader keeps a
   16 KB transient pool reserve while loading libraries.
-- **Flash weact (16 MB):** kernel ends `0x100ece20`/`0x100fea08`, same
+- **Flash weact (16 MB):** kernel ends `0x100f08a4`/`0x10102c98`, same
   `0x102F0000` `rv_sup_xip`, 12 MB app store `0x10400000`–`0x10FFFFFF` for
   `FK_APP`, `FK_LIBUNIT`, `FK_LIBSHARE`, `FK_LIBFILE`, `FK_DATA`; cached
   code runs XIP, globals in 24 KB SRAM cache region; `flash put` data files

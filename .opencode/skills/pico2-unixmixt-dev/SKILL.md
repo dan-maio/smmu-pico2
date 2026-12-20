@@ -71,9 +71,10 @@ There are two root ISAs and two board/resource profiles:
 ### Memory and storage layout
 
 - **pico2:** 4 MB flash; 32 MB VRAM window with 48 SRAM 2 KB page tables
-  (96 KB); shared SRAM arena floor 64 KB (`frames_min_kb=64`), total arena
-  224 KB ARM / 192 KB RISC-V (56 / 48 × 4 KB frames when the pool is empty);
-  160 KB ARM / 128 KB RISC-V pools; 3 processes; streamed flash app cache
+  (96 KB); shared `s_sram` storage 224/192 KB with floor 64 KB (`frames_min_kb=64`)
+  and `code_arena_kb=64` carved from its top: usable arena 160 KB ARM /
+  128 KB RISC-V (40 / 32 × 4 KB frames when pool empty) plus 64 KB SRAM
+  code-VMEM arena; configured pools 160/128 KB (effective 96/64 KB); 3 processes; streamed flash app cache
   enabled (`flash_app_cache=1`, SCL patch 0007) with a 24 KB SRAM
   cache-globals region and 1 MB app store at `0x10300000`–`0x103FFFFF`;
   data files disabled; raw `.lib` files cached as `FK_LIBFILE`; `.unix_share`
@@ -83,21 +84,30 @@ There are two root ISAs and two board/resource profiles:
   `references/configuration-and-build-reference.md` for every key, CMake
   option, validation rule, generated file and shell option.
 - **weact-rp2350:** 16 MB flash; same 48-table 32 MB window and 4 MB fixed
-  shared-VA window; floor 64 KB, total arena 224 KB ARM / 184 KB RISC-V
-  (56 / 46 × 4 KB frames when the pool is empty); 160 KB ARM / 120 KB
-  RISC-V pools; 5 processes; 12 MB app store at `0x10400000`; streamed flash
+  shared-VA window; floor 64 KB, usable TLB/pool arena 160 KB ARM / 120 KB RISC-V
+  (40 / 30 × 4 KB frames) plus 64 KB SRAM code arena; configured pools
+  160/120 KB (effective 96/56 KB); 5 processes; 12 MB app store at `0x10400000`; streamed flash
   app cache, flash data files and libfile cache enabled; 24 KB SRAM
   cache-globals region (`flash_cache_globals_kb=24`). Cached app/library
   code runs XIP from flash; writable globals live in the 24 KB SRAM cache
   region; heap and stacks come from the SRAM pool. Uncached/`UNIX_CODE_IN_SRAM`
   apps fall back to SRAM loading.
+- **Code-VMEM:** `tlb_smmu/code_vmem.c` + host test `tests/code-vmem`
+  (164 checks); `code_arena_kb=64` SRAM arena; `UNIX_CODE_PAGED` paged
+  fixtures `tests/rp2350-unix-mixt/paged/` (build with `make ... paged all`,
+  seed with `--app`); Flash app-store backing with CRC manifests
+  (`dyn-share-objhdr-v4`); hooks ARM `tlb_usagefault_hook`/RISC-V
+  `tlb_code_fault_rv`, guest `RV_RPC_CODE_FAULT`; shell `codetest` and
+  `code [info|stats|limit <n>|evict <pid> [page]|reset]`; board-verified
+  native/guest fixtures, LRU eviction/refill, paged kill, `flash check`
+  CRC OK on Pico 2 ARM/RISC-V; `test-shell.py` 52/52 with paged fixtures.
 - Seeded app files are embedded in the kernel image as byte arrays and
   rewritten to FAT32 at every boot. Seeded files count is currently 58
   (`APPS=all`); keep docs/counts/addresses consistent if you change it.
 - Kernel image ends and `.xip` slot addresses are link-time facts:
-  - `pico2`: ARM `0x100ec22c`, RISC-V `0x100fde08`, `rv_sup_xip` at
+  - `pico2`: ARM `0x100efb98`, RISC-V `0x10101fc8`, `rv_sup_xip` at
     `0x102F0000`
-  - `weact-rp2350`: ARM `0x100ece20`, RISC-V `0x100fea08`
+  - `weact-rp2350`: ARM `0x100f08a4`, RISC-V `0x10102c98`
   - Update these addresses in docs/figures whenever the image changes.
 
 ### Scheduler and guests

@@ -47,8 +47,8 @@
 <title>tbl</title>
 <path fill="#dbeafe" stroke="#475569" d="M771.16,-351.13C771.16,-351.13 482.84,-351.13 482.84,-351.13 476.84,-351.13 470.84,-345.13 470.84,-339.13 470.84,-339.13 470.84,-325.87 470.84,-325.87 470.84,-319.87 476.84,-313.87 482.84,-313.87 482.84,-313.87 771.16,-313.87 771.16,-313.87 777.16,-313.87 783.16,-319.87 783.16,-325.87 783.16,-325.87 783.16,-339.13 783.16,-339.13 783.16,-345.13 777.16,-351.13 771.16,-351.13"/>
 <text xml:space="preserve" text-anchor="middle" x="627" y="-340.27" font-family="DejaVu Sans" font-size="8.40">Process table 3/5 (876 pico2 ARM / 900 WeAct ARM / 852 RV B each) +</text>
-<text xml:space="preserve" text-anchor="middle" x="627" y="-329.77" font-family="DejaVu Sans" font-size="8.40">SRAM arena 224/192 KB pico2 or 224/184 KB WeAct</text>
-<text xml:space="preserve" text-anchor="middle" x="627" y="-319.27" font-family="DejaVu Sans" font-size="8.40">(pool 160/128 or 160/120 KB; floor 64 KB)</text>
+<text xml:space="preserve" text-anchor="middle" x="627" y="-329.77" font-family="DejaVu Sans" font-size="8.40">s_sram 224/192 KB pico2 or 224/184 KB WeAct</text>
+<text xml:space="preserve" text-anchor="middle" x="627" y="-319.27" font-family="DejaVu Sans" font-size="8.40">(160/128 KB usable + 64 KB code arena; effective pool 96/64 KB)</text>
 </g>
 <!-- os&#45;&gt;tbl -->
 <g id="edge6" class="edge">
@@ -103,7 +103,7 @@
 <title>frames</title>
 <path fill="#bfdbfe" stroke="#475569" d="M420.67,-106.75C420.67,-106.75 213.33,-106.75 213.33,-106.75 207.33,-106.75 201.33,-100.75 201.33,-94.75 201.33,-94.75 201.33,-82.75 201.33,-82.75 201.33,-76.75 207.33,-70.75 213.33,-70.75 213.33,-70.75 420.67,-70.75 420.67,-70.75 426.67,-70.75 432.67,-76.75 432.67,-82.75 432.67,-82.75 432.67,-94.75 432.67,-94.75 432.67,-100.75 426.67,-106.75 420.67,-106.75"/>
 <text xml:space="preserve" text-anchor="middle" x="317" y="-91.27" font-family="DejaVu Sans" font-size="8.40">SRAM arena frames (floor 64 KB = 16 frames;</text>
-<text xml:space="preserve" text-anchor="middle" x="317" y="-80.77" font-family="DejaVu Sans" font-size="8.40">up to 56/48 pico2 or 56/46 WeAct when pool empty)</text>
+<text xml:space="preserve" text-anchor="middle" x="317" y="-80.77" font-family="DejaVu Sans" font-size="8.40">up to 40/32 pico2 or 40/30 WeAct when pool empty)</text>
 </g>
 <!-- native&#45;&gt;frames -->
 <g id="edge9" class="edge">

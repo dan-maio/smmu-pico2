@@ -113,24 +113,24 @@ def mem_sram():
     s.text(470, 24, "SRAM (520 KB at 0x20000000): Pico 2 no-PSRAM build (default 58-file seeds)", 14, weight="bold")
     arm = [
         ("0x20000000", 34, "os", [".data + hot tlb_smmu 25,496 B", "0x20000000-0x20006398; pad to 0x20007000"]),
-        ("0x20007000", 88, "vm", ["shared SRAM arena 224 KB (56 x 4 KB)", "TLB floor 64 KB (16 frames) + 160 KB pool"]),
+        ("0x20007000", 88, "vm", ["s_sram storage 224 KB: 160 KB usable TLB/pool", "arena (40 x 4 KB) + 64 KB SRAM code arena"]),
         ("0x2003F000", 38, "app", ["SRAM cache globals 24 KB", "cached app/library globals + lib_hdr_t"]),
-        ("0x20045000", 82, "os", ["other .bss + s_procs 164,692 B:", "48 x 2 KB SRAM page-table pool (96 KB),", "32 KB swap bitmap, stacks, cache state"]),
-        ("0x2006D358", 30, "os", ["µOS++ heap 32 KB", "(.heap in unix.ld)"]),
-        ("0x20075358", 22, "os", ["boot stack 8 KB"]),
-        ("0x20077358", 30, "free", ["free 19,624 B", "to 0x2007C000"]),
+        ("0x20045000", 82, "os", ["other .bss + s_procs 169,348 B:", "48 x 2 KB page tables (96 KB), code stage,", "32 KB bitmap, stacks, cache state"]),
+        ("0x2006E588", 30, "os", ["µOS++ heap 32 KB", "(.heap in unix.ld)"]),
+        ("0x20076588", 22, "os", ["boot stack 8 KB"]),
+        ("0x20078588", 30, "free", ["free 14,968 B", "to 0x2007C000"]),
         ("0x2007C000", 29, "guest", ["rv_sup.bin 8 KB slot", "uses 5,676 B; 4 KB gap"]),
         ("0x2007F000", 27, "guest", ["mailbox 1 KB + rv_sup stack 3 KB", "top 0x20080000"]),
         ("0x20080000", 18, "free", ["last 8 KB unused"]),
     ]
     rv = [
         ("0x20000000", 30, "os", [".data 25,416 B", "0x20000000-0x20006348; .bss 0x20007000"]),
-        ("0x20007000", 34, "os", ["early .bss + cache 24 KB at", "0x200088C0-0x2000E8C0; small state"]),
-        ("0x20012000", 74, "vm", ["shared SRAM arena 192 KB (48 x 4 KB)", "floor 64 KB + 128 KB pool"]),
-        ("0x20042000", 82, "os", ["bss: 48 x 2 KB page tables (96 KB),", "32 KB swap bitmap, Core1/guest stacks,", "cache/loader/store state to 0x200687C0"]),
-        ("0x200687C0", 22, "os", ["irq stack 8 KB"]),
-        ("0x2006A7C0", 22, "os", ["boot stack 8 KB"]),
-        ("0x2006C7C0", 42, "os", ["µOS++ heap 55,360 B (~54 KB)", "to 0x2007A000"]),
+        ("0x20007000", 34, "os", ["early .bss + cache 24 KB at", "0x200089C0-0x2000E9C0; code stage"]),
+        ("0x20013000", 74, "vm", ["s_sram storage 192 KB: 128 KB usable", "(32 x 4 KB) + 64 KB SRAM code arena"]),
+        ("0x20043000", 82, "os", ["bss: 48 x 2 KB page tables (96 KB),", "32 KB swap bitmap, Core1/guest stacks,", "cache/loader/store state to 0x200697C0"]),
+        ("0x200697C0", 22, "os", ["irq stack 8 KB"]),
+        ("0x2006B7C0", 22, "os", ["boot stack 8 KB"]),
+        ("0x2006D7C0", 42, "os", ["µOS++ heap 51,264 B (~50 KB)", "to 0x2007A000"]),
         ("0x2007A000", 38, "guest", ["arm_sup.bin 20 KB slot", "uses 19,004 B"]),
         ("0x2007F000", 27, "guest", ["mailbox 1 KB + arm_sup stack 3 KB", "top 0x20080000"]),
         ("0x20080000", 18, "free", ["last 8 KB unused"]),
@@ -138,7 +138,7 @@ def mem_sram():
     column(s, 140, 70, 300, "ARM root (pico2)", arm, "0x20082000")
     column(s, 640, 70, 240, "RISC-V root (pico2)", rv, "0x20082000")
     s.text(470, 790, "Kernel code runs from flash (only libtlb_smmu hot code and .data are in SRAM). "
-           "Up to 3 processes share the pool; WeAct uses 184 KB RISC-V arena / 120 KB pool.",
+           "Up to 3 processes share the effective 96/64 KB pools; 64 KB of s_sram is the code arena (WeAct: 96/56 KB; 184 KB RV storage).",
            11, fill="#555")
     legend(s, 170, 828, ["os", "app", "vm", "guest", "free"])
     s.save("mem-sram")
@@ -210,7 +210,7 @@ def mem_vram():
     column(s, 130, 70, 290, "virtual addresses", vram, "0x62000000")
     bx = 540
     s.text(bx + 110, 82, "where a page lives", 13, weight="bold")
-    boxes = [("vm", ["SRAM arena frames", "46-56 x 4 KB, resident"]),
+    boxes = [("vm", ["SRAM arena frames", "30-40 x 4 KB, resident"]),
              ("store", ["SD card partition 2", "1 GB raw swap, ~1-2 ms a page"])]
     y = 100
     for i, (k, l) in enumerate(boxes):
@@ -274,7 +274,7 @@ def sd_layout():
     s.text(410, 160, "One 32 KB swap bitmap: room for 262,144 slots of 4 KB = 1,024 MiB", 12.5, weight="bold")
     y2 = 180
     s.rect(60, y2, 310, 56, "vm")
-    s.lines(215, y2 + 28, ["SRAM arena frames: 46-56 x 4 KB", "shared with the process pool"], 11)
+    s.lines(215, y2 + 28, ["SRAM arena frames: 30-40 x 4 KB", "shared with the process pool + code arena"], 11)
     s.rect(390, y2, 370, 56, "store")
     s.lines(575, y2 + 28, ["SD swap slots 0 .. 262,079", "1,024 MiB partition minus 256 KB reserved"], 11)
     s.line(740, 120, 740, 178, arrow=True, dash=True)
@@ -297,7 +297,7 @@ def slot_layout():
     s.lines(455, y + 28, ["24 KB SRAM cache globals", "lib_hdr_t + app/library .data/.bss", "(fresh copy per exec)"], 10)
     s.rect(610, y, 170, 56, "app", fill="#eef7ea")
     s.lines(695, y + 28, ["raw .lib files", "FK_LIBFILE / FK_LIBSHARE", "(shared code)"], 9.8, gap=1.15)
-    s.text(410, y + 80, "SRAM process pool (160 KB ARM / 128 KB RISC-V on pico2):", 11.5, "start", "bold")
+    s.text(410, y + 80, "SRAM process pool (effective 96 KB ARM / 64 KB RISC-V on pico2 after 64 KB code arena):", 11.5, "start", "bold")
     y2 = y + 92
     s.rect(40, y2, 190, 58, "app", fill="#eef7ea")
     s.lines(135, y2 + 29, ["heap 4 KB block", "(grows by regions)"], 10.5)
@@ -314,7 +314,7 @@ def slot_layout():
            "main stack stays a separate pool block.", 10.2, fill="#555")
     s.text(410, 340, "Upstream PSRAM reference: code in flash cache or PSRAM app area; globals/heap/stack in SRAM pool; "
            "shared-library globals in PSRAM windows.", 10, fill="#555", italic=True)
-    s.text(410, 372, "Defaults shown are pico2; WeAct: 12 KB stack, 6 KB heap, 3 KB thread stack, pools 160/120 KB, 12 MB app store.",
+    s.text(410, 372, "Defaults shown are pico2; WeAct: 12 KB stack, 6 KB heap, 3 KB thread stack, effective pools 96/56 KB, 12 MB app store.",
            10, fill="#555", italic=True)
     s.save("slot-layout")
 
@@ -333,7 +333,7 @@ def pool_block():
            10.5, fill="#555")
     s.text(410, 150, "flash app store. The second thread's stack (2 KB default) is taken as its own pool block when created; "
            "mat apps declare a 16 KB main stack.", 10.5, fill="#555")
-    s.text(410, 180, "WeAct defaults: 12 KB main stack / 6 KB heap / 3 KB thread stack; pools 160/120 KB.",
+    s.text(410, 180, "WeAct defaults: 12 KB main stack / 6 KB heap / 3 KB thread stack; effective pools 96/56 KB (64 KB code arena).",
            10, fill="#555", italic=True)
     s.save("pool-block")
 

@@ -20,7 +20,8 @@ This project builds two profiles from the same source code:
 | microSD | SPI0 GPIO16–19, 12 MHz | SPI0 GPIO16–19, 12 MHz |
 | Flash app cache / data files | app cache enabled, data files disabled | app cache and data files enabled (`flash put`, `sys_flash_map`/`mmap`) |
 | Library-file cache | enabled (`FK_LIBFILE`, 1 MB app store) | enabled (`FK_LIBFILE`, 12 MB app store) |
-| SRAM arena (TLB floor + pool) | floor 64 KB; arena 224 KB ARM / 192 KB RV (56 / 48 frames) | floor 64 KB; arena 224 KB ARM / 184 KB RV (56 / 46 frames) |
+| SRAM arena (TLB floor + pool) | floor 64 KB; usable TLB/pool arena 160 KB ARM / 128 KB RV (40 / 32 frames) plus 64 KB SRAM code arena | floor 64 KB; usable TLB/pool arena 160 KB ARM / 120 KB RV (40 / 30 frames) plus 64 KB SRAM code arena |
+| Code-VMEM arena (`code_arena_kb`) | 64 KB SRAM (16 × 4 KB pages) | 64 KB SRAM (16 × 4 KB pages) |
 | L2 tables / window | 48 × 2 KB = 96 KB / 32 MB | 48 × 2 KB = 96 KB / 32 MB |
 | Cache globals | 24 KB SRAM | 24 KB SRAM |
 | Processes | 3 | 5 |
@@ -65,8 +66,9 @@ sudo ./scripts/format-sdcard.sh /dev/sdX 1024
 
 This creates a 4 MiB-aligned FAT32 Partition 1 (apps and files) and a
 1 GiB raw swap Partition 2. Partition 2 is optional at run time; without it
-VRAM uses only the arena's resident SRAM frames (`56/56` ARM, `48/48` Pico 2
-RISC-V, `46/46` WeAct RISC-V when the process pool is empty).
+VRAM uses only the arena's resident SRAM frames (`40/40` Pico 2 ARM, `32/32`
+Pico 2 RISC-V, `40/40` WeAct ARM, `30/30` WeAct RISC-V when the pool is empty
+with `code_arena_kb = 64`).
 
 # 2. Build only (no board, no flashing)
 
@@ -152,6 +154,59 @@ flashing but still resets the board.
 - `--board` is remembered in the `build/.flashed` stamp, so switching
   between Pico 2 and WeAct always flashes the matching image.
 
+## 2.1 Code-VMEM host test and paged fixtures
+
+The portable code-VMEM core is host-tested with:
+
+```sh
+make -C tests/code-vmem test
+# code-vmem host test: 164 checks, 0 failed
+```
+
+Build the page-separated paged fixtures for both ISAs (needed for paged
+board tests):
+
+```sh
+make -C tests/rp2350-unix-mixt/paged all
+# paged-arm.elf, paged-riscv.elf, paged-main-arm.elf, paged-main-riscv.elf
+```
+
+Seed them with `--app` on `shell.sh`, e.g.:
+
+```sh
+./shell.sh --root arm --test \
+  --app "$(pwd)/tests/rp2350-unix-mixt/paged/paged-arm.elf" \
+  --app "$(pwd)/tests/rp2350-unix-mixt/paged/paged-main-arm.elf" \
+  --app "$(pwd)/tests/rp2350-unix-mixt/paged/paged-riscv.elf" \
+  --app "$(pwd)/tests/rp2350-unix-mixt/paged/paged-main-riscv.elf"
+```
+
+With `code_arena_kb = 64`, the boot/shell can be checked manually with:
+
+```text
+codetest
+code stats
+exec paged-arm.elf
+wait
+exec paged-riscv.elf
+wait
+exec paged-main-arm.elf
+wait
+code limit 4
+exec paged-main-arm.elf
+wait
+code limit 0
+flash check
+```
+
+Expected: `codetest` prints `page-in=OK value=42 loads=1 faults=1 free=OK`;
+paged fixtures print `PAGED OK` / `PAGED MAIN OK`; `code limit 4` makes
+`code stats` show `evictions` > 0; `free` shows `Code Arena` back at 0 KB
+used/free 16 pages after exit; `flash check` verifies the per-page CRC
+manifests and reports OK. `test-shell.py` automatically runs the four paged
+fixtures, an LRU eviction check and a paged kill/arena-free check when
+they are on the card (52 checks total).
+
 # 4. Automated board tests
 
 Run the two automated UART tests (`mux.py --test` then `test-shell.py`):
@@ -173,7 +228,7 @@ What is tested:
 
 | Test | Checks |
 |---|---|
-| `mux.py --test` | non-blocking `exec`/`spawn`, live `ps`/`kill`, `cpus=0+1`, dynamic PTY windows, headless app, keyboard input, SHM/IPC, `shm rm`, all SRAM arena frames free (`56/56` ARM, `48/48` Pico 2 RV, `46/46` WeAct RV), 0 SD errors |
+| `mux.py --test` | non-blocking `exec`/`spawn`, live `ps`/`kill`, `cpus=0+1`, dynamic PTY windows, headless app, keyboard input, SHM/IPC, `shm rm`, all SRAM arena frames free (`40/40` ARM, `32/32` Pico 2 RV, `30/30` WeAct RV), 0 SD errors |
 | `test-shell.py` | `help`, `uname`, `echo`, FAT32 `write`/`cat`/`rm`, `exec hello`, `kill`, `spawn prod/cons`, `kill all`, `shm_cpp`, 14 shared-library test apps (both ISAs, including fixed-VA `shx`), `vtest`, `ps`, `free`, `shm` at `0x61F00000`, unknown command, line editing/history |
 
 ## Run the test scripts alone (running board)
@@ -212,7 +267,7 @@ Expected on WeAct:
 - banner starts `WeAct RP2350B`
 - `Flash: JEDEC ..., 16 MB`
 - `Flash store: app cache on, data files on; 24 KB SRAM cache globals`
-- `free` shows `56/56` frames on ARM or `46/46` on RISC-V when idle,
+- `free` shows `40/40` frames on ARM or `30/30` on RISC-V when idle,
   `Proc Pool` 160 KB ARM / 120 KB RISC-V, `Cache Data : 24 KB`,
   `App Store : 12288 KB`
 
@@ -221,7 +276,7 @@ Expected on Pico 2:
 - banner starts `Pico 2`
 - `Flash: JEDEC ..., 4 MB`
 - `Flash store: app cache on; 24 KB SRAM cache globals` (data files off)
-- `free` shows `56/56` frames on ARM or `48/48` on RISC-V when idle, pool
+- `free` shows `40/40` frames on ARM or `32/32` on RISC-V when idle, pool
   160 KB ARM / 128 KB RISC-V, `Cache Data : 24 KB`, `App Store : 1024 KB`
 
 ## 5.2 Cross-ISA apps, vtest, processes

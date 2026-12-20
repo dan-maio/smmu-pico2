@@ -59,10 +59,12 @@ scripts/
 
 tlb_smmu/
   CMakeLists.txt                tlb-smmu::tlb-smmu INTERFACE target
-  include/tlb_smmu/             public headers (core, backends, ports, flash)
+  include/tlb_smmu/             public headers (core, backends, ports, flash, code_vmem)
   src/tlb_core.c                L1/L2 page tables, soft TLB, frames, swap
   src/tlb_vma.c                 VMA/mmap/munmap/protect range operations
   src/tlb_shm.c                 shared-memory window (@0x61F00000 in 32 MB mode)
+  code_vmem.c                   portable code-VMEM arena core (Flash XIP, outside src/)
+  include/tlb_smmu/code_vmem.h  code-VMEM API/descriptors/CRC
   src/tlb_emulate.c             ARM VRAM trap decoder/emulator
   src/tlb_emulate_rv.c          RISC-V VRAM trap decoder/emulator
   src/tlb_mpu.c, tlb_fault_m33.S    ARM MPU region + MemManage fault entry
@@ -113,6 +115,9 @@ tests/rp2350-unix-mixt/
   elf-app.mk                    standalone app Makefile rules
   mux.py, term.py, xfer.py      host UART tools (split-screen, terminal, transfer)
   test-shell.py                 automated shell/board test
+  paged/                        code-VMEM paged fixtures (paged.c, paged_main.c, app_elf_paged.ld, Makefile)
+
+tests/code-vmem/                host unit test for the portable code-VMEM core (164 checks)
 
 docs/                           design notes, figures, this document
 xpacks/                         xPack tools (not in git; created by xpm install)
@@ -140,6 +145,14 @@ UnixMixt. Its main groups are:
   (`FK_APP`, `FK_LIBUNIT`, `FK_LIBSHARE`, `FK_LIBFILE`, `FK_DATA`),
   CRC/name checks, streamed `cache_setup` / `cache_build` (SCL patch 0007),
   global fixed-VA `.unix_share` units and RTOS flash write with Core 1 park.
+  Store format is `dyn-share-objhdr-v4`; paged `FK_APP` entries carry a
+  per-page CRC-32 manifest verified on page-in and by `flash check`.
+- **Code-VMEM (SRAM arena, no PSRAM)** — `code_vmem.c` runtime manager,
+  SRAM code arena carved from the top of `s_sram` (`code_arena_kb=64`),
+  Flash app-extent page backing through a 4 KB SRAM staging buffer,
+  ARM UsageFault / RISC-V illegal-instruction hooks, guest
+  `RV_RPC_CODE_FAULT`, LRU eviction/refill (`code limit`/`code evict`),
+  `codetest` and `code [info|stats|limit|evict|reset]` shell commands.
 - **Native/guest switching** — `core1_enter_guest()` /
   `core1_leave_guest()`, ARCHSEL switching, supervisor copy/launch, guest
   mailbox `rv_bridge_t`, `guest_proxy_func()` RPC server.
@@ -168,7 +181,11 @@ the image's own flags and are placed in SRAM by the root linker script
 - `src/tlb_vma.c`: `tlb_mmap_in`, `munmap`, `mprotect`, VMA list management.
 - `src/tlb_shm.c`: 1 MB global shared-memory window / named SHM.
 - `src/tlb_emulate.c` (ARM) and `src/tlb_emulate_rv.c` (RISC-V): decode
-  trapped loads/stores/AMOs from the VRAM window and call the core.
+  trapped loads/stores/AMOs from the VRAM window and call the core;
+  `tlb_emulate_rv.c` also dispatches illegal-instruction/breakpoint traps
+  to the weak `tlb_code_fault_rv` code-VMEM hook.
+- `code_vmem.c` + `include/tlb_smmu/code_vmem.h`: portable executable code
+  arena core (allocator, trap stubs, fault/BUSY/LRU/eviction, CRC-32).
 - `src/tlb_mpu.c` + `src/tlb_fault_m33.S` (ARM) / `src/tlb_pmp_rv.c`
   (RISC-V): install the protection region and enter the trap path.
 - `src/backends/backend_sdcard.cpp`: SPI0 microSD cold swap backend (12 MHz
@@ -177,7 +194,9 @@ the image's own flags and are placed in SRAM by the root linker script
   `backend_tiered.c` support in-memory/tiered swaps (PSRAM path upstream).
 - `src/ports/rp2350_uos_smp.cpp` / `rp2350_uos_smp_rv.cpp`: board port hooks
   (SIO spinlock 31, per-thread `tlb_space_t` lookup from µOS++ current
-  thread, Core 1 guest switching hooks, SD/PSRAM swap wiring).
+  thread, Core 1 guest switching hooks, SD/PSRAM swap wiring); ARM
+  `UsageFault_Handler` calls the weak `tlb_usagefault_hook`, and
+  `tlb_mpu.c` enables `SHCSR.USGFAULTENA` on every core.
 - `src/ports/flash_rp2350.cpp`: RP2350 flash writer with XIP off/park.
 
 ### 3.3 The app ABI and libunix
@@ -396,30 +415,32 @@ and `-Wl,--no-warn-rwx-segments`; a post-build step prints `size`.
    `build/<preset>/gen/os_config.h` and decimal `CFG_<KEY>` CMake variables;
 4. computes derived values: `SRAM_POOL_KB` per root, `VRAM_WINDOW_SIZE`,
    `TLB_MAX_THREAD_BINDS`, `DL_EXIDX_MAX`, `PSRAM_HEAP_BASE`,
-   `PSRAM_HEAP_ROOT_KB`, `TLB_PSRAM_SWAP_OFF`;
+   `PSRAM_HEAP_ROOT_KB`, `TLB_PSRAM_SWAP_OFF`, `CODE_ARENA_PAGES`;
 5. validates constraints (pins 0..47, `frames_kb`/`frames_min_kb`
    multiple of 4 and ≤2048, `vram_window_mb ≤ l2_tables`,
    `guest_max_tasks ≥ max_procs`,
    stack/heap limits, pools hold defaults, app store 4 KB aligned inside
    flash, cache globals multiple of 4 KB when flash app cache is on without
-   PSRAM, etc.).
+   PSRAM, `code_arena_kb` 0–512 KB multiple of 4 leaving one default app in
+   each profile pool, etc.).
 
 Profile summary:
 
 | Key | `pico2` | `weact-rp2350` |
 |---|---|---|
 | Flash / app store | 4 MB / 1 MB at `0x10300000` | 16 MB / 12 MB at `0x10400000` |
-| Frames floor / arena total | 64 KB floor; 224 KB ARM / 192 KB RV (56 / 48 × 4 KB) | 64 KB floor; 224 KB ARM / 184 KB RV (56 / 46 × 4 KB) |
+| Frames floor / usable TLB-pool arena | 64 KB floor; 160 KB ARM / 128 KB RV (40 / 32 × 4 KB) plus 64 KB SRAM code arena | 64 KB floor; 160 KB ARM / 120 KB RV (40 / 30 × 4 KB) plus 64 KB SRAM code arena |
 | Max processes / guest tasks | 3 / 3 | 5 / 5 |
 | Default stack / heap / thread stack | 8 / 4 / 2 KB | 12 / 6 / 3 KB |
 | µOS++ API threads per process | 1 | 2 |
-| SRAM pool ARM / RISC-V | 160 / 128 KB | 160 / 120 KB |
+| SRAM pool ARM / RISC-V | configured 160 / 128 KB (effective 96 / 64 KB with 64 KB code arena) | configured 160 / 120 KB (effective 96 / 56 KB with 64 KB code arena) |
+| `code_arena_kb` | 64 KB (16 SRAM pages) | 64 KB (16 SRAM pages) |
 | L2 tables / VRAM window | 48 / 32 MB (96 KB pool) | 48 / 32 MB (96 KB pool) |
 | Flash app cache / data files / libfile cache | 1 / 0 / 1 | 1 / 1 / 1 |
 | SRAM cache globals | 24 KB | 24 KB |
 | Fixed shared-VA data window | 4 MB at `0x61B00000`–`0x61EFFFFF` | 4 MB at `0x61B00000`–`0x61EFFFFF` |
 | Default seeded files | 58 | 58 |
-| Image end (58 seeds) ARM / RISC-V | `0x100ec22c` / `0x100fde08` | `0x100ece20` / `0x100fea08` |
+| Image end (58 seeds) ARM / RISC-V | `0x100efb98` / `0x10101fc8` | `0x100f08a4` / `0x10102c98` |
 
 The link checks in `unix.ld` / `unix_rv.ld` enforce that the kernel image
 ends below `app_store_base`, that `.rv_sup_xip` fits before the app store,

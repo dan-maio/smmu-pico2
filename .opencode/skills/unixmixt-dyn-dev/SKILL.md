@@ -66,8 +66,8 @@ sections; use their *as implemented* / *Implemented* notes.
 - `scripts/clone-deps.sh` clones/patches µOS++ (6 patches), SCL-shared-new
   (7 patches; 0007 = streamed split-set) and `common-elf-reader` (1 patch).
 - Hardware: WeAct RP2350B (16 MB flash, tested) and standard Pi Pico 2
-  profile (RP2350A, 4 MB flash, exercised on same WeAct wiring; a standard
-  4 MB board has not been separately re-run). Both no PSRAM, 520 KB SRAM,
+  profile (RP2350A, 4 MB flash, exercised on same WeAct wiring and tested
+  on a standard Pico 2 board with code_arena_kb=64). Both no PSRAM, 520 KB SRAM,
   microSD SPI0 GPIO16–19 @12 MHz, UART0 GPIO0/1, LED GPIO25.
 - CMake option `BOARD_PROFILE` (`pico2`/`weact-rp2350`); `PICO2_NO_PSRAM=ON`
   on both; `SD_PIO_SDIO=ON` rejected.
@@ -78,19 +78,19 @@ sections; use their *as implemented* / *Implemented* notes.
   `flash_app_cache=1`, `flash_data_files=0`, `flash_libfile_cache=1`,
   `flash_cache_globals_kb=24`; 3 processes / 3 guest tasks; defaults
   8 KB stack / 4 KB heap / 2 KB thread stack; `uos_threads_per_proc=1`;
-  pools 160 KB ARM / 128 KB RISC-V; arena 224 KB ARM / 192 KB RV
-  (56/48 × 4 KB frames idle), TLB floor 64 KB (16 frames); 48 page tables
+  configured pools 160 KB ARM / 128 KB RISC-V (effective 96/64 KB with the 64 KB code arena); arena 160 KB ARM / 128 KB RV
+  (40/32 × 4 KB frames idle), TLB floor 64 KB (16 frames); 48 page tables
   = 96 KB; 32 MB VRAM window; fixed shared-VA data window 4 MB
   `0x61B00000`–`0x61EFFFFF`; SHM at `0x61F00000` (1 MB); image ends ARM
-  `0x100ec22c`, RV `0x100fde08`; ARM spare 19,624 B; RV heap 55,360 B
+  `0x100efb98`, RV `0x10101fc8`; ARM spare 14,968 B; RV heap 51,264 B
   (link assert ≥46 KB).
 - **weact-rp2350:** 16 MB flash; app store **12 MB at `0x10400000`**,
   `flash_app_cache=1`, `flash_data_files=1`, `flash_libfile_cache=1`,
   `flash_cache_globals_kb=24`; 5 processes / 5 guest tasks; defaults
-  12/6/3 KB; `uos_threads_per_proc=2`; pools 160 KB ARM / 120 KB RISC-V;
-  arena 224 KB ARM / 184 KB RV (56/46 frames); same 48 tables/32 MB window;
-  image ends ARM `0x100ece20`, RV `0x100fea08`; ARM spare 17,296 B; RV heap
-  63,392 B.
+  12/6/3 KB; `uos_threads_per_proc=2`; configured pools 160 KB ARM / 120 KB RISC-V (effective 96/56 KB with the 64 KB code arena);
+  arena 160 KB ARM / 120 KB RV (40/30 frames); same 48 tables/32 MB window;
+  image ends ARM `0x100f08a4`, RV `0x10102c98`; ARM spare 12,560 B; RV heap
+  59,296 B.
 - **No hardware MMU:** `libtlb_smmu` traps the 32 MB window
   `0x60000000`–`0x61FFFFFF` via MPU (ARM)/PMP (RISC-V) and emulates
   accesses (~2 µs hit); code never runs from VRAM. 27 MB
@@ -106,6 +106,13 @@ sections; use their *as implemented* / *Implemented* notes.
   ~19 KB (19,004 B `pico2` / 19,012 B WeAct) at `0x2007A000` (20 KB slot);
   mailbox `0x2007F000` (1 KB), stack top `0x20080000`, ARM RAM ends
   `0x2007C000`, RISC-V RAM ends `0x2007A000`.
+- **Code-VMEM (no-PSRAM, `code_arena_kb=64`):** SRAM executable arena
+  carved from top of `s_sram` (effective pools 96/64 KB pico2, 96/56 KB
+  WeAct); portable core `tlb_smmu/code_vmem.c` + host test 164 checks;
+  Flash app-store page backing (`dyn-share-objhdr-v4` per-page CRC
+  manifests), `UNIX_CODE_PAGED` fixtures `tests/rp2350-unix-mixt/paged/`,
+  ARM UsageFault / RISC-V illegal-instruction hooks, guest
+  `RV_RPC_CODE_FAULT`, LRU eviction/refill and `codetest`/`code` commands.
 - **Streamed flash app cache (both profiles):** SCL patch 0007 streams
   app/ordinary-library code and exports into a flash extent (`FK_APP`),
   globals into a block of the 24 KB SRAM cache-globals region, code runs
@@ -243,7 +250,7 @@ make -C tests/rp2350-unix-mixt/host test
 Board serial: XV-Link/CMSIS-DAP; one program on port; `--mux` has split
 screen panes with independent scrollback; focus pane before sending keys;
 `--pty` uses Linux PTYs; close other serial readers. Validated on WeAct:
-`mux.py --test` 19/19, `test-shell.py` 44/44 on all four profile/root
+`mux.py --test` 19/19, `test-shell.py` 46/46 default / 52/52 with paged fixtures on all four profile/root
 combinations.
 
 ## 5. Fast troubleshooting

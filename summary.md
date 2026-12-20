@@ -42,20 +42,20 @@ undefined symbols.
 
 | Item | Current value |
 |---|---|
-| Boards / clocks | `pico2`: standard Pi Pico 2 (RP2350A), 4 MB flash; `weact-rp2350`: WeAct RP2350B, 16 MB flash; both 520 KB SRAM, no PSRAM, 250 MHz, microSD SPI0 GPIO16–19 @12 MHz, UART0 GPIO0/1, LED GPIO25, optional 1 GB SD swap |
+| Boards / clocks | `pico2`: standard Pi Pico 2 (RP2350A), 4 MB flash; `weact-rp2350`: WeAct RP2350B, 16 MB flash; both 520 KB SRAM, no PSRAM, 250 MHz, microSD SPI0 GPIO16–19 12 MHz, UART0 GPIO0/1, LED GPIO25, optional 1 GB SD swap |
 | Parallel processes | `pico2` 3 / 3 (`max_procs`/`guest_max_tasks`); WeAct 5 / 5; defaults 8/4/2 KB vs 12/6/3 KB; `uos_threads_per_proc` 1 / 2 |
 | VRAM window | 32 MB `0x60000000`–`0x61FFFFFF`: 27 MB private/general + 4 MB fixed shared-VA `0x61B00000`–`0x61EFFFFF` + 1 MB SHM `0x61F00000`–`0x61FFFFFF` (ASID 0) |
 | Page tables | 48 × 2 KB = 96 KB in SRAM (`l2_tables=48`; 32 for window + L1/VMA tables) |
-| SRAM arena | `pico2`: 224 KB ARM (56 × 4 KB) / 192 KB RV (48); WeAct: 224 KB ARM (56) / 184 KB RV (46); floor 64 KB (16 frames) |
+| SRAM storage / usable arena | `pico2`: 224 KB storage ARM = 160 KB usable (40 × 4 KB) + 64 KB code arena; 192 KB RV = 128 KB (32) + 64 KB; WeAct: 224/184 KB storage = 160/120 KB usable (40/30) + 64 KB code arena; floor 64 KB (16 frames) |
 | SRAM pools / cache globals | 160/128 KB pico2, 160/120 KB WeAct; 24 KB SRAM cache-globals region; 32 KB swap bitmap |
 | PSRAM | **none** (`PICO2_NO_PSRAM=1`); PSRAM keys retained only for validation |
 | Flash app store | `pico2`: 1 MB at `0x10300000`–`0x103FFFFF` (streamed app cache, `.lib` cache, shared units; data files off); WeAct: 12 MB at `0x10400000`–`0x10FFFFFF` (plus data files on) |
 | Seeded files (`--all`) | **58 files**: 14 built-in apps + 6 mat/smp_mat solvers + 2 `shm_cpp` apps + 14 shared-library test apps + 22 `.lib` fixtures (11/ISA); `README.TXT` separate |
-| Kernel image ends (58 seeds) | `pico2` ARM `0x100ec22c`, RV `0x100fde08`; WeAct ARM `0x100ece20`, RV `0x100fea08`; `rv_sup_xip` at `0x102F0000` (64 KB slot) |
-| Link headroom | `pico2` ARM spare 19,624 B (`__StackTop` `0x20077358`), RV heap 55,360 B (assert ≥46 KB); WeAct ARM 17,296 B (`0x20077C70`), RV heap 63,392 B |
+| Kernel image ends (58 seeds) | `pico2` ARM `0x100efb98`, RV `0x10101fc8`; WeAct ARM `0x100f08a4`, RV `0x10102c98`; `rv_sup_xip` at `0x102F0000` (64 KB slot) |
+| Link headroom | `pico2` ARM spare 14,968 B (`__StackTop` `0x20078588`), RV heap 51,264 B (assert ≥46 KB); WeAct ARM 12,560 B (`0x20078EF0`), RV heap 59,296 B |
 | `rv_sup` / `arm_sup` | `rv_sup.bin` 5,676 B SRAM at `0x2007C000`; `rv_sup_xip.bin` 33,864 B at `0x102F0000`; `arm_sup.bin` ~19 KB (19,004 B pico2 / 19,012 B WeAct) at `0x2007A000` (20 KB slot) |
 | Host portability gate | 42 passed, 0 failed (includes the `huge` fixture) |
-| Board validation (WeAct) | all four profile/root images boot; `mux.py --test` 19/19, `test-shell.py` 44/44 each (`weact-arm`, `weact-riscv`, `pico2-arm`, `pico2-riscv`, default 58 seeds) |
+| Board validation (WeAct) | all four profile/root images boot; `mux.py --test` 19/19, `test-shell.py` 46/46 each (`weact-arm`, `weact-riscv`, `pico2-arm`, `pico2-riscv`, default 58 seeds) |
 | SCL stream patch | `patches/SCL-shared-new/0007-reloc-streamed-split-set.patch`; `MAX_SECTIONS = 64` |
 | Large-app fixture (`huge`) | `tests/rp2350-unix-mixt/huge/`: 8,000 functions + 32,768-word table; loaded ~306,944 B ARM / ~363,614 B RV; files 587,388 B / 687,192 B; **not in default seed** (build with `make`, copy both ELFs to FAT32 or seed with `--app`; `--push` cannot transfer them; `test-shell.py` runs both only if `huge-arm.elf` is on card) |
 
@@ -106,7 +106,7 @@ A Soft-TLB hit costs about **2.1 µs**; a full page-table walk costs about
 
 | Tier | Backing | Current size/role |
 |---|---|---|
-| 1 | SRAM arena frames | Shared with the process pool; TLB keeps at least 64 KB (16 frames), up to 56 Pico 2 ARM / 48 Pico 2 RV / 56 WeAct ARM / 46 WeAct RV frames when the pool is empty |
+| 1 | SRAM arena frames | Shared with the process pool; TLB keeps at least 64 KB (16 frames), up to 40 Pico 2 ARM / 32 Pico 2 RV / 40 WeAct ARM / 30 WeAct RV frames when the pool is empty |
 | 2 | microSD raw swap | Optional Partition 2, 1 GB (~1.16 ms read / ~2 ms write per 4 KB page) |
 
 Clock-LRU eviction picks victims; dirty pages go to SD cold swap. There is
@@ -341,7 +341,7 @@ The flavor is opt-in because it is not free or universal:
 
 Current marked fixtures: `shc` (C mutable state) and `cppsh` (C++
 constructor/vtable/new). Both pass on ARM and RISC-V native/guest builds
-(WeAct validation 19/19 mux and 44/44 shell on all four profile/root
+(WeAct validation 19/19 mux and 46/46 shell on all four profile/root
 images).
 
 ## Flash app store and cache behavior
@@ -424,8 +424,8 @@ PSRAM only), `FK_LIBSHARE` (global fixed-VA).
   instance of the same app falls back to the normal loader.
 - **Streaming only removes code staging:** globals, heap, main/second
   stacks, FAT cache, SCL sink/scratch and exidx workspace still need SRAM.
-  Defaults: shared arena 224/192 KB pico2 (56/48 frames idle) and
-  224/184 KB WeAct (56/46), pool 160/128 KB and 160/120 KB with 64 KB TLB
+  Defaults: shared arena 160/128 KB usable pico2 (40/32 frames idle) and
+  160/120 KB usable WeAct (40/30), configured pool 160/128 KB (effective 96/64 KB with the 64 KB code arena) and 160/120 KB with 64 KB TLB
   floor, 24 KB SRAM cache globals, 48 SRAM page tables (96 KB).
 - **Current caps:** `max_procs` 3 `pico2` / 5 WeAct, guest tasks matched
   (mailbox max 11), 8 app terminals, closure at most 15 libraries, seeded
@@ -439,7 +439,7 @@ PSRAM only), `FK_LIBSHARE` (global fixed-VA).
   UART input. Cached code executes XIP from flash (slower on an XIP-cache
   miss than SRAM) and cannot execute from VRAM.
 - **Validation:** host gate 42/42; WeAct RP2350B all four profile/root
-  images boot and pass `mux.py --test` 19/19 and `test-shell.py` 44/44
+  images boot and pass `mux.py --test` 19/19 and `test-shell.py` 46/46
   (default 58 seeds, so without `huge` on the card). Optional `huge`
   fixture source/ELF can be built with `make -C tests/rp2350-unix-mixt/huge`;
   it is not default seeded and no board pass with `huge` is recorded in the
@@ -539,7 +539,7 @@ Configuration lives in `os_config.json` (`pico2`) and
 `os_config-weact-rp2350.json` (WeAct), read by `cmake/os-config.cmake`,
 which validates values and writes `build/<preset>/gen/os_config.h`. Key
 values: `frames_kb = frames_min_kb = 64`, `max_procs`/`guest_max_tasks`
-3/3 (`pico2`) or 5/5 (WeAct), pools 160/128 KB (pico2) or 160/120 KB
+3/3 (`pico2`) or 5/5 (WeAct), configured pools 160/128 KB (effective 96/64 KB with the 64 KB code arena) (pico2) or 160/120 KB
 (WeAct), 48 SRAM page tables (96 KB), 32 MB window, 24 KB SRAM cache
 globals, app store 1 MB `0x10300000` (pico2, data files off) or 12 MB
 `0x10400000` (WeAct, data files on); PSRAM keys unused.
@@ -635,14 +635,14 @@ The next `exec` prints the fixed-VA link line and creates a new global
   stream tests compare the streamed loader byte-for-byte with the RAM split
   loader on ARM/RISC-V, ARM exidx, data and `huge` fixtures.
 - WeAct RP2350B board validation: all four profile/root images boot and pass
-  both suites (`mux.py --test` 19/19; `test-shell.py` 44/44 each; default
+  both suites (`mux.py --test` 19/19; `test-shell.py` 46/46 each; default
   58 seeds, no `huge` on card). Standard 4 MB Pico 2 hardware not separately
   re-run; `pico2` profile exercised on the same WeAct wiring.
 - Optional `huge` fixture: built by `make -C tests/rp2350-unix-mixt/huge`
   (8,000 functions / 32,768 table words; ~306,944 B ARM / ~363,614 B RV
   loaded; 587,388 B / 687,192 B files). It is not in the default seed;
   `test-shell.py` runs both when `huge-arm.elf` is on the card; a dedicated
-  board pass with `huge` seeded is not recorded in the 44/44 baseline.
+  board pass with `huge` seeded is not recorded in the 46/46 baseline.
 
 # 7. Where to look in the tree
 

@@ -20,8 +20,8 @@ digraph multiapp {
     sup -> guest;
   }
   mbox [label="Mailbox 0x2007F000\nRPC + flash park", fillcolor="#fef3c7"];
-  tbl [label="Process table 3/5 (876 pico2 ARM / 900 WeAct ARM / 852 RV B each) +\nSRAM arena 224/192 KB pico2 or 224/184 KB WeAct\n(pool 160/128 or 160/120 KB; floor 64 KB)", fillcolor="#dbeafe"];
-  frames [label="SRAM arena frames (floor 64 KB = 16 frames;\nup to 56/48 pico2 or 56/46 WeAct when pool empty)", fillcolor="#bfdbfe"];
+  tbl [label="Process table 3/5 (876 pico2 ARM / 900 WeAct ARM / 852 RV B each) +\ns_sram 224/192 KB pico2 or 224/184 KB WeAct\n(160/128 KB usable + 64 KB code arena; effective pool 96/64 KB)", fillcolor="#dbeafe"];
+  frames [label="SRAM arena frames (floor 64 KB = 16 frames;\nup to 40/32 pico2 or 40/30 WeAct when pool empty)", fillcolor="#bfdbfe"];
   psram [label="Upstream PSRAM reference (disabled):\nL2 + app area + lib windows + heap + swap", fillcolor="#d1fae5"];
   flash [label="Flash app store 1 MB pico2 @0x10300000 /\n12 MB WeAct @0x10400000: streamed app cache,\nFK_LIBFILE/FK_LIBSHARE (+ data files on WeAct)", fillcolor="#ede9fe"];
   sd [label="SD: FAT32 + cold swap", fillcolor="#fed7aa"];

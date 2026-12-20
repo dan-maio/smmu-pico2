@@ -70,31 +70,31 @@ the decisions that were open at the time.
 | Part | Size | Fixed by |
 |---|---:|---|
 | `.data` + hot code (to `.bss` alignment at `0x20007000`) | 25,496 B (`0x20000000`–`0x20006398`) | the image |
-| `s_sram` (SRAM arena: TLB frames + process pool) | 224 KB (`0x20007000`–`0x2003F000`; 56 × 4 KB frames when pool empty) | `frames_min_kb = 64` + `sram_pool_kb_arm = 160` (floor + pool = 224 KB) |
+| `s_sram` storage (TLB/pool arena + 64 KB code arena) | 224 KB (`0x20007000`–`0x2003F000`); usable TLB/pool arena 160 KB = 40 × 4 KB frames when pool empty + 64 KB code arena | `frames_min_kb = 64` + `sram_pool_kb_arm = 160` = 224 KB, minus `code_arena_kb = 64` |
 | SRAM cache globals (`s_sram_cdata_storage`) | 24 KB (`0x2003F000`–`0x20045000`) | `flash_cache_globals_kb = 24`; active on both profiles |
 | other `.bss` before `s_procs` (shared exidx regs, guest-proxy stack 4 KB, scan tables) | 7,024 B | source |
 | `s_procs[3]` (process table) | 2,628 B (876 B each; L1/VMA/L2 tables come from the shared 48-table SRAM pool, not PSRAM) | `max_procs` |
 | other `.bss` after `s_procs` (96 KB SRAM page-table pool `g_l2_sram`, 32 KB swap bitmap, Core 1/guest stacks, `tlb_g`, cache/store/loader state) | 155,040 B | source, 48 SRAM tables, `TLB_MAX_SWAP_SLOTS = 262144` (1 GB) |
 | µOS++ heap | 32 KB (`0x2006d358`–`0x20075358`) | `unix.ld` |
-| boot stack | 8 KB (`0x20075358`–`0x20077358`) | `unix.ld` |
-| spare to `rv_sup` slot | 19,624 B (`0x20077358`–`0x2007C000`) | link assertion / `unix.ld` |
+| boot stack | 8 KB (`0x20075358`–`0x20078588`) | `unix.ld` |
+| spare to `rv_sup` slot | 14,968 B (`0x20078588`–`0x2007C000`) | link assertion / `unix.ld` |
 | top reserve: `rv_sup` 8 KB slot (uses 5,676 B) at `0x2007C000`, 4 KB gap, mailbox 1 KB at `0x2007F000`, guest stack 3 KB | 16 KB (to `0x20080000`) | `rv_sup.ld`, `unix.ld`, `rv_bridge.h` |
 
 The 32 KB swap bitmap (1 bit per 4 KB slot, 1 GB max) stays in SRAM on the
-no-PSRAM profiles. On `weact-rp2350` the ARM root has the same 224 KB arena
-(floor 64 KB + pool 160 KB), the same 24 KB cache globals, and 17,296 B
-spare (`__StackTop` `0x20077C70`); `s_procs[5]` is 4,500 B because
+no-PSRAM profiles. On `weact-rp2350` the ARM root has the same 224 KB `s_sram` storage (160 KB usable arena + 64 KB code arena)
+(floor 64 KB + pool 160 KB), the same 24 KB cache globals, and 12,560 B
+spare (`__StackTop` `0x20078EF0`); `s_procs[5]` is 4,500 B because
 `uos_threads_per_proc = 2` (900 B per ARM slot). The RISC-V roots have
-`s_sram` 192 KB on `pico2` (48 frames idle; pool 128 KB = floor + pool) and
-184 KB on WeAct (46 frames; pool 120 KB), the same 24 KB cache and 48 SRAM
-page tables; µOS++ heap available above `.bss` is 55,360 B on `pico2`
-(`_Heap_Begin` `0x2006c7c0` to `arm_sup` reserve `0x2007a000`; link asserts
-≥ 46 KB) and 63,392 B on WeAct. `arm_sup` is 19,004 B `pico2` / 19,012 B
+`s_sram` storage 192 KB on `pico2` (useful arena 128 KB = 32 frames idle; configured pool 128 KB minus 64 KB code arena = 64 KB effective) and
+184 KB on WeAct (useful arena 120 KB = 30 frames; added 64 KB code arena), the same 24 KB cache and 48 SRAM
+page tables; µOS++ heap available above `.bss` is 51,264 B on `pico2`
+(`_Heap_Begin` `0x2006d7c0` to `arm_sup` reserve `0x2007a000`; link asserts
+≥ 46 KB) and 59,296 B on WeAct. `arm_sup` is 19,004 B `pico2` / 19,012 B
 WeAct in its 20 KB slot `0x2007A000`; `rv_sup_xip` is 33,864 B in a 64 KB
 slot at `0x102F0000`.
 
-**So, of 520 KB SRAM, the large users are**: `s_sram` 224 KB (pico2 ARM;
-192 KB pico2 RV / 224 KB WeAct ARM / 184 KB WeAct RV), the 24 KB SRAM
+**So, of 520 KB SRAM, the large users are**: `s_sram` storage 224 KB (pico2 ARM;
+192 KB pico2 RV / 224 KB WeAct ARM / 184 KB WeAct RV; 64 KB of it is the code arena), the 24 KB SRAM
 cache-globals region, the 48-table 96 KB page-table pool, the 32 KB swap
 bitmap, the 32 KB OS heap and the 8 KB boot stack. At boot, while no app
 runs, the pool's share of `s_sram` is empty and all arena frames belong to
@@ -134,7 +134,7 @@ hardware or protocol.
 
 | What | Value (current profiles; upstream in parentheses) | Kind | Where | Dynamic? |
 |---|---|---|---|---|
-| SRAM: floor + pool / OS heap | `pico2`: floor 64 KB + pool 160/128 KB ARM/RV (arena 224/192 KB); WeAct: 160/120 KB (arena 224/184 KB); OS heap 32 KB ARM, 55,360 / 63,392 B available RISC-V | P | `os_config*.json`, `unix.ld` | yes (§5.1) |
+| SRAM: floor + pool / OS heap | `pico2`: floor 64 KB + configured pool 160/128 KB (effective 96/64 KB with the 64 KB code arena) ARM/RV (arena 160/128 KB usable); WeAct: 160/120 KB (arena 160/120 KB usable); OS heap 32 KB ARM, 51,264 / 59,296 B available RISC-V | P | `os_config*.json`, `unix.ld` | yes (§5.1) |
 | SRAM cache globals | 24 KB fixed storage on both profiles | P | `flash_cache_globals_kb` | bounded by `flash_cache_globals_kb` |
 | SRAM page-table pool | 48 × 2 KB = 96 KB (`g_l2_sram`), 32 tables cover the 32 MB window | P | `TLB_SRAM_L2_TABLES` | limited by `L2_TABLES` |
 | PSRAM | none (`PICO2_NO_PSRAM=1`); upstream: 512 K L2 / 512 K app area / 6×64 K lib windows / 1 M heap / swap | P | `os_config*.json` | disabled; upstream analysis (§5.2) |
@@ -150,7 +150,7 @@ hardware or protocol.
 | `atexit` entries | dynamic list from the process heap (was 16) | A | `app_atexit_push` | yes (§5.4, implemented) |
 | VMAs per space | up to 85 in one 2 KB table (`TLB_MAX_VMAS` = entries in a table) | A | `tlb_space_t` | on demand from the 48-table pool (§5.5) |
 | L1 table per space | 256 entries, 1.5 KB payload in a 2 KB table, on demand | A | `tlb_space_t` | on demand (§5.5) |
-| frames | shared arena: 56/48 `pico2`, 56/46 WeAct; floor 64 KB (16 frames); max `TLB_MAX_FRAMES` = 512 | C | `TLB_MAX_FRAMES` | borrowed from arena (§5.1) |
+| frames | shared arena: 40/32 `pico2`, 40/30 WeAct; floor 64 KB (16 frames); max `TLB_MAX_FRAMES` = 512 | C | `TLB_MAX_FRAMES` | borrowed from arena (§5.1) |
 | swap bitmap | 32 KB SRAM fixed array for 1 GB max (`TLB_MAX_SWAP_SLOTS = 262144`); word count trims logically | P | `g_swap_bitmap` | fixed capacity; optional SD partition (§5.6) |
 | SHM regions | 16 × 1 MB at `0x61F00000` | C | `posix.h` | yes (§5.5) |
 | fixed shared-VA library window | 4 MB at `0x61B00000`–`0x61EFFFFF` | P | `posix.h` | reserved; per-unit ranges allocated (§8) |
@@ -330,8 +330,8 @@ bitmap) + about 15 KB (6 entries and the kernel's space) on each root:
 48 KB went to the arena (`sram_pool_kb_arm` 212 → 260,
 `sram_pool_kb_riscv` 164 → 212). The upstream arena reached 388 KB on ARM
 (97 frames) / 344 KB on RISC-V (86), pools up to 324 / 280 KB. The current
-profiles are smaller (no PSRAM): `pico2` arena 224 KB ARM (56 frames) /
-192 KB RV (48), pools 160/128 KB; WeAct arena 224/184 KB (56/46), pools
+profiles are smaller (no PSRAM): `pico2` usable arena 160 KB ARM (40 frames) /
+128 KB RV (32) plus 64 KB code arena, configured pools 160/128 KB (effective 96/64 KB); WeAct usable arena 160/120 KB (40/30) plus 64 KB code arena, configured pools
 160/120 KB, with the 64 KB TLB floor and the 24 KB SRAM cache region.
 
 ## 5.7 Guests
@@ -597,8 +597,8 @@ limited to the 520 KB SRAM.
 
    *Implemented (first form of §5.1): the TLB frames (`frames_kb`) and
    the process pool (`sram_pool_kb`) are one SRAM arena, `s_sram`: on the
-   current profiles 224 KB on ARM roots (56 frames; `pico2`/WeAct), 192 KB
-   on `pico2` RISC-V (48) and 184 KB on WeAct RISC-V (46). Upstream it was
+   current profiles 224 KB storage on ARM roots (40 usable frames + 64 KB code arena; `pico2`/WeAct), 192 KB
+   on `pico2` RISC-V (32 usable frames + code arena) and 184 KB on WeAct RISC-V (30 usable frames + code arena). Upstream it was
    388 KB ARM (97) / 344 KB RISC-V (86). The TLB uses every frame that no
    pool block covers. When the pool takes a block, `tlb_frames_lend` takes
    the frames under it out of the TLB (a frame shared by two blocks is
@@ -608,8 +608,8 @@ limited to the 520 KB SRAM.
    the pool's allocation fail. `blk_free` / `blk_shrink` give back the
    frames no block covers any more. The TLB always keeps `frames_min_kb`
    (64 KB, 16 frames); the pool maximum is 160 KB ARM / 128 KB `pico2` RV
-   (120 KB WeAct RV), and an idle system gives the VRAM cache all 56/48 or
-   56/46 frames. No reclaimer thread is needed: the frames are taken back
+   (120 KB WeAct RV), and an idle system gives the VRAM cache all 40/32 or
+   40/30 frames. No reclaimer thread is needed: the frames are taken back
    when the pool allocates, under the pool's lock, then the TLB's. `free`
    shows the TLB's frames now and the pool's maximum. Self-test (4 checks):
    an empty pool borrows nothing; a 64 KB block borrows its 16 frames and

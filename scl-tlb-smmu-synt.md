@@ -87,8 +87,8 @@ artifacts win; the main reconciliations are listed in Section 12.
 - **SRAM (520 KB)** holds the hot MMU engine, kernel data/stacks/heap,
   the process table, guest supervisor/mailbox, a **24 KB SRAM
   cache-globals region**, the **32 KB swap bitmap**, a **48-table / 96 KB
-  SRAM page-table pool**, and one **shared SRAM arena** (224 KB ARM /
-  192 KB RISC-V on `pico2`; 224 KB ARM / 184 KB RISC-V on WeAct) divided
+  SRAM page-table pool**, and one **shared SRAM storage** (224 KB ARM /
+  192 KB RISC-V on `pico2`, 224/184 KB WeAct; 64 KB is the code-VMEM arena, leaving 160/128 KB and 160/120 KB usable) divided
   at run time between TLB frames and the variable-size process pool.
 - **There is no PSRAM.** All PSRAM-dependent features (PSRAM app area,
   fast swap tier, PSRAM heap, PSRAM library windows, cached/uncached QMI
@@ -169,7 +169,7 @@ artifacts win; the main reconciliations are listed in Section 12.
 | `uos_threads_per_proc` (ARM root only) | 1 | 2 |
 | TLB thread binds (`max_procs × (2 + uos_threads_per_proc)`) | 9 | 20 |
 | `DL_EXIDX_MAX` (`max(16, 4 × max_procs)`) | 16 | 20 |
-| SRAM arena (`frames_kb + pool_kb`) | 224 KB ARM / 192 KB RISC-V | 224 KB ARM / 184 KB RISC-V |
+| SRAM arena (`frames_kb + pool_kb`) | 160 KB ARM / 128 KB RISC-V usable | 160 KB ARM / 120 KB RISC-V usable |
 | Frames when pool empty (arena / 4 KB) | 56 ARM / 48 RISC-V | 56 ARM / 46 RISC-V |
 | TLB floor `frames_min_kb` | 64 KB = 16 frames | 64 KB = 16 frames |
 | SRAM process pool maximum | **160 KB ARM / 128 KB RISC-V** | **160 KB ARM / 120 KB RISC-V** |
@@ -182,9 +182,9 @@ artifacts win; the main reconciliations are listed in Section 12.
 | `.lib` file cache | enabled (`flash_libfile_cache=1`) | enabled |
 | App store | **1 MB at `0x10300000`** | **12 MB at `0x10400000`** |
 | Default seeded files (`APPS=all`) | **58** (36 apps + 22 `.lib`; + `README.TXT`) | **58** (same) |
-| Default 58-seed image end | ARM `0x100ec22c`, RISC-V `0x100fde08` | ARM `0x100ece20`, RISC-V `0x100fea08` |
-| Link headroom | ARM 19,624 B spare (`__StackTop` `0x20077358`); RISC-V heap 55,360 B | ARM 17,296 B (`0x20077c70`); RISC-V heap 63,392 B |
-| Standard-board validation | profile exercised on the same WeAct wiring; a standard 4 MB Pico 2 board has not been separately re-run | all four images built, flashed and booted; `mux.py --test` 19/19; `test-shell.py` 44/44 per root |
+| Default 58-seed image end | ARM `0x100efb98`, RISC-V `0x10101fc8` | ARM `0x100f08a4`, RISC-V `0x10102c98` |
+| Link headroom | ARM 14,968 B spare (`__StackTop` `0x20078588`); RISC-V heap 51,264 B | ARM 12,560 B (`0x20078ef0`); RISC-V heap 59,296 B |
+| Standard-board validation | profile exercised on the same WeAct wiring; a standard 4 MB Pico 2 board has not been separately re-run | all four images built, flashed and booted; `mux.py --test` 19/19; `test-shell.py` 46/46 per root |
 
 > **In plain English — ARM vs RISC-V in one build.**
 > The RP2350 has two CPU “sockets”; each socket can boot as Arm Cortex-M33
@@ -207,15 +207,15 @@ guest-supervisor/mailbox area at top of the lower 512 KB.
 |---|---:|---:|---:|---:|
 | `.data` + hot MMU code | 25,496 B (`0x20000000`–`0x20006398`) | 25,416 B (`0x20000000`–`0x20006348`) | 25,488 B (`0x20000000`–`0x20006390`) | 25,432 B (`0x20000000`–`0x20006358`) |
 | `.bss` start / end | `0x20007000`–`0x2006d354` (408.8 KiB) | `0x20007000`–`0x200687c0` (389.9 KiB) | `0x20007000`–`0x2006dc6c` (411.1 KiB) | `0x20007000`–`0x20066860` (382.1 KiB) |
-| `s_sram` shared arena | 224 KB at `0x20007000` (56 frames) | 192 KB at `0x20012000` (48 frames) | 224 KB at `0x20007000` (56 frames) | 184 KB at `0x20012000` (46 frames) |
+| `s_sram` shared storage | 224 KB at `0x20007000`: 160 KB usable arena (40 frames) + 64 KB code arena | 192 KB at `0x20012000`: 128 KB usable (32) + 64 KB code arena | 224 KB at `0x20007000`: 160 KB (40) + 64 KB | 184 KB at `0x20012000`: 120 KB (30) + 64 KB |
 | 24 KB SRAM cache globals (`s_sram_cdata_storage`) | `0x2003f000`–`0x20045000` | `0x200088c0`–`0x2000e8c0` | `0x2003f000`–`0x20045000` | `0x20008960`–`0x2000e960` |
 | process table `s_procs[max_procs]` | 2,628 B = 3 × 876 B (`0x20046b70`) | 2,556 B = 3 × 852 B (`0x20010628`) | 4,500 B = 5 × 900 B (`0x20046b70`) | 4,260 B = 5 × 852 B (`0x200106c8`) |
 | 96 KB page-table pool (`g_l2_sram`, 48 × 2 KB) | `0x20054034`–`0x2006c034` | `0x200442ac`–`0x2005c2ac` | `0x2005494c`–`0x2006c94c` | `0x200422ac`–`0x2005a2ac` |
 | 32 KB swap bitmap (`g_swap_bitmap[8192]`) | `0x2004c000`–`0x20054000` | `0x2005c2ac`–`0x200642ac` | `0x2004c918`–`0x20054918` | `0x2005a2ac`–`0x200622ac` |
 | `tlb_g` kernel MMU state | 7,932 B (`0x20049410`) | 7,932 B (`0x20042098`) | 7,932 B (`0x20049c08`) | 7,932 B (`0x20040098`) |
-| µOS++ heap | 32 KB `0x2006d358`–`0x20075358` | 55,360 B `0x2006c7c0`–`0x2007a000` | 32 KB `0x2006dc70`–`0x20075c70` | 63,392 B `0x2006a860`–`0x2007a000` |
-| boot stack / IRQ stack | 8 KB boot (`0x20075358`–`0x20077358`) | 8 KB IRQ + 8 KB boot (`0x200687c0`–`0x2006c7c0`) | 8 KB boot (`0x20075c70`–`0x20077c70`) | 8 KB IRQ + 8 KB boot (`0x20066860`–`0x2006a860`) |
-| spare to top reserve | 19,624 B to `0x2007c000` | none separately; heap is the remainder | 17,296 B to `0x2007c000` | none separately; heap is the remainder |
+| µOS++ heap | 32 KB `0x2006d358`–`0x20075358` | 51,264 B `0x2006d7c0`–`0x2007a000` | 32 KB `0x2006dc70`–`0x20075c70` | 59,296 B `0x2006b860`–`0x2007a000` |
+| boot stack / IRQ stack | 8 KB boot (`0x20075358`–`0x20078588`) | 8 KB IRQ + 8 KB boot (`0x200687c0`–`0x2006d7c0`) | 8 KB boot (`0x20075c70`–`0x20078ef0`) | 8 KB IRQ + 8 KB boot (`0x20066860`–`0x2006b860`) |
+| spare to top reserve | 14,968 B to `0x2007c000` | none separately; heap is the remainder | 12,560 B to `0x2007c000` | none separately; heap is the remainder |
 | top reserve | 16 KB `0x2007c000`–`0x20080000`: `rv_sup` 8 KB slot (`0x2007c000`, 5,676 B), 4 KB gap, mailbox 1 KB `0x2007f000`, guest stack 3 KB | 24 KB `0x2007a000`–`0x20080000`: `arm_sup` 20 KB slot (19,004 B), mailbox 1 KB, guest stack 3 KB | same 16 KB | 24 KB: `arm_sup` 20 KB slot (19,012 B), mailbox, guest stack |
 | top 8 KB | `0x20080000`–`0x20081fff` unused | same | same | same |
 
@@ -243,8 +243,8 @@ current `--all` 58-seed builds.
 >
 > **Link headroom**: the linker writes the code/static data up to a known
 > address and leaves a gap before the reserved supervisor area. On ARM
-> that gap is the 19,624 B / 17,296 B after the boot stack; on RISC-V the
-> gap is the µOS++ heap (55,360 B / 63,392 B) above the last static byte.
+> that gap is the 14,968 B / 12,560 B after the boot stack; on RISC-V the
+> gap is the µOS++ heap (51,264 B / 59,296 B) above the last static byte.
 > This is where a new static array would have to fit.
 
 ## 1.3 Flash: 4 MB (Pico 2) or 16 MB (WeAct)
@@ -259,7 +259,7 @@ Flash.
 
 | Flash range | `pico2` (4 MB) | `weact-rp2350` (16 MB) |
 |---|---|---|
-| Kernel image | `0x10000000`–`0x100ec22c` ARM (944.5 KiB), `0x100fde08` RISC-V (1015.5 KiB) with default 58 seeds | `0x10000000`–`0x100ece20` ARM (947.5 KiB), `0x100fea08` RISC-V (1018.5 KiB) |
+| Kernel image | `0x10000000`–`0x100efb98` ARM (944.5 KiB), `0x10101fc8` RISC-V (1015.5 KiB) with default 58 seeds | `0x10000000`–`0x100f08a4` ARM (947.5 KiB), `0x10102c98` RISC-V (1018.5 KiB) |
 | `rv_sup_xip` slot | `0x102f0000`–`0x10300000`, 64 KB slot; **33,864 B used** (ARM root only) | same `0x102f0000`; same 33,864 B |
 | Gap / free flash | headroom between kernel end and `0x102f0000`, then `0x102f8448`–`0x10300000` (~30 KB before store) | much larger gap before `0x102f0000` and then to `0x10400000` |
 | App store | **1 MB** `0x10300000`–`0x103fffff` | **12 MB** `0x10400000`–`0x10ffffff` |
@@ -446,7 +446,7 @@ there is no hardware TLB on the RP2350.
 | Processes default (`max_procs`) | 3 `pico2` / 5 WeAct |
 | Thread-to-space binds (`TLB_MAX_THREAD_BINDS`) | 9 `pico2` / 20 WeAct (configure cap 64) |
 | `TLB_MAX_FRAMES` compile cap | 512 metadata entries |
-| Actual arena frames at boot | 56 / 48 (pico2 ARM/RV), 56 / 46 (WeAct ARM/RV) |
+| Actual arena frames at boot | 40 / 32 (pico2 ARM/RV), 40 / 30 (WeAct ARM/RV); 64 KB SRAM code arena separate |
 | TLB floor (`frames_min_kb`) | 64 KB = 16 frames |
 | Pool maximum after floor | 160 / 128 KB (pico2 ARM/RV), 160 / 120 KB (WeAct ARM/RV) |
 | Documented Soft-TLB hit / walk | ~2.12 µs / ~4 µs; no dedicated Pico 2 re-measurement recorded |
@@ -665,7 +665,7 @@ element; guests use `VREAD`/`VWRITE` mailbox RPCs for bulk copies.
   any page under them first; `blk_free`/`blk_shrink` return frames. The TLB
   always keeps `frames_min_kb` (64 KB / 16 frames).
 - **Clock-LRU:** frames have accessed/reference bits; when no free frame
-  exists, the clock sweeps the arena's metadata entries (up to 56/48/46),
+  exists, the clock sweeps the arena's metadata entries (up to 40/32/30),
   giving recently used pages a second chance; dirty victims are written to
   swap, clean direct pages dropped, and the victim's Soft-TLB entries are
   invalidated on both cores under spinlock 31.
@@ -789,7 +789,7 @@ ordinary libraries with fixed-VA `shc`.
 | Automatic `mmap` range | **27 MB** (32 − 4 − 1 MB) |
 | Named SHM | 1 MB global region, **16** segments, names < 24 chars, trailing 4 KB guard per segment |
 | Swap slots maximum | 262,144 × 4 KB = **1 GB** tracked by the 32 KB SRAM bitmap; optional SD Partition 2 only; 1,024 MiB partition → 262,080 backend slots |
-| Native frame array cap | `TLB_MAX_FRAMES = 512` metadata entries; actual arena 56/48 (pico2), 56/46 (WeAct) |
+| Native frame array cap | `TLB_MAX_FRAMES = 512` metadata entries; actual usable arena 40/32 (pico2), 40/30 (WeAct), plus 64 KB code arena |
 | TLB floor | 64 KB = 16 frames |
 | Documented hit / walk | ~2.12 µs / ~4 µs; no dedicated Pico 2 timing benchmark recorded |
 | Code execution from VRAM | **forbidden**: MPU XN / PMP no-X; the handler only handles data accesses |
@@ -1091,7 +1091,7 @@ mailbox round trip (use `sys_vread`/`sys_vwrite` for bulk data).
 | FAT32 names / transfer | 63-char long names; push limit 128 KB `pico2` / 120 KB WeAct per file; seeded `.lib` ≤ 1 MB; seeded app ≤ app-store size |
 | UART | 115200 8N1; one line; 8 app windows; 64 B input ring per app |
 | Host portability gate | **42 passed / 0 failed** (includes `huge` fixture and stream-reloc tests) |
-| Board validation | WeAct RP2350B all four profile/root images boot; `mux.py --test` **19/19**, `test-shell.py` **44/44** each (default 58 seeds); standard 4 MB Pico 2 board not separately re-run |
+| Board validation | WeAct RP2350B all four profile/root images boot; `mux.py --test` **19/19**, `test-shell.py` **46/46** each (default 58 seeds); standard 4 MB Pico 2 board not separately re-run |
 
 # 5. Module D — SCL: the runtime ELF linker/loader
 
@@ -1346,7 +1346,7 @@ for global sharing.
 | App store | `pico2`: 1 MB, data files off; WeAct: 12 MB, data files on; in both: two 16 KB directory copies, 256 × 64 B slots incl. superblock (255 usable entries per copy), 4 KB extents, last 4 KB scratch, max 48 cached app entries, 24 KB fixed SRAM cache globals |
 | Max libraries per app group | 16 entries (app + 15 libraries); library files on card are listed dynamically (no fixed 24-file cap) |
 | `huge` fixture | optional, not in default seed: 8,000 functions + 32,768-word table; loaded ~306,944 B ARM / ~363,614–363,616 B RISC-V; files **587,388 B / 687,192 B**; built by `make -C tests/rp2350-unix-mixt/huge`; copy to FAT32 or seed with `--app` (not `--push`) |
-| Validation | host gate **42 passed / 0 failed**; WeAct board all four profile/root images boot; `mux.py --test` **19/19**, `test-shell.py` **44/44** each (default 58 seeds); `huge` optional checks run only if `huge-arm.elf` is on card, no default 44-check board pass recorded with `huge` |
+| Validation | host gate **42 passed / 0 failed**; WeAct board all four profile/root images boot; `mux.py --test` **19/19**, `test-shell.py` **46/46** each (default 58 seeds); `huge` optional checks run only if `huge-arm.elf` is on card, no default 44-check board pass recorded with `huge` |
 
 # 6. How the four modules cooperate during one `exec`
 
@@ -1395,8 +1395,8 @@ for global sharing.
 
 | Medium | What lives there | Who uses it | Persistence / concurrency | Capacity / limit |
 |---|---|---|---|---:|
-| **Flash (4 MB pico2 / 16 MB WeAct)** | Kernel image XIP, embedded seed arrays, `rv_sup_xip`, app store (directory, cached app/lib extents, raw `.lib`, shared fixed-VA units, WeAct data files, scratch) | CPU XIP / Core 0 loader / Core 1 guest runtime | Persistent; written on cache miss, WeAct `flash put`, directory commit; Core 1 parked during write | 4/16 MB; kernel ends 0x100ec22c / 0x100fde08 (pico2), 0x100ece20 / 0x100fea08 (WeAct) with 58 seeds; app stores 1 MB / 12 MB |
-| **SRAM (520 KB)** | Hot MMU/TLB/emulation code, kernel `.data/.bss`, stacks, heap 32 KB / 55 KB or 63 KB, process table 2,628/2,556 or 4,500/4,260 B, `s_sram` arena 224/192 or 224/184 KB (frames + pool), 96 KB page-table pool, 32 KB swap bitmap, 24 KB cache globals, supervisors + mailbox, TLB/SHM/store state | Both cores; SMMU frames; process pool; supervisors | Volatile; hot code/data copied from Flash at boot; pool/frames dynamic; cache globals reserved per cached entry | 520 KB total; lower 512 KB used; top 8 KB unused; floor 64 KB frames; pool max 160/128 or 160/120 KB |
+| **Flash (4 MB pico2 / 16 MB WeAct)** | Kernel image XIP, embedded seed arrays, `rv_sup_xip`, app store (directory, cached app/lib extents, raw `.lib`, shared fixed-VA units, WeAct data files, scratch) | CPU XIP / Core 0 loader / Core 1 guest runtime | Persistent; written on cache miss, WeAct `flash put`, directory commit; Core 1 parked during write | 4/16 MB; kernel ends 0x100efb98 / 0x10101fc8 (pico2), 0x100f08a4 / 0x10102c98 (WeAct) with 58 seeds; app stores 1 MB / 12 MB |
+| **SRAM (520 KB)** | Hot MMU/TLB/emulation code, kernel `.data/.bss`, stacks, heap 32 KB / 55 KB or 63 KB, process table 2,628/2,556 or 4,500/4,260 B, `s_sram` arena 224/192 or 160/120 KB usable (frames + pool), 96 KB page-table pool, 32 KB swap bitmap, 24 KB cache globals, supervisors + mailbox, TLB/SHM/store state | Both cores; SMMU frames; process pool; supervisors | Volatile; hot code/data copied from Flash at boot; pool/frames dynamic; cache globals reserved per cached entry | 520 KB total; lower 512 KB used; top 8 KB unused; floor 64 KB frames; pool max 160/128 or 160/120 KB |
 | **PSRAM** | **none** | — | — | no PSRAM chip; PSRAM keys in JSON unused (`PICO2_NO_PSRAM=1`) |
 | **microSD (SPI0 GPIO16–19, 12 MHz)** | Partition 1 FAT32: `.elf` apps, `.lib` libraries, user/log/data source files; Partition 2 optional raw cold swap up to 1 GB | OS FAT32 driver and SMMU SD backend, under shared TLB/SD port lock | Persistent across reboot; swap content invalid/reset at boot; FAT files persist | FAT names up to 63 chars; 1 GB max swap; 262,080 slots for 1,024 MiB partition; 32 KB bitmap in SRAM |
 
@@ -1471,13 +1471,13 @@ no-PSRAM 12 MHz SPI0 build and must not be quoted as Pico 2 results.
 | `sdbench` command | exists: 256 KB write/read + word verify over SPI0; no baseline result recorded here |
 | Flash sector erase | documented up to **~81 ms** per sector in the upstream documentation; flash writer parks Core 1 per XIP-off sector |
 | Host portability + stream-reloc gate | **42 passed / 0 failed** (`make -C tests/rp2350-unix-mixt/host test`) |
-| Board tests on WeAct RP2350B (all four images) | all four boot; `mux.py --test` **19/19**; `test-shell.py` **44/44** each with default 58 seeds |
+| Board tests on WeAct RP2350B (all four images) | all four boot; `mux.py --test` **19/19**; `test-shell.py` **46/46** each with default 58 seeds |
 | Standard 4 MB Pico 2 board | profile exercised on the same WeAct hardware/wiring; a standard 4 MB board has not been separately re-run |
 | Optional `huge` fixture | built by `make -C tests/rp2350-unix-mixt/huge`; loaded ~306,944 B ARM / ~363,614 B RV; files 587,388 B / 687,192 B; `test-shell.py` runs both checks only when `huge-arm.elf` is on card; not in default 58-seed board baseline |
 
 > **In plain English — “measured” vs “documented”.**
 > The numbers in this table are of two kinds: measured/tested facts from
-> the host and board runs (42/42, 19/19, 44/44), and architecture/timing
+> the host and board runs (42/42, 19/19, 46/46), and architecture/timing
 > values carried over from the project's earlier documentation. The host
 > gate is a Linux test suite that checks the portable app/library logic
 > and stream loader; it does not touch the RP2350 hardware. Board tests
@@ -1593,7 +1593,7 @@ longer documents:
 | "Guest heap fixed; growing heap for guests not done (in cpp_apps_design §16)" | Implemented: `RV_RPC_HEAP_GROW` up to 4 extra regions; both `rv_rt.c` and `arm_rt.c` have `RT_HEAP_RGNS = 4`; tests exercise guest OOM growth |
 | "Process memory one block with globals+heap+stack always" | Only fallback/`UNIX_CODE_IN_SRAM`; cached path has PSRAM-less cache globals in SRAM + separate heap and stack pool blocks |
 | "Huge fixture is in seed / default board pass includes huge" | Not in default 58 seed; `huge` files are optional, built/copied/embedded with `--app`; default 44-check board runs do not include them |
-| "Workspace `build/weact-arm` map is default 58-seed image" | That build directory in this workspace is currently configured with `EXTRA_APPS` containing both huge ELFs (60 seeds; image end `0x1022412c`); a fresh default 58-seed WeAct ARM build ends at `0x100ece20` (verified with a clean temporary configure/build). Re-run default configure with `-DEXTRA_APPS=` to refresh that folder |
+| "Workspace `build/weact-arm` map is default 58-seed image" | That build directory in this workspace is currently configured with `EXTRA_APPS` containing both huge ELFs (60 seeds; image end `0x1022412c`); a fresh default 58-seed WeAct ARM build ends at `0x100f08a4` (verified with a clean temporary configure/build). Re-run default configure with `-DEXTRA_APPS=` to refresh that folder |
 
 # 13. Closing summary in ten plain sentences
 
@@ -1633,7 +1633,7 @@ longer documents:
    optional 1 GB SD swap, 15 libraries and 64 sections per module, and
    58 default seeded files.
 10. Verification is a 42-test host gate plus WeAct RP2350B board runs
-    (all four images, `mux.py` 19/19, `test-shell.py` 44/44); Pico 2
+    (all four images, `mux.py` 19/19, `test-shell.py` 46/46); Pico 2
     profile uses the same wiring/first-4MB layout but a standard 4 MB
     board has not been separately re-run, and upstream PSRAM-speed
     benchmarks do not apply to this 12 MHz SPI0/no-PSRAM port.
