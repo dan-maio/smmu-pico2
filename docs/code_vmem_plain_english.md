@@ -415,6 +415,124 @@ build changes and the entry is stale.
   pages, swap overlay windows on request, and clean everything up on exit
   or kill.
 
+## How the overlay feature is tested
+
+The overlay support has dedicated tests at four levels, and the same
+fixtures and checks are used on the no-PSRAM and PSRAM projects.
+
+### Core unit test (`tests/code-vmem`)
+
+`test_overlay_remap()` tests the remapper directly:
+
+- allocate an 8-page span with an overlay window;
+- pin/load main pages and remap window pages 4..7 to a new backing;
+- verify main fixed/RX pages stay resident across the remap;
+- verify window pages begin as trap stubs, fault in from the new backing
+  and contain the new bytes;
+- set an eviction limit, swap in a second overlay, verify previously
+  resident overlay pages become trap stubs again and the new overlay faults
+  in from its backing;
+- reject invalid remaps (too many used pages, window past span end,
+  unknown ISA, unknown owner);
+- free the span and verify every page returns to the free pool.
+
+### A/B/A overlay fixture
+
+`overlay_main.c` is a paged base app with **5 base pages + an 8-page
+overlay window (13 pages)**. Two 8-page read-only overlay images,
+`overlay_a.c` and `overlay_b.c`, are linked for the same window address.
+Each overlay has six page-aligned helper functions plus `overlay_entry` and
+one aligned `.rodata` tag (`OVLA` / `OVLB`). The base app checks its own
+functions, then:
+
+1. loads overlay A and checks its distinct result;
+2. replaces the window with overlay B at the same fixed address and checks
+   its distinct result;
+3. reloads overlay A (cached Flash entry) and checks its result again;
+4. checks the combined base + A + B + A result and prints `PAGED OVERLAY OK`.
+
+The base app returns different error codes for each failure step. The
+fixture is **21 logical pages** (5 + 8 + 8), larger than the no-PSRAM
+16-page / 64 KB arena while reserving only 13 pages.
+
+### Boot/runtime self-test and shell tests
+
+When the fixtures are seeded, the boot self-test:
+
+- runs the native overlay app A/B/A,
+- runs it a second time (cached overlay reuse),
+- verifies all arena pages are free, resident count 0 and stubbed count 0
+  after exit,
+- runs the guest overlay app and guest overlay images through the
+  supervisor `RV_RPC_OVERLAY_LOAD` path,
+- runs `flash check`, which validates paged and overlay Flash entries and
+  their per-page CRC-32 manifests.
+
+`test-shell.py` also runs `paged-overlay-arm.elf` and
+`paged-overlay-riscv.elf` and requires `PAGED OVERLAY OK` from each. With
+all ten paged/overlay fixture ELFs seeded, `test-shell.py` reports
+**54/54** (52/52 with only the four base paged fixtures).
+
+### What is not yet tested automatically
+
+There is not yet an automated fault-injection/negative test for every
+error path. In particular, no test deliberately corrupts an overlay Flash
+page CRC, requests an overlay with the wrong ISA / missing
+`UNIX_CODE_OVERLAY` / writable data / too-small window, attempts `exec`
+directly on an overlay ELF, or tests using a pointer into the previous
+overlay after a switch (that is invalid by design; the unit test instead
+checks old pages return to trap stubs). Those runtime checks exist but are
+covered by code review and diagnostics rather than dedicated failing-board
+tests.
+
+## How to run the tests on this no-PSRAM project
+
+Run from `/home/dan/Downloads/PICO2/mmu-pico2` with the board connected and
+no other program holding the serial port:
+
+```sh
+cd /home/dan/Downloads/PICO2/mmu-pico2
+
+# Host tests (no board needed)
+make -C tests/code-vmem test               # 191 checks, 0 failed
+make -C tests/rp2350-unix-mixt/host test   # 42 passed, 0 failed
+
+# Build all ten paged + overlay fixture ELFs
+make -C tests/rp2350-unix-mixt/paged all
+PAGED="$PWD/tests/rp2350-unix-mixt/paged"
+
+# Build, flash and run the board suites with all ten fixtures
+./shell.sh --board pico2 --root arm --test --dev /dev/ttyACM0 \
+  --app "$PAGED/paged-arm.elf" \
+  --app "$PAGED/paged-riscv.elf" \
+  --app "$PAGED/paged-main-arm.elf" \
+  --app "$PAGED/paged-main-riscv.elf" \
+  --app "$PAGED/paged-overlay-arm.elf" \
+  --app "$PAGED/paged-overlay-riscv.elf" \
+  --app "$PAGED/paged-ovl-a-arm.elf" \
+  --app "$PAGED/paged-ovl-b-arm.elf" \
+  --app "$PAGED/paged-ovl-a-riscv.elf" \
+  --app "$PAGED/paged-ovl-b-riscv.elf"
+```
+
+Repeat with `--board pico2 --root riscv` or
+`--board weact-rp2350 --root arm|riscv` for the other root/profile. If the
+board is already running an image with the ten fixtures and is sitting at
+the shell prompt, run only the tests with
+`./shell.sh --test --dev /dev/ttyACM0`.
+
+Expected:
+- `codetest: page-in=OK value=42 loads=1 faults=1 free=OK`;
+- both overlay fixtures print `PAGED OVERLAY OK`;
+- `mux.py --test` **19/19** and `test-shell.py` **54/54** (the boot
+  self-test also includes paged/overlay checks when the fixtures are
+  seeded);
+- final line `==> --test: both tests PASS`.
+
+Manual overlays from the board shell: load the overlay files on the card,
+then run `exec paged-overlay-arm.elf` (or `paged-overlay-riscv.elf` on the
+RISC-V root), `wait`, `free`, and `flash check`.
+
 ## Quick checks
 
 ```text
