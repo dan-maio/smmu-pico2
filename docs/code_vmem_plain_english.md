@@ -124,6 +124,118 @@ with `UNIX_CODE_PAGED`; the fixtures are in
 `paged-overlay*` + `paged-ovl-a/b*` use 5 base + 8 overlay-window pages,
 with two interchangeable 8-page overlay images).
 
+## The three ways a big app can run now
+
+There are three ways a large program can run on the no-PSRAM boards:
+
+| Way | What it is | Where code runs | Size limit |
+|---|---|---|---|
+| **Normal big app** | Ordinary app streamed into the Flash app store | Flash XIP | Up to the Flash app store: **1 MB on `pico2`, 12 MB on `weact-rp2350`** |
+| **Paged app** (`UNIX_CODE_PAGED`) | App split into 4 KB pages and run from a reserved arena span | 64 KB SRAM code arena, backed by Flash page images | The app's whole span must fit in the **16 arena pages (64 KB)** |
+| **Paged app with overlays** | Base paged app plus a fixed trailing overlay window | Base pages + **one** overlay image in the window | Base + window must fit in 16 pages; **total logical code across overlay files can exceed 64 KB** |
+
+Large writable data is separate from all three: put it in VRAM (`mmap`,
+`sys_vmalloc`, `.vram_bss`) and copy it in blocks with `sys_vread` /
+`sys_vwrite`. Overlays cover read-only code and read-only data only.
+
+### Normal big app
+
+This is the default and usually the simplest way to run large code:
+
+- the first `exec` stream-links the app into the Flash app store (`FK_APP`);
+- code and constants stay in Flash and run directly from there (XIP);
+- mutable globals go in the 24 KB SRAM cache-data area;
+- heap and stack come from the shared SRAM pool;
+- later runs reuse the Flash copy.
+
+This is what the `huge` fixture proves: a program with more than 256 KB of
+code and a 500–700 KB file runs on both profiles as long as it fits the app
+store and its data fits the memory rules.
+
+### Paged app
+
+A paged app opts in with `UNIX_CODE_PAGED`. It must use the page-separated
+layout and be a single module (no `.lib` imports yet). Its code is stored
+as 4 KB pages in a Flash `FK_APP` entry with a CRC-32 checksum per page.
+An arena span is reserved for the app; fixed read-only pages stay resident
+and pinned, while executable pages start as trap stubs and copy in from
+Flash when first used. Old clean pages can be evicted and reloaded later.
+
+Paging shares the arena and checks every page, but it does **not** create
+extra span pages: the app's reserved span still has to fit in the 16-page
+arena. To go beyond 64 KB of logical code, use overlays.
+
+### Paged app with overlays
+
+The base app reserves trailing pages with `.overlay_pages = N`. Those
+pages form one fixed-address overlay window. Each overlay file is built
+with `UNIX_CODE_OVERLAY` as self-contained read-only code/rodata linked for
+that same window address. Calling `sys_overlay_load(name)` finds or builds
+the overlay's own Flash entry (with per-page checksums), replaces the
+window contents, and returns the new entry point. Old overlay pointers
+become invalid and must not be used again.
+
+Only the base app plus the **currently loaded** overlay need to fit in the
+arena. Overlay files that are not loaded stay cached in Flash. Switching
+back to a previously loaded overlay reuses its cached Flash entry, so it is
+faster.
+
+## When overlays are useful for big apps
+
+Overlays help when an app has more code than should live in the code arena
+at one time, but only one large part is needed at a time. Good cases:
+
+- **Logical code larger than the 64 KB arena.** With 5 base pages and an
+  8-page window, A + B overlays give 21 logical pages while reserving only
+  13 of the 16 arena pages.
+- **Large mutually exclusive modes.** Menus vs playback, import vs export,
+  different file formats/codecs, protocol handlers, setup/diagnostic or
+  recovery screens: keep the common framework in the base app and put each
+  large mode in its own overlay.
+- **Hot core plus cold features.** Keep always-used code resident in the
+  base pages and swap in rarely used feature code only when requested. This
+  keeps the live span small and leaves more of the arena for other paged
+  apps.
+- **Plugin-like feature modules.** Each overlay is a separate ELF with its
+  own cached Flash entry and checksums. Add or replace one feature without
+  changing the base app; call `sys_overlay_load()` by name when needed.
+- **Related programs sharing one base skeleton.** A common UI/runtime base
+  can load different task images into the same overlay window.
+- **Keeping memory use predictable.** The app explicitly chooses when to
+  switch, so the reserved arena footprint is fixed and known in advance.
+
+## When overlays are not the right choice
+
+- **Ordinary large programs:** use the normal Flash-XIP path. It is simpler,
+  already supports the full app store, needs no explicit switching, and has
+  no old-pointer invalidation rule. The `huge` fixture follows this path.
+- **Code that is all hot at once:** swapping overlays back and forth would
+  only add switching overhead.
+- **Writable overlay data:** overlays must be read-only/self-contained: no
+  `.data`, no `.bss`, no `.lib` imports, all linked for the same window
+  address. Mutable state belongs in the base app, cache-data globals, or
+  VRAM.
+- **Base + window too large:** `base pages + overlay_pages <= 16` on the
+  no-PSRAM boards. Overlays reuse one window; they do not enlarge it.
+- **Transparent automatic module paging:** overlays are explicit. The app
+  must call `sys_overlay_load()` before calling the new image and must
+  discard all pointers into the previous overlay.
+
+## How this compares with the PSRAM board
+
+The mechanism is the same on both projects, but the numbers differ:
+
+- **No-PSRAM (this port):** the code arena is 64 KB of SRAM (16 pages);
+  enabling it reduces the shared SRAM pool, and cached/paged globals use the
+  24 KB SRAM cache-data area. Overlays are the main way to run a logical
+  paged app bigger than 64 KB.
+- **PSRAM board:** the code arena is in PSRAM (currently 512 KB = 128
+  pages, configurable with `code_arena_kb`; 0 disables it), with a 4 KB SRAM
+  staging buffer and globals in PSRAM `Cache Data`. The same overlay fixture
+  is smaller than the full 128-page arena, but proves the same switching,
+  caching, checksum and guest Flash-write paths; overlays still help keep
+  a modular app's live span bounded or exceed the arena with many images.
+
 ## What the OS does when a big app loads and runs
 
 Here is the whole journey from typing `exec bigapp.elf` to cleanup.
