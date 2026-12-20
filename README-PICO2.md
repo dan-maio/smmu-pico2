@@ -80,6 +80,9 @@ store and flash data files.
 
 ## Code-VMEM demand-paged code (`UNIX_CODE_PAGED`)
 
+For a non-technical overview of how normal big programs and the new paged
+code mode work, see [`docs/code_vmem_plain_english.md`](docs/code_vmem_plain_english.md).
+
 The code-VMEM implementation is ported to the no-PSRAM profiles as an
 **SRAM executable arena** backed by **Flash app-store extents** (no PSRAM
 is used or required):

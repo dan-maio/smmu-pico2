@@ -32,7 +32,9 @@ The port also includes the **code-VMEM demand-paging implementation**
 (`tlb_smmu/code_vmem.c` + host test `tests/code-vmem`, `UNIX_CODE_PAGED`
 Flash-backed paged apps, ARM/RISC-V fault hooks, LRU eviction and guest
 `RV_RPC_CODE_FAULT`) adapted to a **64 KB SRAM executable arena** (Flash
-extent backing, no PSRAM; see README-PICO2.md and §6.6).
+extent backing, no PSRAM; see README-PICO2.md and §6.6). A plain-English
+guide to how normal large programs and the paged mode work is in
+[`docs/code_vmem_plain_english.md`](docs/code_vmem_plain_english.md).
 The VRAM window is **32 MB** (`0x60000000`–`0x61FFFFFF`, with SHM at
 `0x61F00000`–`0x61FFFFFF` and the 4 MB fixed shared-library window at
 `0x61B00000`–`0x61EFFFFF`) with 48 SRAM 2 KB tables (96 KB), a shared SRAM
