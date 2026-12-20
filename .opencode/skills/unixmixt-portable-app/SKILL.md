@@ -80,6 +80,14 @@ rules). Read that too for build addresses, profiles and commit bookkeeping.
    takes heap + stack from the SRAM pool. A seeded app file is limited by
    the app store (1 MB / 12 MB); fallback/`UNIX_CODE_IN_SRAM` puts the whole
    group in one pool block (file ≤ pool−1). Seeded `.lib` ≤ 1 MB.
+   Paged/overlay apps are opt-in (`UNIX_CODE_PAGED`/`UNIX_CODE_OVERLAY`)
+   and need the page-separated fixture Makefile
+   (`tests/rp2350-unix-mixt/paged/`): overlay ELFs export `overlay_entry`,
+   are read-only/self-contained (no `.data`/`.bss`, no `.lib` imports), and
+   load into the parent paged app's reserved `.overlay_pages` window via
+   `sys_overlay_load(name)`. Old overlay pointers are invalid after a
+   switch. Paged/overlay fixtures are not in the 58-file seed; build with
+   `make -C tests/rp2350-unix-mixt/paged all` and seed with `--app`.
 8. **Progress/stop:** on UnixLite use `usleep`, `sched_yield`,
    `sys_cycles`, `sys_should_stop`; count progress with `printf` lines
    (`[TAG] ...`) so tests/timeouts can match markers. Avoid
@@ -290,13 +298,18 @@ Before claiming an app/lib done:
    pool and globals within 24 KB cache region; fallback/`UNIX_CODE_IN_SRAM`
    code+globals+heap+stack within the pool; library set fits; inspect sizes
    if near limits. Cache code XIP is active on both profiles.
-6. **Docs:** if seed set/count/names/image end changes, update all docs and
+6. **Code-VMEM fixtures:** for paged/overlay changes run
+   `make -C tests/code-vmem test` (191 checks) and
+   `make -C tests/rp2350-unix-mixt/paged all`; overlay images must stay
+   read-only/self-contained with the shared window layout; board tests seed
+   them explicitly with `--app`.
+7. **Docs:** if seed set/count/names/image end changes, update all docs and
    regenerate figures (`python3 docs/figures/make-figures.py`) and grep for
    old addresses/counts; update `docs/TLB-SMMU-MIXT.md` app table and
    `README-PICO2.md` caveats if behavior/new app added.
-7. **Host scripts:** `python3 -m py_compile tests/rp2350-unix-mixt/*.py`
+8. **Host scripts:** `python3 -m py_compile tests/rp2350-unix-mixt/*.py`
    if edited; `git diff --check`.
-8. **Board:** user runs
+9. **Board:** user runs
    `./shell.sh --board pico2|weact-rp2350 --root arm|riscv --test` (or
    `--mux` + `exec app.elf`); record output; don't claim hardware pass
    without it.

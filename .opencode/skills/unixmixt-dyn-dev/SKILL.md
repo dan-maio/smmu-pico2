@@ -14,7 +14,7 @@ description: "Work safely in RP2350-UnixMixt dyn for the no-PSRAM pico2 and weac
 # UnixMixt Dyn Development
 
 Repository: `/home/dan/Downloads/PICO2/mmu-pico2`
-(branch `dyn-share-stream_reloc`). For apps/libraries also load
+(branch `dyn-code-share-reloc`). For apps/libraries also load
 `unixmixt-portable-app`; for docs/counts/PDFs/tests load
 `unixmixt-docs-and-tests`.
 
@@ -113,9 +113,13 @@ sections; use their *as implemented* / *Implemented* notes.
   manifests), `UNIX_CODE_PAGED` fixtures `tests/rp2350-unix-mixt/paged/`,
   Level-2A overlay support (`UNIX_CODE_OVERLAY`, `.overlay_pages`,
   `sys_overlay_load`, guest `RV_RPC_OVERLAY_LOAD = 31`,
-  `code_vmem_remap_pages`; A/B fixtures 21 logical pages > 16-page arena),
-  ARM UsageFault / RISC-V illegal-instruction hooks, guest
-  `RV_RPC_CODE_FAULT`, LRU eviction/refill and `codetest`/`code` commands.
+  `code_vmem_remap_pages`; A/B fixtures 5 base + 8 window + 8+8 overlay
+  pages = 21 logical pages > 16-page arena), overlay Flash `FK_APP` entries
+  (`overlay=1`, per-page CRC, `flash check` validation), read-only
+  self-contained overlay code/rodata, guest Flash-write park on
+  `sup_halt_req` inside supervisor RPC wait loops, ARM UsageFault /
+  RISC-V illegal-instruction hooks, guest `RV_RPC_CODE_FAULT`, LRU
+  eviction/refill and `codetest`/`code` commands.
 - **Streamed flash app cache (both profiles):** SCL patch 0007 streams
   app/ordinary-library code and exports into a flash extent (`FK_APP`),
   globals into a block of the 24 KB SRAM cache-globals region, code runs
@@ -223,9 +227,9 @@ sections; use their *as implemented* / *Implemented* notes.
   `make-app-workflow*.py`, Graphviz `diagrams/*.dot`) and tracked
   `BUILD_AND_TEST_COMMANDS.pdf` when its Markdown changes. Do not commit
   other generated PDFs; do not run `git diff --check` on binaries.
-- Commit/push on branch `dyn-share-stream_reloc` (remote `origin`) when the
+- Commit/push on branch `dyn-code-share-reloc` (remote `origin`) when the
   task changes this repo; preserve unrelated work; do not modify source repo
-  `micro-os-tlb-smmu-elf-opt-dyn-share/`.
+  `micro-os-tlb-smmu-code-reloc-dyn/`.
 
 ## 4. Build and test commands
 
@@ -238,6 +242,12 @@ cmake --preset weact-riscv && cmake --build --preset weact-riscv -j4
 
 # host-Linux portability gate (42 passed / 0 failed)
 make -C tests/rp2350-unix-mixt/host test
+
+# portable code-VMEM core host test (191 checks, 0 failed)
+make -C tests/code-vmem test
+
+# build the ten paged/overlay fixture ELFs (seed with --app for board tests)
+make -C tests/rp2350-unix-mixt/paged all
 
 # board tests (user runs hardware unless authorized; WeAct = default test board)
 ./shell.sh --board weact-rp2350 --root arm --test
@@ -253,8 +263,11 @@ make -C tests/rp2350-unix-mixt/host test
 Board serial: XV-Link/CMSIS-DAP; one program on port; `--mux` has split
 screen panes with independent scrollback; focus pane before sending keys;
 `--pty` uses Linux PTYs; close other serial readers. Validated on WeAct:
-`mux.py --test` 19/19, `test-shell.py` 46/46 default / 52/52 with paged fixtures / 54/54 with overlay fixtures on all four profile/root
-combinations.
+`mux.py --test` 19/19, `test-shell.py` 46/46 default / 52/52 with the four
+paged fixtures / 54/54 with all ten paged+overlay fixtures on all four
+profile/root combinations. Build the ten fixture ELFs with
+`make -C tests/rp2350-unix-mixt/paged all` and add them via
+`--app /abs/.../paged/<name>.elf` (not in the 58-file default seed).
 
 ## 5. Fast troubleshooting
 
@@ -274,3 +287,5 @@ combinations.
 | app runs from SRAM by accident | check `UNIX_CODE_IN_SRAM` in `.unix_needs`; `UNIX_APP_NEEDS` guarded on host |
 | Host test fails only on Linux | guard `unix.h`/`unix_abi.h`/`UNIX_APP_NEEDS`; include `host/unix_host.h` under `__linux__`; check POSIX semantics |
 | image address/count mismatch docs | rebuild all presets, read actual map addresses and seed counts, sweep docs/figures/PDFs |
+| `exec: 'app': UNIX_CODE_PAGED needs page-separated .text/.rodata ...` | build paged fixtures with `-O2 -falign-functions=4096 -ffunction-sections` (`tests/rp2350-unix-mixt/paged/`); no `.lib` imports or writable data in paged/overlay images |
+| `overlay: ...` / `overlay window remap failed` / `code arena has no N-page span` | parent missing/mismatched `.overlay_pages`, overlay not read-only/self-contained or linked for wrong window, busy/full arena, or `span_pages + overlay_pages > CODE_ARENA_PAGES`; kill/free other paged apps and verify flags/Flash entry |

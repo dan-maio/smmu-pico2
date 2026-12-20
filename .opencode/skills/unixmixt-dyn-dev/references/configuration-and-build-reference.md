@@ -1,7 +1,7 @@
 # Configuration and build reference — no-PSRAM pico2 / weact-rp2350
 
 Verified against `/home/dan/Downloads/PICO2/mmu-pico2` (branch
-`dyn-share-stream_reloc`) on 19 December 2026. Authoritative companion:
+`dyn-code-share-reloc`) on 19 December 2026. Authoritative companion:
 `../../pico2-unixmixt-dev/references/configuration-and-build-reference.md`.
 If code/config changes, update both and re-check maps/generated headers.
 
@@ -213,12 +213,14 @@ ISA flags:
 - Host tools: `mux.py` split TUI/PTY/`--test` (19/19 on WeAct),
   `term.py`, `xfer.py` (CRC32 push/pull/cmd, baud bounce), `test-shell.py`
   (46/46 default 58 seeds; 52/52 when the four paged fixtures are seeded;
-  54/54 with the overlay fixtures too;
+  54/54 when all ten paged+overlay fixtures are seeded too;
   checks help/commands/FAT32/`shm_cpp`/`shx`+14 shared-library apps/vtest/
   line editing/SHM `0x61f00000`/free frames 40 Pico 2 ARM, 32 Pico 2 RV,
   40 WeAct ARM, 30 WeAct RV with 64 KB code arena; paged fixture runs,
-  `code limit 4` eviction and paged kill; `--mat` adds solvers; optional
-  `huge` pair if present).
+  cached overlay reload/A-B-A switching, `code limit 4` eviction and paged
+  kill; `--mat` adds solvers; optional `huge` pair if present). The ten
+  paged/overlay ELFs are built by `make -C tests/rp2350-unix-mixt/paged all`
+  and added with `--app` (not in the 58-file default seed).
 
 ## 8. Flash/SD/persistence and source ownership
 

@@ -93,17 +93,29 @@ There are two root ISAs and two board/resource profiles:
   region; heap and stacks come from the SRAM pool. Uncached/`UNIX_CODE_IN_SRAM`
   apps fall back to SRAM loading.
 - **Code-VMEM:** `tlb_smmu/code_vmem.c` + host test `tests/code-vmem`
-  (191 checks); `code_arena_kb=64` SRAM arena; `UNIX_CODE_PAGED` paged
-  fixtures `tests/rp2350-unix-mixt/paged/` (build with `make ... paged all`,
-  seed with `--app`); Flash app-store backing with CRC manifests
-  (`dyn-share-objhdr-v5`), Level-2A explicit overlays (`UNIX_CODE_OVERLAY`,
-  `.overlay_pages`, `sys_overlay_load`, `RV_RPC_OVERLAY_LOAD = 31`,
-  `code_vmem_remap_pages`, A/B overlay fixtures > arena); hooks ARM `tlb_usagefault_hook`/RISC-V
+  (191 checks; `make -C tests/code-vmem test`); `code_arena_kb=64` SRAM
+  arena; persistent Flash app-store page backing with per-page CRC
+  manifests (`dyn-share-objhdr-v5`). Paged fixtures in
+  `tests/rp2350-unix-mixt/paged/` (build all ten with
+  `make -C tests/rp2350-unix-mixt/paged all`; seed explicitly with `--app`):
+  `paged-{arm,riscv}.elf` + `paged-main-{arm,riscv}.elf` (10 pages each),
+  `paged-overlay-{arm,riscv}.elf` (5 base pages + 8-page reserved overlay
+  window), and `paged-ovl-{a,b}-{arm,riscv}.elf` (8 read-only pages each).
+  Level-2A explicit overlays: `UNIX_APP_NEEDS` v2 `.overlay_pages`,
+  `UNIX_CODE_OVERLAY`, `sys_overlay_load`/`RV_RPC_OVERLAY_LOAD = 31`,
+  `code_vmem_remap_pages`; overlays are self-contained read-only
+  code/rodata (no `.data`/`.bss`, no `.lib` imports), all linked for the
+  same window; old overlay pointers become invalid after switching.
+  Guest overlay Flash writes park in the supervisor RPC wait loop on
+  `sup_halt_req` while Core 0 writes Flash with XIP off. A/B/A uses 21
+  logical pages (> 16-page/64 KB arena); `flash check` validates overlay
+  entries and CRC. Hooks ARM `tlb_usagefault_hook`/RISC-V
   `tlb_code_fault_rv`, guest `RV_RPC_CODE_FAULT`; shell `codetest` and
   `code [info|stats|limit <n>|evict <pid> [page]|reset]`; board-verified
-  native/guest fixtures, LRU eviction/refill, paged kill, `flash check`
-  CRC OK on Pico 2 ARM/RISC-V; `test-shell.py` 52/52 with paged fixtures,
-  54/54 with overlay fixtures too.
+  on Pico 2 ARM/RISC-V (and all four profile/root images): native/guest
+  paged and overlay fixtures, cached overlay reload, LRU eviction/refill,
+  paged kill, `flash check` CRC OK; `test-shell.py` 52/52 with the four
+  paged fixtures, 54/54 with all ten fixtures too.
 - Seeded app files are embedded in the kernel image as byte arrays and
   rewritten to FAT32 at every boot. Seeded files count is currently 58
   (`APPS=all`); keep docs/counts/addresses consistent if you change it.
@@ -202,13 +214,14 @@ There are two root ISAs and two board/resource profiles:
 - Build the four presets before updating addresses; grep old addresses to
   ensure no stale copies remain.
 - Run `git diff --check`; update generated figures and commit/push on
-  `main` when the user asks for changes in this repo (remote is usually
-  `origin main`).
+  `dyn-code-share-reloc` (remote `origin`) when the task changes this repo
+  (follow user scope).
 - Keep docs statements synced across `README.md`, `README-PICO2.md`,
   `docs/TLB-SMMU-MIXT.md`, `docs/new_app.md`, `docs/code_organization_and_build.md`.
 
 ## 4. Linux and host-side checks
 
+- Code-VMEM core host test: `make -C tests/code-vmem test` (191 checks).
 - Portable app sources must compile/run on Linux with standard tools:
   ```sh
   gcc -O2 -pthread tests/rp2350-unix-mixt/solver/smp_mat_clean.c -o /tmp/opencode/smp_mat_clean
@@ -222,6 +235,11 @@ There are two root ISAs and two board/resource profiles:
   ./shell.sh --board weact-rp2350 --root arm   --test --dev /dev/ttyACM0
   ./shell.sh --board weact-rp2350 --root riscv --test --dev /dev/ttyACM0
   ```
+- Paged/overlay fixtures are not in the 58-file default seed: build
+  `make -C tests/rp2350-unix-mixt/paged all`, then add the four paged and
+  six overlay ELFs with `--app /abs/.../paged/<name>.elf` (or copy them to
+  the FAT32 root) before running the board tests; `test-shell.py` then
+  reports 54/54 instead of 52/52.
 - Manual solvers: `./shell.sh --board ... --root ... --mux`, then
   `spawn smp_mat_cpp_arm.elf smp_mat_cpp_rv.elf`; or `--apps` to reduce
   the seeded set while iterating.
@@ -233,6 +251,8 @@ There are two root ISAs and two board/resource profiles:
 | HardFault `CFSR=0x00040000` (`INVPC`), bad PC/LR after `sys_thread_create` | Worker stack overflow; add/raise `.stack` and `.thread_stack` in `UNIX_APP_NEEDS` (`smp_mat_clean`: 8 KB + 8 KB, heap 512). |
 | `help` ends at `sdrp2350-arm:/#` | `shprintf` 256 B truncation; print each help line separately. |
 | Guest launch error `[hetero] ERROR: Core 1 did not leave the scheduler` | Native Core 1 thread held interrupts for a long SD-swap syscall; timeout is now 2 s; check lock hold times. |
+| `exec: 'app': UNIX_CODE_PAGED needs page-separated .text/.rodata ...` | Build paged fixtures with the `-O2 -falign-functions=4096 -ffunction-sections` Makefile (`tests/rp2350-unix-mixt/paged/`); no `.lib` imports or writable data in paged/overlay images. |
+| `overlay: ...` / `overlay window remap failed` / `code arena has no N-page span` | Parent did not reserve enough `.overlay_pages`, overlay image is not self-contained/read-only or linked for the wrong window, arena is full/busy, or `span_pages + overlay_pages > CODE_ARENA_PAGES` (16 pages on no-PSRAM); free/kill other paged apps and verify overlay flags/flash entry. |
 | RISC-V guest looks stalled beside native ARM solver | Same reasons as above: single-thread guest + software float + Core 0 RPC proxy share; check `[SMP-MAT] eliminate block k / 24 row r / n` progress lines and `ps`. |
 | `exec: no free SRAM in the pool` / needs N bytes | Reduce app globals/stack/heap (`UNIX_APP_NEEDS`), kill apps (`ps`/`kill`), or check `free`. |
 | `flash put` fails on pico2 | `flash_data_files=0` on pico2; only `weact-rp2350` enables flash data files. |

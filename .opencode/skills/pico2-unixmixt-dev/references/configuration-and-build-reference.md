@@ -254,12 +254,29 @@ ISA flags:
 - ARM `tlb_usagefault_hook` (`SHCSR.USGFAULTENA` in `tlb_mpu_install`);
   RISC-V `tlb_code_fault_rv` in `tlb_emulate_rv.c`; guests forward faults
   via `RV_RPC_CODE_FAULT` (RPC 30).
-- `UNIX_CODE_PAGED` flag (`unix_abi.h`), page-separated fixtures in
-  `tests/rp2350-unix-mixt/paged/` (10 pages each; direct + normal libunix
-  main, both ISAs, optional `wait` mode for kill tests), seed with `--app`.
-- Verified on Pico 2 with `code_arena_kb=64`: native/guest fixtures,
-  cached reuse, `code limit 4` LRU eviction (`evictions > 0`), paged kill
-  cleanup, `flash check` CRC OK; ARM and RISC-V roots.
+- `UNIX_CODE_PAGED` flag (`unix_abi.h`, `UNIX_NEEDS_VERSION 2` with
+  `.overlay_pages`), page-separated fixtures in
+  `tests/rp2350-unix-mixt/paged/` (build all ten with
+  `make -C tests/rp2350-unix-mixt/paged all`; seed with `--app`):
+  `paged-{arm,riscv}.elf` + `paged-main-{arm,riscv}.elf` (10 pages each,
+  direct + normal libunix main with optional `wait` mode),
+  `paged-overlay-{arm,riscv}.elf` (5 base pages + 8-page reserved overlay
+  window), `paged-ovl-{a,b}-{arm,riscv}.elf` (8 read-only pages each:
+  `UNIX_CODE_OVERLAY`, export `overlay_entry`, no `.data`/`.bss`/`.lib`).
+- Overlay runtime: `sys_overlay_load(name)` / `sys->overlay_load`, guest
+  `RV_RPC_OVERLAY_LOAD = 31`; each overlay is cached in its own Flash
+  `FK_APP` entry (`overlay=1`, store format `dyn-share-objhdr-v5`, per-page
+  CRC manifest) and swapped with `code_vmem_remap_pages` (rejects busy
+  spans `CODE_VMEM_E_BUSY`, clears old window pages to trap stubs; old
+  pointers invalid). Guest Flash-write requests park in the supervisor RPC
+  wait loop on `sup_halt_req` while Core 0 programs Flash. `flash check`
+  validates overlay entries and `span_pages + overlay_pages <=
+  CODE_ARENA_PAGES`. A/B/A fixture uses 21 logical pages (> 16-page arena).
+- Verified on Pico 2 and WeAct ARM/RISC-V with `code_arena_kb=64`:
+  native/guest paged + overlay fixtures, cached overlay reload, A/B/A
+  switching, `code limit 4` LRU eviction (`evictions > 0`), paged kill
+  cleanup, `flash check` CRC OK; `test-shell.py` 52/52 with four paged
+  fixtures / 54/54 with all ten paged+overlay fixtures.
 
 ## 6. Seeded files (`APPS=all`, 58 files)
 

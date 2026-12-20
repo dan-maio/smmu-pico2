@@ -171,6 +171,38 @@ Upstream PSRAM layout in old design docs is reference only.
   Core 0 `guest-proxy`; guest supervisor runs guest constructors/destructors
   and passes `lib_hdr_t`/unwind info from task slot.
 
+### Code-VMEM and Level-2A overlays
+
+- `code_arena_kb = 64` (16 × 4 KB SRAM pages) carved from top of `s_sram`;
+  portable core `tlb_smmu/code_vmem.c` + host test `tests/code-vmem` (191
+  checks incl. `code_vmem_remap_pages`).
+- `UNIX_CODE_PAGED` apps stream page-separated `.text`/`.rodata` into a
+  persistent Flash `FK_APP` extent (`paged=1`, format
+  `dyn-share-objhdr-v5`, per-page CRC-32 manifest verified on every page-in
+  and `flash check`), reuse cached `code_base` via
+  `code_vmem_alloc_span_at`, keep fixed RO pages resident/pinned, page in
+  RX/faulted pages through 4 KB SRAM `s_code_stage` (4 KB of SRAM arena
+  reserved), with LRU eviction/refill, BUSY retry, guest
+  `RV_RPC_CODE_FAULT`, and kill/exit cleanup.
+- Level-2A overlays: `UNIX_APP_NEEDS` v2 adds `.overlay_pages`; the base
+  paged app reserves that trailing window (fixtures: 5 base + 8 window
+  pages). Overlay ELFs are marked `UNIX_CODE_OVERLAY`, export
+  `overlay_entry`, and are self-contained read-only code/rodata (no
+  `.data`/`.bss`, no `.lib` imports) linked for the same window address.
+  `sys_overlay_load(name)`/`sys->overlay_load` or guest
+  `RV_RPC_OVERLAY_LOAD = 31` caches each overlay in its own Flash `FK_APP`
+  entry (`overlay=1`, same v5 per-page CRC format), swaps window pages
+  with `code_vmem_remap_pages` (clears old resident/pinned to trap stubs,
+  `CODE_VMEM_E_BUSY` on active conflict; old overlay pointers invalid),
+  and installs fixed pages. Guest overlay Flash writes park in the
+  supervisor RPC wait loop on `sup_halt_req` while Core 0 turns XIP off.
+  Store/boot/`flash check` validate overlay entries and
+  `span_pages + overlay_pages <= CODE_ARENA_PAGES`. Fixtures:
+  `paged-overlay-{arm,riscv}.elf` + `paged-ovl-{a,b}-{arm,riscv}.elf`
+  (8 pages each) in `tests/rp2350-unix-mixt/paged/`; A/B/A is 21 logical
+  pages (> 16-page arena). Build all ten fixture ELFs with
+  `make -C tests/rp2350-unix-mixt/paged all`, seed with `--app`.
+
 ## 5. Shell commands and diagnostics
 
 `help`: `uname`, `arch`, `ls`, `cat <f>`, `write <f> <txt>`,
@@ -202,11 +234,16 @@ Upstream PSRAM layout in old design docs is reference only.
   tests. Current gate: **42 passed, 0 failed**.
 - **Board validation (WeAct RP2350B):** all four images boot; `mux.py
   --test` **19/19**, `test-shell.py` **46/46** for `weact-arm`,
-  `weact-riscv`, `pico2-arm`, `pico2-riscv` with default 58 seeds.
-  `test-shell.py` checks frames `N/N` (40/40 ARM, 32/32 pico2 RV, 30/30
-  WeAct RV idle), SHM `0x61f00000`, `shm_cpp`, `shx` + 14 shared-library
-  test apps, concurrent `cb`+`shx`, `vtest`, line editing; `--mat` adds
-  3 long solvers; optional `huge` adds 2 checks when ELFs on card.
+  `weact-riscv`, `pico2-arm`, `pico2-riscv` with default 58 seeds; with
+  the four paged fixtures seeded **52/52**; with all ten paged+overlay
+  fixtures seeded **54/54**. `test-shell.py` checks frames `N/N` (40/40
+  ARM, 32/32 pico2 RV, 30/30 WeAct RV idle), SHM `0x61f00000`, `shm_cpp`,
+  `shx` + 14 shared-library test apps, concurrent `cb`+`shx`, `vtest`,
+  line editing, paged fixture runs + LRU limit + paged kill, and overlay
+  A/B/A switching/cached reload; `--mat` adds 3 long solvers; optional
+  `huge` adds 2 checks when ELFs on card. The ten paged/overlay ELFs are
+  built with `make -C tests/rp2350-unix-mixt/paged all` and seeded with
+  `--app` (not in the default 58-file set).
 - Optional `huge` fixture: `tests/rp2350-unix-mixt/huge/` (8,000 functions
   + 32,768-word table; loaded ~306,944 B ARM / ~363,614 B RV; files
   587,388 B / 687,192 B); not default seeded; copy both ELFs to FAT32 root
@@ -222,7 +259,7 @@ Upstream PSRAM layout in old design docs is reference only.
 |---|---|
 | `pico2` arena / pool / frames idle | usable arena 160 KB ARM (40), 128 KB RV (32) + 64 KB code arena; configured pools 160/128 KB, effective 96/64 KB; floor 64 KB (16) |
 | WeAct arena / pool / frames idle | usable arena 160 KB ARM (40), 120 KB RV (30) + 64 KB code arena; configured pools 160/120 KB, effective 96/56 KB; floor 64 KB (16) |
-| Code-VMEM arena | `code_arena_kb = 64` (16 × 4 KB SRAM pages, base `s_sram + usable_arena`) | host test `tests/code-vmem` 191 checks; `UNIX_CODE_PAGED` Flash-backed pages + CRC manifests (`dyn-share-objhdr-v5`); Level-2A overlays (`UNIX_CODE_OVERLAY`, `.overlay_pages`, `sys_overlay_load`, `code_vmem_remap_pages`); `codetest`/`code` commands |
+| Code-VMEM arena | `code_arena_kb = 64` (16 × 4 KB SRAM pages, base `s_sram + usable_arena`) | host test `tests/code-vmem` 191 checks; `UNIX_CODE_PAGED` Flash-backed pages + per-page CRC manifests (`dyn-share-objhdr-v5`); Level-2A overlays (`UNIX_CODE_OVERLAY`, `.overlay_pages`, `sys_overlay_load`, guest `RV_RPC_OVERLAY_LOAD = 31`, `code_vmem_remap_pages`, read-only overlay `FK_APP` entries); `codetest`/`code` commands |
 | Page tables | 48 × 2 KB = 96 KB SRAM (32 window + L1/VMA) |
 | Processes / guest tasks | 3/3 pico2; 5/5 WeAct |
 | Default needs | 8/4/2 KB pico2; 12/6/3 KB WeAct; `uos_threads_per_proc` 1/2 |

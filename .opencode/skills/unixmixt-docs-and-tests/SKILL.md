@@ -13,7 +13,7 @@ description: "Keep RP2350-UnixMixt documentation, figures, PDFs, seed/app/librar
 # UnixMixt Documentation and Test Maintenance
 
 Repository: `/home/dan/Downloads/PICO2/mmu-pico2`
-(branch `dyn-share-stream_reloc`). For OS/app changes also load
+(branch `dyn-code-share-reloc`). For OS/app changes also load
 `unixmixt-dyn-dev` (and `unixmixt-portable-app` for apps/libraries).
 
 ## 1. Documentation map
@@ -21,6 +21,8 @@ Repository: `/home/dan/Downloads/PICO2/mmu-pico2`
 | Path | Contents / when to update |
 |---|---|
 | `README-PICO2.md` | Primary no-PSRAM port summary: both profiles, memory/flash/SD, build/flash/test commands, limits, validation, optional `huge` fixture |
+| `code-vmem-smmu.md` | Code-VMEM core/status and Level-2A overlay ABI/runtime/fixtures; update when paging/overlay behavior or arena config changes |
+| `docs/code_vmem_plain_english.md` | Plain-English guide to code paging, big apps and multi-image overlays |
 | `README.md` | Full upstream-derived README adapted to both profiles: build/options, `os_config*.json`, shell/test usage, app list/counts, folder layout, troubleshooting |
 | `BUILD_AND_TEST_COMMANDS.md`, `BUILD_AND_TEST_COMMANDS.pdf` | Full build/flash/test command reference for both profiles; only tracked PDF in the repo |
 | `docs/code_organization_and_build.md` | Source tree, CMake/profile JSON pipeline, generated files, app/library/supervisor build rules, `.opencode` catalog |
@@ -112,18 +114,23 @@ and must be regenerated when its Markdown changes.
      the four paged fixtures / 54/54 with the overlay fixtures too
      (`weact-arm`, `weact-riscv`, `pico2-arm`, `pico2-riscv`); code-VMEM
      host test `tests/code-vmem` 191/191;
-     Pico 2 hardware with `code_arena_kb=64`: ARM/RISC-V paged fixtures,
+     Pico 2 hardware with `code_arena_kb=64`: ARM/RISC-V paged and overlay
+     fixtures (including A/B/A switching, cached overlay reload),
      LRU eviction/refill, paged kill and `flash check` CRC OK. `test-shell.py` checks
      `free` frames 40/40 ARM, 32/32 Pico 2 RV, 30/30 WeAct RV idle, SHM
      `0x61f00000`, `shm_cpp`, `shx`/14 shared-library app tests; `--mat`
      adds solvers.
 - Code-VMEM: `code_arena_kb=64` SRAM arena carved from `s_sram` (`40/32`
   or `40/30` usable frames; effective pools 96/64 or 96/56 KB);
-  `UNIX_CODE_PAGED` fixtures in `tests/rp2350-unix-mixt/paged/`;
-  shell `codetest` / `code`; Level-2A overlays (`UNIX_CODE_OVERLAY`,
-  `.overlay_pages`, `sys_overlay_load`, `RV_RPC_OVERLAY_LOAD = 31`); Flash
-  store format `dyn-share-objhdr-v5`
-  with per-page CRC manifests.
+  `UNIX_CODE_PAGED` fixtures in `tests/rp2350-unix-mixt/paged/` (four base
+  paged + base overlay + A/B overlay images = ten ELFs; build all with
+  `make -C tests/rp2350-unix-mixt/paged all`); shell `codetest` / `code`;
+  Level-2A overlays (`UNIX_CODE_OVERLAY`, `.overlay_pages`,
+  `sys_overlay_load`, `RV_RPC_OVERLAY_LOAD = 31`,
+  `code_vmem_remap_pages`; read-only/self-contained images sharing the
+  parent's reserved window; 21 logical pages > 16-page arena in A/B/A);
+  Flash store format `dyn-share-objhdr-v5` with per-page CRC manifests and
+  overlay `FK_APP` entries (`overlay=1`).
 4. Do not silently change counts/paths in only one file: grep old values
    and update all affected docs, figure scripts, SVGs/PNGs and PDFs.
 
@@ -164,6 +171,8 @@ and must be regenerated when its Markdown changes.
 ```sh
 make -C tests/rp2350-unix-mixt/host          # build apps, .so fixtures, test apps
 make -C tests/rp2350-unix-mixt/host test     # run full gate (42 passed / 0 failed)
+make -C tests/code-vmem test                 # code-VMEM core (191 checks, 0 failed)
+make -C tests/rp2350-unix-mixt/paged all     # paged + overlay fixture ELFs
 ```
 - `host/unix_host.h` maps libunix: guard `#ifdef __linux__` →
   `host/unix_host.h`, `#else` → `unix.h`; host shim provides pthreads,
@@ -210,11 +219,12 @@ cmake --preset weact-riscv && cmake --build --preset weact-riscv -j4
   ```
 - `--test` = `mux.py --test` (19/19 on WeAct: windows per app, dynamic
   exec/kill, SHM `ipc0` at `0x61f00000`, headless `/XXX.TXT`, keyboard
-  `case`, dynamic free-frame check) then `test-shell.py` (46/46 default, 52/52 with paged fixtures, 54/54 with overlay fixtures: shell/FAT32,
+  `case`, dynamic free-frame check) then `test-shell.py` (46/46 default, 52/52 with the four paged fixtures, 54/54 with all ten paged+overlay fixtures; seed the fixture ELFs explicitly with `--app` because they are not in the 58-file default set): shell/FAT32,
   hello/wait, smp kill, prod+cons `shm_cpp`, vtest 1 MiB, ps/free, SHM at
   `0x61f00000`, line editing, `shx`/14 shared-library app tests, concurrent
-  `cb`+`shx`; `--mat` adds 3 long solvers; optional `huge` adds 2 checks
-  when huge ELFs are on the card).
+  `cb`+`shx`, `code limit 4` LRU eviction/refill, paged kill cleanup and
+  overlay A/B/A switching; `--mat` adds 3 long solvers; optional `huge`
+  adds 2 checks when huge ELFs are on the card).
 - `shell.sh --test` automation can lose typed input during flash erase;
   do not type during cache fill/park (up to ~81 ms sector erase measured).
 - In `--mux`, panes have independent scrollback (PgUp/PgDn/wheel) and
@@ -226,10 +236,10 @@ cmake --preset weact-riscv && cmake --build --preset weact-riscv -j4
 
 ## 5. Commit / release checks
 
-- Branch `dyn-share-stream_reloc`; commit/push on `origin` when the task
+- Branch `dyn-code-share-reloc`; commit/push on `origin` when the task
   changes the repo (follow user scope; do not push unrelated work).
   Current target copies `/home/dan/Downloads/PICO2/mmu-pico2`; do not modify
-  the source repo `micro-os-tlb-smmu-elf-opt-dyn-share/`.
+  the source repo `micro-os-tlb-smmu-code-reloc-dyn/`.
 - Preserve unrelated modified files; never delete stale backup dirs like
   `tests/.../solver (copy 1)`.
 - Before finishing:

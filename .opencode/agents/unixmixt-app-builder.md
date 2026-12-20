@@ -18,6 +18,7 @@ Also read the relevant project docs when needed:
 - `docs/libraries.md`
 - `docs/TLB-SMMU-MIXT.md`
 - `README-PICO2.md`
+- `code-vmem-smmu.md` — code-VMEM demand-paging core/status and Level-2A overlay ABI/runtime (read-only overlay images, reserved window, fixtures)
 - skill references:
   `.opencode/skills/pico2-unixmixt-dev/references/configuration-and-build-reference.md`,
   `.opencode/skills/unixmixt-portable-app/references/libunix-and-abi.md`,
@@ -73,11 +74,22 @@ Treat the portable reference implementations as the source of truth:
    - RISC-V has no FPU (software float) and guests are single-task with
      synchronous RPC through Core 0 `guest-proxy`; keep progress output
      meaningful and check `sys_should_stop()` in long loops.
+   - Code-VMEM paged/overlay fixtures use the page-separated build in
+     `tests/rp2350-unix-mixt/paged/` (`make -C tests/rp2350-unix-mixt/paged all`):
+     `UNIX_CODE_PAGED` base apps reserve `.overlay_pages` trailing arena
+     pages as a fixed overlay window; overlay ELFs set `UNIX_CODE_OVERLAY`,
+     export `overlay_entry`, contain only read-only code/rodata (no
+     `.data`/`.bss`, no `.lib` imports), and all link for the same window.
+     The base loads them with `sys_overlay_load(name)`/`sys->overlay_load`
+     and must not use old overlay pointers after switching.
 4. Verify before finishing:
    - when portable, run clean Linux compile + run with `-Wall -Wextra` and
      expected `PASS`/markers;
    - rebuild all four presets:
      `cmake --build --preset arm -j4`, `riscv`, `weact-arm`, `weact-riscv`;
+   - for code-VMEM core changes run `make -C tests/code-vmem test` (191
+     checks); for paged/overlay fixture changes run
+     `make -C tests/rp2350-unix-mixt/paged all`;
    - inspect produced `.ELF` / `.lib` with `readelf -h`, `readelf -x
      .unix_needs`, `nm -u` / `nm`; confirm imports and placement/size;
    - if a seed file or app changed, update image addresses everywhere in
@@ -88,14 +100,18 @@ Treat the portable reference implementations as the source of truth:
      default seed; copy to card or seed with `--app`, not `--push`);
    - run `python3 -m py_compile` on edited host Python files;
    - run `git diff --check`.
+   - Board runs with paged/overlay fixtures are seeded explicitly with
+     `--app` (the ten fixture ELFs are not in the 58-file default seed);
+     `test-shell.py` reports 54/54 when all ten are present (52/52 with only
+     the four base paged fixtures).
 5. Do not drive physical board hardware unless the user explicitly authorizes
    it; provide the user the exact `./shell.sh ... --test` / `--mux` commands
    and analyze their reported output. Never claim a hardware pass without it.
 6. Keep changes consistent with repo conventions, preserve unrelated work,
    never touch stale backup directories such as
    `tests/rp2350-unix-mixt/solver (copy 1)/`. Commit and push on branch
-   `dyn-share-stream_reloc` when the task changes the repo (remote `origin`);
-   do not modify the source repo `micro-os-tlb-smmu-elf-opt-dyn-share/`.
+   `dyn-code-share-reloc` when the task changes the repo (remote `origin`);
+   do not modify the source repo `micro-os-tlb-smmu-code-reloc-dyn/`.
 
 ## Response style
 

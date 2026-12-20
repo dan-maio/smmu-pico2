@@ -43,7 +43,10 @@ Verified against `tests/rp2350-unix-lite/unix_abi.h`,
   `sys_getc_nonblock()`, `sys_atomic_add(addr, delta)`,
   `sys_vread(va, dst, len)`, `sys_vwrite(va, src, len)`,
   `sys_flash_map(name, size)`, `sys_flash_mmap(name, size)`,
-  `sys_flash_mmap_rw(name, size)`. SHM name must be <24 chars, at most 16
+  `sys_flash_mmap_rw(name, size)`, `sys_overlay_load(name)` (Level-2A:
+  swap the calling paged app's reserved overlay window to overlay ELF
+  `name`, return its `overlay_entry`/`app_entry`, or NULL on error; old
+  overlay pointers become invalid). SHM name must be <24 chars, at most 16
   live segments, window at `0x61F00000`–`0x61FFFFFF` in the 32 MB VRAM
   window; each segment gets a trailing 4 KB guard page.
 
@@ -97,8 +100,9 @@ Verified against `tests/rp2350-unix-lite/unix_abi.h`,
 ## 3. `UNIX_APP_NEEDS` / `.unix_needs`
 
 - Macro in `unix.h` emits a `used` static `unix_needs_t` in section
-  `.unix_needs`: magic `0x4E58554E` (`"NUXN"`), version 1, fields in order
-  `stack`, `heap`, `thread_stack`, `flags` (bytes).
+  `.unix_needs`: magic `0x4E58554E` (`"NUXN"`), version 2 (`overlay_pages`
+  field; version 1 accepted), fields in order `stack`, `heap`,
+  `thread_stack`, `flags`, `overlay_pages` (bytes).
 - Missing section/zero field -> defaults from selected `os_config`:
   - `pico2`: stack 8 KB, heap 4 KB, thread_stack 2 KB
   - `weact`: stack 12 KB, heap 6 KB, thread_stack 3 KB
@@ -115,6 +119,17 @@ Verified against `tests/rp2350-unix-lite/unix_abi.h`,
 - `.flags = UNIX_CODE_IN_SRAM` (bit 0) forces the whole app group into one
   process SRAM pool block on both profiles instead of the streamed flash
   cache.
+- `.flags = UNIX_CODE_PAGED` (bit 1) opts a single-module app into the
+  code-VMEM arena when `code_arena_kb > 0`; `.overlay_pages` reserves that
+  many trailing arena pages as a fixed Level-2A overlay window (must satisfy
+  `span_pages + overlay_pages <= CODE_ARENA_PAGES`, 16 pages on no-PSRAM).
+  Overlay ELFs set `.flags = UNIX_CODE_OVERLAY` (bit 2) and export
+  `overlay_entry`; they must be self-contained read-only code/rodata
+  (no `.data`/`.bss`, no `.lib` imports) linked for the parent window and
+  loaded with `sys_overlay_load(name)` (guest RPC `RV_RPC_OVERLAY_LOAD =
+  31`). Loaded overlays persist in Flash `FK_APP` entries (`overlay=1`,
+  format `dyn-share-objhdr-v5`, per-page CRC); a switch invalidates all
+  previous overlay pointers.
 - Inspect with `readelf -x .unix_needs`. C++ designated initializers work
   in the same order; guard macro with `#ifndef __linux__` for portable
   sources.

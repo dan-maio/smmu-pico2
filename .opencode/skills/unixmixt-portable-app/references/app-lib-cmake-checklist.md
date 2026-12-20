@@ -136,12 +136,21 @@ gcc -O2 -pthread tests/.../my_app.c -o /tmp/opencode/my_app && /tmp/opencode/my_
 g++ -O2 -std=c++20 -pthread tests/.../my_app.cpp -o /tmp/opencode/my_app_cpp && /tmp/opencode/my_app_cpp
 ```
 
+Code-VMEM fixtures (not part of default `--all`; build/test host side):
+
+```sh
+make -C tests/code-vmem test             # 191 checks
+make -C tests/rp2350-unix-mixt/paged all # four paged + six overlay ELFs
+```
+
 Board test (user runs hardware):
 
 ```sh
 ./shell.sh --board pico2|weact-rp2350 --root arm|riscv --test
 ./shell.sh --board pico2|weact-rp2350 --root arm|riscv --mux
 # in shell: exec my_app-arm.elf   (or spawn ...)
+# paged/overlay: add ten fixture ELFs with --app before --test;
+# test-shell.py then reports 54/54 (52/52 with four paged fixtures only).
 ```
 
 When the image changes, update all doc `__flash_image_end` addresses,

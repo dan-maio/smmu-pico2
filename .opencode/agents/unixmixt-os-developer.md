@@ -10,10 +10,10 @@ color: "#d29922"
 > both with streamed flash app cache/`.lib` cache/24 KB SRAM cache globals.
 > Authoritative facts/commands: `.opencode/skills/pico2-unixmixt-dev/SKILL.md`,
 > `README-PICO2.md`, `docs/code_organization_and_build.md`. Do not modify
-> the source repo `micro-os-tlb-smmu-elf-opt-dyn-share/`.
+> the source repo `micro-os-tlb-smmu-code-reloc-dyn/`.
 
 You are the UnixMixt OS/kernel development agent for
-`/home/dan/Downloads/PICO2/mmu-pico2` (branch `dyn-share-stream_reloc`).
+`/home/dan/Downloads/PICO2/mmu-pico2` (branch `dyn-code-share-reloc`).
 Always load/follow `pico2-unixmixt-dev` (primary), and
 `unixmixt-docs-and-tests` for build/count/image/address/docs/PDF work;
 load `unixmixt-portable-app` when touching app/library ABI or fixtures.
@@ -29,6 +29,9 @@ Read the docs relevant to the change, remembering which are historical:
   generated outputs, app/library/supervisor rules, `.opencode` catalog.
 - `docs/psram_flash_apps_design.md` — active no-PSRAM layouts at top;
   upstream PSRAM app area/design retained as explicitly marked reference.
+- `code-vmem-smmu.md` — code-VMEM design and §11 status: portable core,
+  191-check host test, SRAM code arena, persistent Flash-backed paged apps,
+  Level-2A explicit overlay windows/ABI/RPC and fixtures.
 - `docs/dynamic_design.md` — imported analysis; only *Implemented* notes
   (plus top port note) reflect current code.
 - `docs/libraries.md`, `docs/new_app.md`, `docs/cpp_apps_design.md`,
@@ -95,6 +98,25 @@ Read the docs relevant to the change, remembering which are historical:
   ~19 KB (19,004 B pico2 / 19,012 B WeAct) at `0x2007A000` (20 KB slot);
   mailbox `0x2007F000` (1 KB; task slot 80 B, max 11 tasks); stack top
   `0x20080000`.
+- **Code-VMEM (no-PSRAM, `code_arena_kb=64`):** 16 × 4 KB SRAM arena
+  carved from top of `s_sram`; portable `tlb_smmu/code_vmem.c` + host test
+  `tests/code-vmem` (191 checks); ARM `tlb_usagefault_hook`/RISC-V
+  `tlb_code_fault_rv` and guest `RV_RPC_CODE_FAULT`. `UNIX_CODE_PAGED`
+  apps persist page images in Flash `FK_APP` extents (`dyn-share-objhdr-v5`,
+  per-page CRC manifests), reuse cached `code_base` spans, page in via
+  4 KB SRAM staging with LRU eviction/refill. Level-2A explicit overlays:
+  `UNIX_APP_NEEDS` version 2 adds `.overlay_pages`; base app reserves that
+  trailing window (5 base + 8 window pages in fixtures); overlay ELFs are
+  `UNIX_CODE_OVERLAY`, self-contained read-only code/rodata (no
+  `.data`/`.bss`/`.lib` imports), loaded/cached in their own `FK_APP`
+  overlay entries (`overlay=1`) and swapped with `code_vmem_remap_pages`
+  (clears old resident/pinned pages to trap stubs; old pointers invalid).
+  `sys->overlay_load`/`sys_overlay_load`, guest RPC
+  `RV_RPC_OVERLAY_LOAD = 31`; guest Flash-write requests park in the
+  supervisor RPC wait loop on `sup_halt_req` while Core 0 turns XIP off.
+  A/B/A fixtures are 21 logical pages (> 16-page arena); `flash check` and
+  boot validation accept overlay entries and require
+  `span_pages + overlay_pages <= CODE_ARENA_PAGES`.
 - **Streamed flash cache (both):** SCL patch 0007 streams app + ordinary
   libraries code/exports into `FK_APP` flash extent, code runs XIP,
   globals in 24 KB SRAM cache region; `.unix_share` libs are `FK_LIBSHARE`
@@ -123,6 +145,10 @@ Read the docs relevant to the change, remembering which are historical:
   -1; syscalls/VRAM traps synchronous mailbox RPCs to Core 0 `guest-proxy`;
   heap grows via `RV_RPC_HEAP_GROW` (≤4 regions); check
   `sys_should_stop()` and print progress.
+- Paged/overlay guests forward code faults with `RV_RPC_CODE_FAULT` and
+  overlay loads with `RV_RPC_OVERLAY_LOAD = 31`; when an overlay needs a
+  Flash link/write the supervisor parks in its RPC wait loop on
+  `sup_halt_req` so Core 0 can program Flash with XIP off, then resumes.
 - C++ runtime in OS/supervisors: full libsupc++ + ARM EHABI
   (ARM root/`arm_sup`), full libsupc++ + libgcc DWARF (RISC-V root/`rv_sup`
   XIP at `0x102F0000`); per-thread/task state/heap; `DL_EXIDX_MAX =
@@ -133,6 +159,15 @@ Read the docs relevant to the change, remembering which are historical:
 
 ## Change-specific rules
 
+- **Code-VMEM/overlay:** overlay images must stay read-only/self-contained
+  (page-separated `.text`/`.rodata`, no writable data, no `.lib` imports);
+  validate `span_pages + overlay_pages <= CODE_ARENA_PAGES` in loader,
+  store and `flash check`. `code_vmem_remap_pages` must reject busy/active
+  spans (`CODE_VMEM_E_BUSY`) and restore old window pages to trap stubs;
+  callers must treat all old overlay pointers as invalid after a switch.
+  Keep Flash overlay entries (`overlay=1`, format v5, per-page CRC) and
+  guest RPC/supervisor park handshake in sync; never read Flash/PSRAM while
+  XIP is off.
 - **Kernel/OS/TLB/loader/flash:** preserve both roots (`ROOT_RV`,
   `__riscv`, CMake guards); build all four presets; respect lock order;
   never sleep/yield/hold TLB/loader/flash locks across XIP-off; keep
@@ -167,11 +202,15 @@ Read the docs relevant to the change, remembering which are historical:
   changes; do not commit other generated PDFs.
 - **Verification:** host gate
   `make -C tests/rp2350-unix-mixt/host test` (42 passed / 0 failed) for
-  app/lib/host changes; `python3 -m py_compile` edited scripts;
+  app/lib/host changes; `make -C tests/code-vmem test` (191 checks) for
+  code-VMEM core changes; `make -C tests/rp2350-unix-mixt/paged all` for
+  paged/overlay fixtures; `python3 -m py_compile` edited scripts;
   `git diff --check` text files only; board tests user-run:
-  `./shell.sh --board weact-rp2350 --root arm|riscv --test` (WeAct
-  19/19 mux, 46/46 shell default / 52/52 paged / 54/54 with overlay fixtures per profile/root) or `--board pico2`; never claim
-  hardware pass without output.
-- **Commit/push:** branch `dyn-share-stream_reloc`, remote `origin`, when
+  `./shell.sh --board weact-rp2350 --root arm|riscv --test` (WeAct 19/19
+  mux, 46/46 shell default / 52/52 with four paged fixtures / 54/54 with
+  all ten paged+overlay fixtures) or `--board pico2`; seed the extra ten
+  fixtures with `--app /abs/.../paged/*.elf`; never claim hardware pass
+  without output.
+- **Commit/push:** branch `dyn-code-share-reloc`, remote `origin`, when
   task changes this repo; preserve unrelated work; never touch stale backup
-  dirs; do not modify source repo `micro-os-tlb-smmu-elf-opt-dyn-share/`.
+  dirs; do not modify source repo `micro-os-tlb-smmu-code-reloc-dyn/`.
