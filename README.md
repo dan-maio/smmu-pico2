@@ -835,6 +835,168 @@ tests/rp2350-unix-mixt/test-shell.py /dev/ttyACM0
 tests/rp2350-unix-mixt/test-shell.py /dev/ttyACM0 --mat   # include the long solvers
 ```
 
+### 7.5.1 Quick hardware test route (host, board and code-VMEM paged tests)
+
+Prerequisites: the Pico 2 / WeAct board connected over CMSIS-DAP/SWD and
+UART0 (USB serial), the microSD card inserted, and no other program holding
+the serial port. The scripts auto-detect the serial device; if needed pass
+`DEV=/dev/ttyACM0` (or your `ttyACM*`).
+
+The host test tools are in `tests/rp2350-unix-mixt/`:
+
+- `tests/rp2350-unix-mixt/mux.py` — split-screen TUI, Linux PTYs and the
+  automated mux/kill/SHM test (`--test`).
+- `tests/rp2350-unix-mixt/test-shell.py` — automated shell/FAT32/apps/
+  library/code-VMEM shell test.
+- `tests/rp2350-unix-mixt/term.py` — plain UART terminal.
+- `tests/rp2350-unix-mixt/xfer.py` — push/pull/cmd over the shell prompt
+  (`./shell.sh --cmd "..."` uses it).
+
+Host tests (no board needed):
+
+```sh
+cd /home/dan/Downloads/PICO2/mmu-pico2
+
+make -C tests/code-vmem test
+# code-vmem host test: 164 checks, 0 failed
+
+make -C tests/rp2350-unix-mixt/host test
+# Host tests: 42 passed, 0 failed
+
+make -C tests/rp2350-unix-mixt/paged all
+# builds: paged-arm.elf, paged-riscv.elf, paged-main-arm.elf, paged-main-riscv.elf
+```
+
+Check the code-VMEM configuration (both profiles commit `code_arena_kb = 64`,
+i.e. 16 SRAM pages, carved from `s_sram`):
+
+```sh
+grep -A2 '"code_arena_kb"' os_config.json              # pico2
+grep -A2 '"code_arena_kb"' os_config-weact-rp2350.json # weact-rp2350
+```
+
+Run the complete board tests with native and guest paged fixtures seeded.
+`--root ... --test` builds and flashes (if the image changed), resets the
+board, implies `--all`, and runs both suites. Add `--board weact-rp2350` for
+the WeAct profile:
+
+```sh
+# Pico 2 ARM root:
+./shell.sh --root arm --test \
+  --app "$(pwd)/tests/rp2350-unix-mixt/paged/paged-arm.elf" \
+  --app "$(pwd)/tests/rp2350-unix-mixt/paged/paged-main-arm.elf" \
+  --app "$(pwd)/tests/rp2350-unix-mixt/paged/paged-riscv.elf" \
+  --app "$(pwd)/tests/rp2350-unix-mixt/paged/paged-main-riscv.elf"
+
+# Pico 2 RISC-V root:
+./shell.sh --root riscv --test \
+  --app "$(pwd)/tests/rp2350-unix-mixt/paged/paged-arm.elf" \
+  --app "$(pwd)/tests/rp2350-unix-mixt/paged/paged-main-arm.elf" \
+  --app "$(pwd)/tests/rp2350-unix-mixt/paged/paged-riscv.elf" \
+  --app "$(pwd)/tests/rp2350-unix-mixt/paged/paged-main-riscv.elf"
+
+# WeAct RP2350B (same pins/SD; 16 MB flash):
+./shell.sh --board weact-rp2350 --root arm --test \
+  --app "$(pwd)/tests/rp2350-unix-mixt/paged/paged-arm.elf" \
+  --app "$(pwd)/tests/rp2350-unix-mixt/paged/paged-main-arm.elf" \
+  --app "$(pwd)/tests/rp2350-unix-mixt/paged/paged-riscv.elf" \
+  --app "$(pwd)/tests/rp2350-unix-mixt/paged/paged-main-riscv.elf"
+```
+
+If the serial port is not auto-detected:
+
+```sh
+DEV=/dev/ttyACM0 ./shell.sh --root arm --test --app ...
+```
+
+Force a reflash when the built image matches the last flashed one:
+
+```sh
+./shell.sh --root arm --flash --test --app ...
+```
+
+Expected results with the four paged fixtures:
+
+- `mux.py --test`: **19/19** (dynamic PTYs, SHM, keyboard/kill, all frames
+  free in `free`, 0 SD errors).
+- `test-shell.py`: **52/52** with the four paged fixtures (**46/46** without
+  them, since those six checks are optional).
+- final line: `==> --test: both tests PASS`.
+- The lean boot enters the interactive shell directly; it does not run the
+  full PSRAM/52-app self-test. The code-VMEM self-test checks in `main.cpp`
+  are compiled when `INTERACTIVE_SHELL=OFF` and `code_arena_kb > 0`.
+
+The two scripts can also be run directly on the serial port (close other
+terminals first):
+
+```sh
+python3 tests/rp2350-unix-mixt/mux.py --test /dev/ttyACM0
+python3 tests/rp2350-unix-mixt/test-shell.py /dev/ttyACM0
+# optional long 1000x1000 solvers:
+python3 tests/rp2350-unix-mixt/test-shell.py /dev/ttyACM0 --mat
+```
+
+To test an already-running board without rebuilding or flashing:
+
+```sh
+./shell.sh --test     # runs mux.py --test + test-shell.py on the current image
+./shell.sh --attach   # interactive shell prompt (term.py)
+./shell.sh --mux      # split-screen TUI
+```
+
+Manual code-VMEM checks from the running shell (or with `./shell.sh
+--cmd "..."`, which sends one command through `xfer.py`):
+
+```text
+codetest
+code stats
+code info
+free
+exec paged-arm.elf
+wait
+exec paged-riscv.elf
+wait
+exec paged-main-arm.elf
+wait
+exec paged-main-riscv.elf
+wait
+code limit 4
+exec paged-main-arm.elf
+wait
+code limit 0
+flash check
+```
+
+Expected:
+
+- `codetest` prints `page-in=OK value=42 loads=1 faults=1 free=OK`.
+- Paged fixtures print `PAGED OK` / `PAGED MAIN OK`; the optional `wait`
+  mode (`exec paged-main-arm.elf wait`) prints `PAGED WAIT` and can be
+  stopped with `kill paged-main-arm.elf`.
+- `code stats` shows `Code Arena : 16 pages (64 KB)`, with `stubbed 0
+  resident 0` and `free 16` after exit; `code limit 4` causes `evictions` >
+  0 during a multi-page fixture run (LRU eviction/refill).
+- `free` reports the SRAM code arena plus the usable arena/frames and
+  effective pool:
+  - Pico 2 ARM: `TLB Frames 160 KB (40/40)`, `Proc Pool 96 KB`,
+    `Code Arena 64 KB`, `Cache Data 24 KB`;
+  - Pico 2 RISC-V: `TLB Frames 128 KB (32/32)`, `Proc Pool 64 KB`,
+    `Code Arena 64 KB`;
+  - WeAct ARM / RISC-V: `TLB Frames 160 KB (40/40)` / `128 KB (30/30)`,
+    `Proc Pool 96 KB` / `56 KB`, `Code Arena 64 KB`.
+- `flash check` reports `OK`; it verifies the per-page CRC-32 manifests in
+  persistent `dyn-share-objhdr-v4` app-store entries.
+- With `code_arena_kb = 0` (off), `codetest` and `code` print a disabled
+  message and `UNIX_CODE_PAGED` apps run through the ordinary loader/cache
+  path; the code-VMEM host test still passes 164/164.
+
+**Hardware results recorded for this branch:** on a standard 4 MB Pico 2
+board, both ARM and RISC-V roots (with `code_arena_kb = 64`) ran the native
+and guest `paged-*.elf` / `paged-main-*.elf` fixtures, cached entry reuse,
+`code limit 4` LRU eviction/refill, paged `wait`/kill cleanup, and
+`flash check` CRC verification; `mux.py --test` was 19/19 and
+`test-shell.py` 52/52 with the four paged fixtures on both roots.
+
 ## 7.6 Files without reflashing
 
 ```sh
