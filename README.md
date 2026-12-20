@@ -1014,6 +1014,59 @@ overlay Flash write accepted through the RPC park loop), cached entry reuse,
 `flash check` CRC verification; `mux.py --test` was 19/19 and
 `test-shell.py` 54/54 with all ten fixtures on both roots.
 
+### Overlay-specific tests and coverage
+
+The overlay support has dedicated tests at four levels; the same fixture
+sources and checks are used on the no-PSRAM and PSRAM projects.
+
+- **Core unit test** (`tests/code-vmem/test_code_vmem.c`,
+  `test_overlay_remap()`): allocates an 8-page span with an overlay window,
+  remaps window pages 4..7 to a new backing, verifies main fixed/RX pages
+  stay resident across the remap, verifies window pages start as trap stubs
+  and fault in with the new bytes, swaps a second overlay under an eviction
+  limit and checks previously resident overlay pages become trap stubs
+  again, rejects invalid remaps (too many used pages, window past span end,
+  unknown ISA/owner), frees the span and verifies every page returns to the
+  free pool.
+- **A/B/A fixture** (`tests/rp2350-unix-mixt/paged/overlay_main.c`,
+  `overlay_a.c`, `overlay_b.c`): the base app reserves 5 pages + an 8-page
+  overlay window (13 pages). Two 8-page read-only overlay images (six
+  page-aligned helpers + `overlay_entry` + one aligned `.rodata` tag
+  `OVLA`/`OVLB`) link for the same window address. The base checks its own
+  functions, loads A, checks its result, switches to B at the same address
+  and checks its result, reloads cached A and checks it again, verifies
+  the combined base+A+B+A result and prints `PAGED OVERLAY OK`; distinct
+  error codes identify each failing step. The fixture is 21 logical pages
+  (5 + 8 + 8).
+- **Boot/runtime self-test:** runs the native overlay app A/B/A, runs it a
+  second time for cached overlay reuse, checks the arena is left with all
+  pages free / 0 resident / 0 stubbed after exit, runs the guest overlay
+  app and guest overlay images through `RV_RPC_OVERLAY_LOAD`, and runs
+  `flash check` to verify paged and overlay Flash entries and their per-page
+  CRC manifests.
+- **Shell test:** `test-shell.py` runs `paged-overlay-arm.elf` and
+  `paged-overlay-riscv.elf` and requires `PAGED OVERLAY OK`; with all ten
+  paged/overlay fixtures seeded it reports 54/54 (52/52 with only the four
+  base paged fixtures).
+
+Not yet covered by dedicated automated negative/fault-injection tests:
+deliberately corrupting an overlay Flash page CRC, requesting an overlay
+with the wrong ISA / missing `UNIX_CODE_OVERLAY` / writable data / a
+too-small window, running `exec` directly on an overlay ELF, or using a
+pointer into the previous overlay after a switch (invalid by design; the
+unit test checks old pages become trap stubs). Those runtime diagnostics
+exist, but are currently covered by code review rather than separate
+failing-board tests.
+
+How to run them from `/home/dan/Downloads/PICO2/mmu-pico2`: the host and
+fixture build commands and the ten-`--app` board test commands are in
+§7.5.1 above (`make -C tests/code-vmem test`, `make -C tests/rp2350-unix-mixt/paged all`,
+`./shell.sh --root arm|riscv --test $APPS`). The expected shell result with
+all ten fixtures is `test-shell.py` **54/54** and `mux.py --test`
+**19/19**, with `PAGED OVERLAY OK` from the native and guest overlay
+fixtures; manual overlay check: `exec paged-overlay-arm.elf` / `wait` and
+`exec paged-overlay-riscv.elf` / `wait`, then `free` and `flash check`.
+
 ## 7.6 Files without reflashing
 
 ```sh

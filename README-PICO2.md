@@ -479,6 +479,79 @@ additionally waits for the mat/smp_mat solvers (up to 300 s each).
 `mux.py --test` covers dynamic PTY windows, SHM IPC, keyboard input and
 kill/reap, and checks all frames are free dynamically.
 
+### Overlay-specific tests and coverage
+
+The overlay support has dedicated tests at four levels; the same fixture
+sources and checks are used on the no-PSRAM and PSRAM projects.
+
+- **Core unit test** (`tests/code-vmem/test_code_vmem.c`,
+  `test_overlay_remap()`): allocates an 8-page span with an overlay window,
+  remaps window pages 4..7 to a new backing, verifies main fixed/RX pages
+  stay resident across the remap, verifies window pages start as trap stubs
+  and fault in with the new bytes, swaps a second overlay under an eviction
+  limit and checks previously resident overlay pages become trap stubs
+  again, rejects invalid remaps (too many used pages, window past span end,
+  unknown ISA/owner), frees the span and verifies every page returns to the
+  free pool.
+- **A/B/A fixture** (`tests/rp2350-unix-mixt/paged/overlay_main.c`,
+  `overlay_a.c`, `overlay_b.c`): the base app reserves 5 pages + an 8-page
+  overlay window (13 pages). Two 8-page read-only overlay images (six
+  page-aligned helpers + `overlay_entry` + one aligned `.rodata` tag
+  `OVLA`/`OVLB`) link for the same window address. The base checks its own
+  functions, loads A, checks its result, switches to B at the same address
+  and checks its result, reloads cached A and checks it again, verifies
+  the combined base+A+B+A result and prints `PAGED OVERLAY OK`; distinct
+  error codes identify each failing step. The fixture is 21 logical pages
+  (5 + 8 + 8).
+- **Boot/runtime self-test:** runs the native overlay app A/B/A, runs it a
+  second time for cached overlay reuse, checks the arena is left with all
+  pages free / 0 resident / 0 stubbed after exit, runs the guest overlay
+  app and guest overlay images through `RV_RPC_OVERLAY_LOAD`, and runs
+  `flash check` to verify paged and overlay Flash entries and their per-page
+  CRC manifests.
+- **Shell test:** `test-shell.py` runs `paged-overlay-arm.elf` and
+  `paged-overlay-riscv.elf` and requires `PAGED OVERLAY OK`; with all ten
+  paged/overlay fixtures seeded it reports 54/54 (52/52 with only the four
+  base paged fixtures).
+
+Not yet covered by dedicated automated negative/fault-injection tests:
+deliberately corrupting an overlay Flash page CRC, requesting an overlay
+with the wrong ISA / missing `UNIX_CODE_OVERLAY` / writable data / a
+too-small window, running `exec` directly on an overlay ELF, or using a
+pointer into the previous overlay after a switch (invalid by design; the
+unit test checks old pages become trap stubs). Those runtime diagnostics
+exist, but are currently covered by code review rather than separate
+failing-board tests.
+
+#### Running the overlay tests (no-PSRAM)
+
+From `/home/dan/Downloads/PICO2/mmu-pico2`:
+
+```sh
+cd /home/dan/Downloads/PICO2/mmu-pico2
+make -C tests/code-vmem test                 # 191 checks, 0 failed
+make -C tests/rp2350-unix-mixt/host test     # 42 passed, 0 failed
+make -C tests/rp2350-unix-mixt/paged all
+PAGED="$(pwd)/tests/rp2350-unix-mixt/paged"
+APPS="--app $PAGED/paged-arm.elf --app $PAGED/paged-riscv.elf \
+      --app $PAGED/paged-main-arm.elf --app $PAGED/paged-main-riscv.elf \
+      --app $PAGED/paged-overlay-arm.elf --app $PAGED/paged-overlay-riscv.elf \
+      --app $PAGED/paged-ovl-a-arm.elf --app $PAGED/paged-ovl-b-arm.elf \
+      --app $PAGED/paged-ovl-a-riscv.elf --app $PAGED/paged-ovl-b-riscv.elf"
+./shell.sh --root arm --test $APPS
+./shell.sh --root riscv --test $APPS
+./shell.sh --board weact-rp2350 --root arm --test $APPS
+```
+
+If the board is already running an image with the ten fixtures and is at
+the shell prompt, run only the suites with `./shell.sh --test`. Expected:
+both overlay fixtures print `PAGED OVERLAY OK`, `mux.py --test` is
+19/19, `test-shell.py` is 54/54, and the final line is
+`==> --test: both tests PASS`. Manual shell check: run
+`exec paged-overlay-arm.elf`, `wait`, `free`, and `flash check` on the ARM
+root (use `paged-overlay-riscv.elf` on the RISC-V root); keep the matching
+`paged-ovl-{a,b}-*.elf` files on the card.
+
 **Optional `huge` fixture (streamed-relocation stress test):**
 `tests/rp2350-unix-mixt/huge/` builds `huge-arm.elf` / `huge-riscv.elf`
 (8,000 functions + a 32,768-word table; loaded size about 306,944 B ARM /
