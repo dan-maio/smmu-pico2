@@ -1,3 +1,8 @@
+---
+title: "How code runs now, in plain English (big apps, paging and overlays)"
+subtitle: "Pico 2 / WeAct no-PSRAM port: Flash XIP, 64 KB SRAM code arena, Level-2A overlays and test workflows"
+date: "21 December 2026"---
+
 # How code runs now, in plain English (including big code)
 
 This page explains how Pico 2 / WeAct runs programs without PSRAM, and how
@@ -114,7 +119,8 @@ window** at the end of its 16 boxes:
   64 KB arena, while at run time only 13 boxes are reserved.
 - Because `sys_overlay_load` is explicit (the app calls it before switching),
   no tracking of function pointers or automatic relocation is needed. This
-  is the Level-2A overlay design from `code-vmem-smmu.md`.
+  is the Level-2A overlay design described in `README-PICO2.md` and
+  `docs/code_vmem_plain_english.md`.
 
 Truly large programs that do not need overlay switching still use the
 normal flash-running mode, which can use the full app store (1 MB on

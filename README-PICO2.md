@@ -1,3 +1,8 @@
+---
+title: "Pico 2 / WeAct no-PSRAM port: profiles, memory, build and test reference"
+subtitle: "Profile summary, memory/flash/SD layouts, build/flash/test commands, validation and overlays for /home/dan/Downloads/PICO2/mmu-pico2"
+date: "21 December 2026"---
+
 # RP2350-UnixMixt on Pico 2 and WeAct RP2350B (lean, no PSRAM)
 
 This directory is the no-PSRAM port of `micro-os-tlb-smmu-elf-opt` from the
@@ -41,7 +46,7 @@ without PSRAM.
 | UART0 TX / RX | GPIO0 / GPIO1 (`uart_tx_pin=0`, `uart_rx_pin=1`) | GPIO0 / GPIO1 (`uart_tx_pin=0`, `uart_rx_pin=1`) |
 | LED | GPIO25 (`led_pin=25`) | GPIO25 (`led_pin=25`) |
 | microSD | SPI0 GPIO16–19, 12 MHz | SPI0 GPIO16–19, 12 MHz |
-| SRAM TLB/pool arena | floor 64 KB (`frames_min_kb = 64`), usable arena 160 KB ARM / 128 KB RV (40 / 32 frames); 64 KB of the 160/128 KB usable `s_sram` storage is the SRAM code-VMEM arena | floor 64 KB, usable arena 160 KB ARM / 120 KB RV (40 / 30 frames); 64 KB of the 160/120 KB usable storage is the SRAM code-VMEM arena |
+| SRAM TLB/pool arena | floor 64 KB (`frames_min_kb = 64`), usable arena 160 KB ARM / 128 KB RV (40 / 32 frames); the 64 KB SRAM code-VMEM arena is carved from the same 224/192 KB `s_sram` storage, leaving that 160/128 KB usable arena | floor 64 KB, usable arena 160 KB ARM / 120 KB RV (40 / 30 frames); the 64 KB SRAM code-VMEM arena is carved from the same 224/184 KB `s_sram` storage, leaving that 160/120 KB usable arena |
 | Process slots | **3** (`max_procs = guest_max_tasks = 3`) | **5** (`5 / 5`) |
 | App defaults (stack / heap / thread stack) | **8 / 4 / 2 KB** | **12 / 6 / 3 KB** |
 | µOS++ API threads per process | 1 | 2 |
@@ -53,8 +58,8 @@ without PSRAM.
 | Fixed shared-VA data window | **4 MB** `0x61B00000`–`0x61EFFFFF` | **4 MB** `0x61B00000`–`0x61EFFFFF` |
 | Default seed set | **58 files** (`APPS=all`) | **58 files** (`APPS=all`) |
 | PSRAM | none | none |
-| Image end (58 seeds) | ARM `0x100f17a8`, RISC-V `0x10103f18` | ARM `0x100f250c`, RISC-V `0x10104bd8` |
-| Link headroom | ARM spare `14,760 B`; RISC-V heap `51,264 B` (assert ≥46 KB) | ARM spare `12,256 B`; RISC-V heap `59,296 B` (assert ≥46 KB) |
+| Image end (default 58 seeds) | ARM `0x100f17a8`, RISC-V `0x10103f18` | ARM `0x100f250c`, RISC-V `0x10104bd8` |
+| Link headroom | ARM spare `14,720 B`; RISC-V heap `51,264 B` (assert ≥46 KB) | ARM spare `12,256 B`; RISC-V heap `59,296 B` (assert ≥46 KB) |
 
 Native app/worker threads are created with a one-shot placement hint for
 an idle online core (then immediately restored to `AFF=0+1`), so two apps
@@ -213,7 +218,7 @@ partition layout.
   - TLB floor **64 KB** (`frames_min_kb: 64`); usable TLB/pool arena
     **160 KB ARM / 128 KB RISC-V** (40 / 32 × 4 KB frames when the pool is
     empty), plus the **64 KB SRAM code-VMEM arena** carved from the same
-    160/128 KB usable `s_sram` storage (`code_arena_kb = 64`)
+    224/192 KB `s_sram` storage (`code_arena_kb = 64`)
   - SRAM process pool: configured **160 KB ARM / 128 KB RISC-V**, effective
     **96 / 64 KB** after the code arena carve
   - max processes: **3** (`max_procs`, `guest_max_tasks`)
@@ -223,7 +228,7 @@ partition layout.
   - TLB floor **64 KB** (`frames_min_kb: 64`); usable TLB/pool arena
     **160 KB ARM / 120 KB RISC-V** (40 / 30 × 4 KB frames when the pool is
     empty), plus the **64 KB SRAM code-VMEM arena** carved from the same
-    160/120 KB usable `s_sram` storage (`code_arena_kb = 64`)
+    224/184 KB `s_sram` storage (`code_arena_kb = 64`)
   - SRAM process pool: configured **160 KB ARM / 120 KB RISC-V**, effective
     **96 / 56 KB** after the code arena carve
   - **24 KB SRAM cache-globals region** (`flash_cache_globals_kb: 24`)
@@ -328,7 +333,9 @@ cmake --build --preset weact-riscv -j4
 Images:
 
 - Pico 2 ARM: `build/arm/rp2350-unix-lite.elf` — image used through
-  `0x100f17a8`, with `rv_sup_xip` separately at `0x102F0000`
+  `0x100f17a8`, with `rv_sup_xip` separately at `0x102F0000` (the current
+  workspace build with all ten paged/overlay fixtures seeded has 68 seeded
+  files and ends at ARM `0x10138ed4` / RISC-V `0x1014b738`)
 - Pico 2 RISC-V: `build/riscv/rp2350-unix-mixt-rv.elf` — image used through
   `0x10103f18`
 - WeAct ARM: `build/weact-arm/rp2350-unix-lite.elf` — image used through
@@ -620,7 +627,7 @@ Raspberry Pi Debug Probe (CMSIS-DAP) and the external SPI0 microSD adapter:
 
 - `os_config.json` — Pico 2 SRAM/flash/no-PSRAM constants: `l2_tables = 48`
   (96 KB, 32 MB window), `frames_kb = frames_min_kb = 64`, `code_arena_kb =
-  64` (SRAM code-VMEM arena carved from the pool), configured pools 160/128
+  64` (SRAM code-VMEM arena carved from `s_sram`, reducing usable pool/arena), configured pools 160/128
   KB (effective 96/64), 3 processes, 4 MB flash, 1 MB app store at
   `0x10300000`, streamed flash app cache enabled, 24 KB SRAM cache-globals
   region, data files disabled.

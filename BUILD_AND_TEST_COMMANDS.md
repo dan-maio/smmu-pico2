@@ -1,8 +1,7 @@
 ---
 title: "Pico 2 and WeAct RP2350B: build and test commands"
 subtitle: "All build, flash, automated-test and manual-test commands for both board profiles"
-date: "19 December 2026"
----
+date: "21 December 2026"---
 
 # Pico 2 / WeAct build and test command reference
 

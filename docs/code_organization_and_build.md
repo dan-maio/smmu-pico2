@@ -1,3 +1,8 @@
+---
+title: "Code organization and build reference (no-PSRAM Pico 2 / WeAct)"
+subtitle: "Source tree, CMake/profile pipeline, generated outputs, app/library/supervisor build rules and shell tools"
+date: "21 December 2026"---
+
 # Code Organisation and Build Configuration
 
 This page describes how the repository is laid out, what each source group

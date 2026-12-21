@@ -145,11 +145,11 @@ ISA flags:
   `pool_kb*1024-1`); `.lib` ≤1 MiB; FAT name `[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)?`
   ≤63 chars; no duplicate/`README.TXT`.
 - **SRAM layout:** 520 KB; linker RAM ends `0x2007C000` ARM / `0x2007A000`
-  RV. `rv_sup.bin` 5,676 B at `0x2007C000` (8 KB slot; entry `0x2007C200`),
-  `rv_sup_xip.bin` 33,864 B at `0x102F0000`; `arm_sup.bin` ~19 KB (19,004 B
-  pico2 / 19,012 B WeAct) at `0x2007A000` (20 KB slot); mailbox
-  `0x2007F000`; guest stack top `0x20080000`. ARM spare 14,760 B (`pico2`,
-  `__StackTop 0x20078658`) / 12,256 B (WeAct, `0x20079020`); RV µOS++ heap
+  RV. `rv_sup.bin` 5,788 B at `0x2007C000` (8 KB slot; entry `0x2007C200`),
+  `rv_sup_xip.bin` 33,864 B at `0x102F0000`; `arm_sup.bin` ~19 KB (19,140 B
+  pico2 / 19,148 B WeAct) at `0x2007A000` (20 KB slot); mailbox
+  `0x2007F000`; guest stack top `0x20080000`. ARM spare 14,720 B (`pico2`,
+  `__StackTop 0x20078680`) / 12,256 B (WeAct, `0x20079020`); RV µOS++ heap
   51,264 B (pico2, `0x2006D7C0`–`0x2007A000`) / 59,296 B (WeAct,
   `0x2006B860`–`0x2007A000`), link assert ≥46 KB.
 - **SRAM arena/tables:** shared `s_sram` storage

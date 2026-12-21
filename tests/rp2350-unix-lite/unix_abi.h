@@ -70,7 +70,7 @@ typedef struct unix_needs
   uint32_t magic;        /* UNIX_NEEDS_MAGIC */
   uint32_t version;      /* UNIX_NEEDS_VERSION (1: no overlay_pages field) */
   uint32_t stack;        /* main-thread stack (at most 64 KB) */
-  uint32_t heap;         /* malloc / new (ARM apps; RISC-V apps have no heap) */
+  uint32_t heap;         /* initial malloc / new heap (both ISAs; guests grow via RV_RPC_HEAP_GROW) */
   uint32_t thread_stack; /* second-thread stack, taken at thread_create (at most 64 KB) */
   uint32_t flags;        /* UNIX_CODE_IN_SRAM / UNIX_CODE_PAGED / UNIX_CODE_OVERLAY */
   uint32_t overlay_pages; /* UNIX_CODE_PAGED: reserved Level-2A overlay window pages */
@@ -80,13 +80,14 @@ typedef struct unix_needs
  * PSRAM this is already the only mode; libraries also live in the block. */
 #define UNIX_CODE_IN_SRAM (1u << 0)
 
-/* Opt-in demand-paged app code: when code_arena_kb > 0 the app's executable
- * .text pages are linked for an arena span (an SRAM code arena carved from
- * the shared SRAM arena on no-PSRAM boards), kept in a Flash app-store
- * backing extent, and loaded on first instruction fetch via the trap-stub
- * page path. Read-only sections stay resident in their arena pages; the app
- * must have no .lib imports and use the page-separated layout
- * (tests/rp2350-unix-mixt/paged/). */
+/* Opt-in demand-paged native or guest app code: when code_arena_kb > 0 the
+ * app's executable .text pages are linked for an arena span (an SRAM code
+ * arena carved from the shared SRAM arena on no-PSRAM boards), kept in a
+ * Flash app-store backing extent, and loaded on first instruction fetch via
+ * the trap-stub page path. Read-only sections stay resident in their arena
+ * pages; the app must have no .lib imports and use the page-separated layout
+ * (tests/rp2350-unix-mixt/paged/). Guests fault through RV_RPC_CODE_FAULT
+ * and may reserve a trailing overlay window. */
 #define UNIX_CODE_PAGED (1u << 1)
 
 /* Level-2A explicit overlay image (loaded with sys->overlay_load(name), not

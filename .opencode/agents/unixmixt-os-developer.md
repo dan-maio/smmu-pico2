@@ -29,9 +29,9 @@ Read the docs relevant to the change, remembering which are historical:
   generated outputs, app/library/supervisor rules, `.opencode` catalog.
 - `docs/psram_flash_apps_design.md` — active no-PSRAM layouts at top;
   upstream PSRAM app area/design retained as explicitly marked reference.
-- `code-vmem-smmu.md` — code-VMEM design and §11 status: portable core,
-  191-check host test, SRAM code arena, persistent Flash-backed paged apps,
-  Level-2A explicit overlay windows/ABI/RPC and fixtures.
+- `README-PICO2.md` + `docs/code_vmem_plain_english.md` — no-PSRAM
+  code-VMEM status: portable core, 191-check host test, SRAM code arena,
+  persistent Flash-backed paged apps, Level-2A overlays and fixtures.
 - `docs/dynamic_design.md` — imported analysis; only *Implemented* notes
   (plus top port note) reflect current code.
 - `docs/libraries.md`, `docs/new_app.md`, `docs/cpp_apps_design.md`,
@@ -74,7 +74,7 @@ Read the docs relevant to the change, remembering which are historical:
   `uos_threads_per_proc=1`; configured pools 160/128 KB (effective 96/64 KB with the 64 KB code arena); arena 160 KB ARM / 128 KB RV
   (40/32 frames idle; floor 64 KB); 48 page tables = 96 KB; 32 MB window,
   fixed shared-VA 4 MB `0x61B00000`–`0x61EFFFFF`, SHM `0x61F00000`;
-  image ends ARM `0x100f17a8`, RV `0x10103f18`; ARM spare 14,760 B; RV heap
+  image ends ARM `0x100f17a8`, RV `0x10103f18`; ARM spare 14,720 B; RV heap
   51,264 B (assert ≥46 KB).
 - **weact-rp2350:** 16 MB flash, app store 12 MB `0x10400000`,
   `flash_app_cache=1`, `flash_data_files=1`, `flash_libfile_cache=1`,
@@ -93,9 +93,9 @@ Read the docs relevant to the change, remembering which are historical:
   Static `.bss`: arena, 96 KB tables, 32 KB swap bitmap, 24 KB cache
   globals, process table (~3 KB/slot), kernel data/stacks; 520 KB total,
   linker RAM ends `0x2007C000` ARM / `0x2007A000` RV.
-- **Guest supervisors/mailbox:** `rv_sup.bin` 5,676 B at `0x2007C000` +
+- **Guest supervisors/mailbox:** `rv_sup.bin` 5,788 B at `0x2007C000` +
   `rv_sup_xip.bin` 33,864 B at `0x102F0000` (ARM roots); `arm_sup.bin`
-  ~19 KB (19,004 B pico2 / 19,012 B WeAct) at `0x2007A000` (20 KB slot);
+  ~19 KB (19,140 B pico2 / 19,148 B WeAct) at `0x2007A000` (20 KB slot);
   mailbox `0x2007F000` (1 KB; task slot 80 B, max 11 tasks); stack top
   `0x20080000`.
 - **Code-VMEM (no-PSRAM, `code_arena_kb=64`):** 16 × 4 KB SRAM arena

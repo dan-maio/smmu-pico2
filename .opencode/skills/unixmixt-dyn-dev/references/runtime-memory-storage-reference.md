@@ -32,13 +32,13 @@ Verified against current `tests/rp2350-unix-lite/main.cpp`,
 
 - Linker `RAM` ends: ARM `0x2007C000` (496 KB); RISC-V `0x2007A000`
   (488 KB). Final 8 KB of 520 KB (`0x20080000`–`0x20081FFF`) unused by map.
-  - ARM roots: `rv_sup.bin` 5,676 B in 8 KB slot at `0x2007C000` (entry
+  - ARM roots: `rv_sup.bin` 5,788 B in 8 KB slot at `0x2007C000` (entry
     `0x2007C200`), `rv_sup_xip.bin` 33,864 B at `0x102F0000` (64 KB slot),
     mailbox 1 KB `0x2007F000`, stack top `0x20080000`.
-  - RISC-V roots: `arm_sup.bin` ~19 KB (19,004 B pico2 / 19,012 B WeAct) in
+  - RISC-V roots: `arm_sup.bin` ~19 KB (19,140 B pico2 / 19,148 B WeAct) in
     20 KB slot `0x2007A000`; mailbox `0x2007F000`; stack top `0x20080000`.
 - `pico2` ARM: µOS++ heap 32 KB + boot stack 8 KB in linker script;
-  `__StackTop` `0x20078658`, spare 14,760 B to `0x2007C000`.
+  `__StackTop` `0x20078680`, spare 14,720 B to `0x2007C000`.
   `weact-rp2350` ARM: `__StackTop` `0x20079020`, spare 12,256 B.
 - `pico2` RISC-V: µOS++ heap 51,264 B (`0x2006D7C0`–`0x2007A000`; link
   requires ≥46 KB). WeAct RISC-V heap 59,296 B
@@ -268,4 +268,4 @@ Upstream PSRAM layout in old design docs is reference only.
 | Flash app store | pico2 1 MB `0x10300000` (data off); WeAct 12 MB `0x10400000` (data on) |
 | Seed set / limits | 58 files; app ≤ app-store size (1 MB/12 MB); `.lib` ≤1 MB; push ≤128/120 KB |
 | Image ends | pico2 `0x100f17a8`/`0x10103f18`; WeAct `0x100f250c`/`0x10104bd8` |
-| Supervisors | `rv_sup` 5,676 B @`0x2007C000`, `rv_sup_xip` 33,864 B @`0x102F0000`; `arm_sup` ~19 KB @`0x2007A000` |
+| Supervisors | `rv_sup` 5,788 B @`0x2007C000`, `rv_sup_xip` 33,864 B @`0x102F0000`; `arm_sup` ~19 KB @`0x2007A000` |

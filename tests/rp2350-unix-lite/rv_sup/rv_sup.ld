@@ -7,7 +7,7 @@
  *       0x2007C000: rv_trap_entry (256-byte aligned mtvec)
  *       0x2007C1F8: the export table's address, then &g_rv_api
  *       0x2007C200: rv_start
- *   - flash, 0x103F0000 (64 KB): libsupc++ and libgcc (the DWARF unwinder),
+ *   - flash, 0x102F0000 (64 KB): libsupc++ and libgcc (the DWARF unwinder),
  *     their frame tables. Part of the ARM root's image (rv_sup_xip.bin,
  *     unix.ld), run in place: only task code calls it, never the
  *     scheduler loop where Core 1 parks during a flash write.

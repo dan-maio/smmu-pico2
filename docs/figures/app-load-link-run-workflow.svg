@@ -278,7 +278,7 @@
 <rect x="2384.0" y="2055.0" width="560.0" height="350.0" rx="12" fill="#e8dff5" stroke="#7a5aa8" stroke-width="2.5"/>
 <text x="2404.0" y="2091.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="20" font-weight="bold" fill="#1f2937" text-anchor="start">5 · Frames + swap + emulate/return</text>
 <text x="2404.0" y="2121.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16.3" font-weight="normal" fill="#374151" text-anchor="start">No PSRAM: shared SRAM arena 224/192 KB pico2 (224/184 WeAct),</text>
-<text x="2404.0" y="2142.5" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16.3" font-weight="normal" fill="#374151" text-anchor="start">56/48 or 56/46 frames when idle, floor 64 KB (16 frames);</text>
+<text x="2404.0" y="2142.5" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16.3" font-weight="normal" fill="#374151" text-anchor="start">40/32 or 40/30 frames when idle, floor 64 KB (16 frames);</text>
 <text x="2404.0" y="2164.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16.3" font-weight="normal" fill="#374151" text-anchor="start">dirty victim -&gt; raw SD Partition 2 over SPI0 @12 MHz.</text>
 <text x="2404.0" y="2193.5" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16.3" font-weight="normal" fill="#374151" text-anchor="start">With PSRAM: 128 KB SRAM frames (32) + PSRAM fast swap tier</text>
 <text x="2404.0" y="2215.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16.3" font-weight="normal" fill="#374151" text-anchor="start">(5.5/6.5 MB) + SD fallback; PSRAM-backed page copy via QMI</text>

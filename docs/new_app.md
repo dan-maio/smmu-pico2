@@ -4,7 +4,7 @@ subtitle: "Step by step: oper-arm (add/prod templates, C++), tpc-arm (producer/c
 date: "16 December 2026"
 ---
 
-> **Board profiles note:** This tree builds two no-PSRAM profiles from the same source and the selected JSON: **`pico2`** (default; standard Raspberry Pi Pico 2, RP2350A, 520 KB SRAM, 4 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config.json`) and **`weact-rp2350`** (WeAct RP2350B, 520 KB SRAM, 16 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config-weact-rp2350.json`). Both use microSD on **SPI0 GPIO16-19 (12 MHz)**; PSRAM-dependent features (PSRAM app area, PSRAM fast swap tier, PSRAM heap, PSRAM library windows) are **disabled** by `PICO2_NO_PSRAM=1`. Both profiles enable the **streamed flash app cache** (`flash_app_cache=1`, SCL patch 0007; code/exports in flash XIP, globals in the 24 KB SRAM cache-globals region) and the **FK_LIBFILE `.lib` cache**; `weact-rp2350` also enables **flash data files** (`flash put`, `sys_flash_map`/`mmap`) in its 12 MB app store at `0x10400000`, while `pico2` keeps data files disabled and uses its 1 MB app store at `0x10300000` for app/unit/libfile entries. Both have a **32 MB VRAM window** with **48 SRAM 2 KB page tables (96 KB)**, SHM at `0x61F00000` (1 MB) and the 4 MB fixed shared-library data window at `0x61B00000`–`0x61EFFFFF`. Both share one SRAM arena between TLB frames and the process pool with a 64 KB TLB floor (`frames_min_kb=64`). Unless stated otherwise, numbers below are the `pico2` profile: `max_procs = 3`, defaults 8 KB main stack / 4 KB heap / 2 KB thread stack, SRAM configured pools 160 KB ARM / 128 KB RISC-V (effective 96/64 KB with the 64 KB code arena), usable TLB/pool arena 160 KB ARM / 128 KB RISC-V (40 / 32 × 4 KB frames when the pool is empty) plus the 64 KB SRAM code arena carved from the same 224/192 KB s_sram storage, 58 seeded files. The `weact-rp2350` profile has `max_procs = 5`, defaults 12/6/3 KB, `uos_threads_per_proc = 2`, SRAM configured pools 160 KB ARM / 120 KB RISC-V (effective 96/56 KB with the 64 KB code arena), usable TLB/pool arena 160 KB ARM / 120 KB RISC-V (40 / 30 × 4 KB frames when the pool is empty) plus the 64 KB SRAM code arena carved from the same 224/184 KB s_sram storage, 16 MB Flash, and a 12 MB app store at `0x10400000`; 58 seeded files. Current image ends: `pico2` ARM `0x100f17a8`, RISC-V `0x10103f18`; `weact-rp2350` ARM `0x100f250c`, RISC-V `0x10104bd8`; `rv_sup_xip` is in a 64 KB slot at `0x102F0000`. See [`README-PICO2.md`](../README-PICO2.md) for the full profile summary. Build with `cmake --preset weact-arm` / `weact-riscv` or `./shell.sh --board weact-rp2350 --root arm|riscv`.
+> **Board profiles note:** This tree builds two no-PSRAM profiles from the same source and the selected JSON: **`pico2`** (default; standard Raspberry Pi Pico 2, RP2350A, 520 KB SRAM, 4 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config.json`) and **`weact-rp2350`** (WeAct RP2350B, 520 KB SRAM, 16 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config-weact-rp2350.json`). Both use microSD on **SPI0 GPIO16-19 (12 MHz)**; PSRAM-dependent features (PSRAM app area, PSRAM fast swap tier, PSRAM heap, PSRAM library windows) are **disabled** by `PICO2_NO_PSRAM=1`. Both profiles enable the **streamed flash app cache** (`flash_app_cache=1`, SCL patch 0007; code/exports in flash XIP, globals in the 24 KB SRAM cache-globals region) and the **FK_LIBFILE `.lib` cache**; `weact-rp2350` also enables **flash data files** (`flash put`, `sys_flash_map`/`mmap`) in its 12 MB app store at `0x10400000`, while `pico2` keeps data files disabled and uses its 1 MB app store at `0x10300000` for app/unit/libfile entries. Both have a **32 MB VRAM window** with **48 SRAM 2 KB page tables (96 KB)**, SHM at `0x61F00000` (1 MB) and the 4 MB fixed shared-library data window at `0x61B00000`–`0x61EFFFFF`. Both share one SRAM arena between TLB frames and the process pool with a 64 KB TLB floor (`frames_min_kb=64`). Unless stated otherwise, numbers below are the `pico2` profile: `max_procs = 3`, defaults 8 KB main stack / 4 KB heap / 2 KB thread stack, SRAM configured pools 160 KB ARM / 128 KB RISC-V (effective 96/64 KB with the 64 KB code arena), usable TLB/pool arena 160 KB ARM / 128 KB RISC-V (40 / 32 × 4 KB frames when the pool is empty) plus the 64 KB SRAM code arena carved from the same 224/192 KB s_sram storage, 58 seeded files. The `weact-rp2350` profile has `max_procs = 5`, defaults 12/6/3 KB, `uos_threads_per_proc = 2`, SRAM configured pools 160 KB ARM / 120 KB RISC-V (effective 96/56 KB with the 64 KB code arena), usable TLB/pool arena 160 KB ARM / 120 KB RISC-V (40 / 30 × 4 KB frames when the pool is empty) plus the 64 KB SRAM code arena carved from the same 224/184 KB s_sram storage, 16 MB Flash, and a 12 MB app store at `0x10400000`; 58 seeded files. Default 58-seed image ends: `pico2` ARM `0x100f17a8`, RISC-V `0x10103f18`; `weact-rp2350` ARM `0x100f250c`, RISC-V `0x10104bd8`; the workspace all-ten-fixture (68-seeded-file) build ends at `0x10138ed4` (pico2 ARM) / `0x1014b738` (pico2 RISC-V); `rv_sup_xip` is in a 64 KB slot at `0x102F0000`. See [`README-PICO2.md`](../README-PICO2.md) for the full profile summary. Build with `cmake --preset weact-arm` / `weact-riscv` or `./shell.sh --board weact-rp2350 --root arm|riscv`.
 
 
 > For the repository layout, CMake targets, generated files and build
@@ -76,7 +76,7 @@ On both no-PSRAM profiles the default CMake seed set has 58 files:
 mat/smp_mat solvers, 2 `shm_cpp` apps, 14 shared-library test apps and 22
 `.lib` fixtures; every app is an `.ELF` the same way.
 
-All commands below run from the project folder `micro-os-tlb-smmu-elf-opt-dyn-share-stream_reloc/`,
+All commands below run from the project folder `/home/dan/Downloads/PICO2/mmu-pico2/`,
 unless a step says otherwise.
 
 # 2. The rules every app follows
@@ -1138,8 +1138,9 @@ The design: `docs/psram_flash_apps_design.md`, "The µOS++ API for apps".
 ## 13.1 Declaring SRAM needs: `UNIX_APP_NEEDS`
 
 `UNIX_APP_NEEDS` is a compile-time declaration in `unix.h`. It embeds a
-24-byte `unix_needs_t` record in the app's `.unix_needs` ELF section (magic
-`NUXN`, version 1, then `stack`, `heap`, `thread_stack`, `flags`). At
+28-byte `unix_needs_t` record (version 2; version 1 is accepted with
+`overlay_pages = 0`) in the app's `.unix_needs` ELF section (magic `NUXN`,
+version, `stack`, `heap`, `thread_stack`, `flags`, `overlay_pages`). At
 `exec`, `elf_needs()` in `tests/rp2350-unix-lite/main.cpp` reads that
 section and sizes the process's SRAM pool allocation accordingly. If the
 section is absent, or a field is omitted/zero, the OS uses the defaults
@@ -1150,7 +1151,8 @@ from the selected profile's `os_config.json`:
 | `.stack` | Main-thread stack in bytes (large local arrays, deep call chains, `printf` formatting) | 8 KB (`default_stack_kb`) | 12 KB |
 | `.heap` | Starting `malloc` / `new` heap in bytes; native apps can grow it from the SRAM pool | 4 KB (`default_heap_kb`) | 6 KB |
 | `.thread_stack` | Stack taken from the SRAM pool when `sys_thread_create()` creates the second thread | 2 KB (`thread_stack_kb`) | 3 KB |
-| `.flags` | Bit flags; `UNIX_CODE_IN_SRAM` (bit 0) requests whole-app code in the SRAM block | 0 | 0 |
+| `.flags` | Bit flags: `UNIX_CODE_IN_SRAM` (bit 0), `UNIX_CODE_PAGED` (bit 1), `UNIX_CODE_OVERLAY` (bit 2) | 0 | 0 |
+| `.overlay_pages` | ABI v2: trailing arena pages reserved as a fixed Level-2A overlay window for a `UNIX_CODE_PAGED` main app | 0 | 0 |
 
 Syntax (once per app, at file scope, after `#include "unix.h"`):
 

@@ -82,7 +82,7 @@ sections; use their *as implemented* / *Implemented* notes.
   (40/32 × 4 KB frames idle), TLB floor 64 KB (16 frames); 48 page tables
   = 96 KB; 32 MB VRAM window; fixed shared-VA data window 4 MB
   `0x61B00000`–`0x61EFFFFF`; SHM at `0x61F00000` (1 MB); image ends ARM
-  `0x100f17a8`, RV `0x10103f18`; ARM spare 14,760 B; RV heap 51,264 B
+  `0x100f17a8`, RV `0x10103f18`; ARM spare 14,720 B; RV heap 51,264 B
   (link assert ≥46 KB).
 - **weact-rp2350:** 16 MB flash; app store **12 MB at `0x10400000`**,
   `flash_app_cache=1`, `flash_data_files=1`, `flash_libfile_cache=1`,
@@ -101,9 +101,9 @@ sections; use their *as implemented* / *Implemented* notes.
   apps use a pool block for heap + stack, fallback/`UNIX_CODE_IN_SRAM` uses
   one pool block for the whole app group. No PSRAM heap/app area; PSRAM keys
   in JSON are validation-only and unused (`PICO2_NO_PSRAM=1`).
-- **Guest supervisors/mailbox:** `rv_sup.bin` 5,676 B at `0x2007C000` +
+- **Guest supervisors/mailbox:** `rv_sup.bin` 5,788 B at `0x2007C000` +
   `rv_sup_xip.bin` 33,864 B at `0x102F0000` (ARM roots); `arm_sup.bin`
-  ~19 KB (19,004 B `pico2` / 19,012 B WeAct) at `0x2007A000` (20 KB slot);
+  ~19 KB (19,140 B `pico2` / 19,148 B WeAct) at `0x2007A000` (20 KB slot);
   mailbox `0x2007F000` (1 KB), stack top `0x20080000`, ARM RAM ends
   `0x2007C000`, RISC-V RAM ends `0x2007A000`.
 - **Code-VMEM (no-PSRAM, `code_arena_kb=64`):** SRAM executable arena

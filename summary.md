@@ -1,7 +1,7 @@
 ---
-title: "RP2350-UnixMixt dyn-share stream-reloc: TLB, SMMU, shared apps, build and run"
-subtitle: "Summary of the fixed-VA shared-library tree with streamed SCL relocation (micro-os-tlb-smmu-elf-opt-dyn-share-stream_reloc)"
-date: "19 December 2026"
+title: "RP2350-UnixMixt no-PSRAM Pico 2 / WeAct: TLB, SMMU, shared apps, code-VMEM and overlays"
+subtitle: "Summary of the no-PSRAM port: fixed-VA shared libraries, streamed SCL relocation, 64 KB SRAM code arena and Level-2A overlays"
+date: "21 December 2026"
 ---
 
 > **Pico 2 / WeAct port note:** This design/reference document was
@@ -16,7 +16,7 @@ date: "19 December 2026"
 
 # 1. What this tree is
 
-`/home/dan/Downloads/PICO2/mmu-pico2` (branch `dyn-share-stream_reloc`) is
+`/home/dan/Downloads/PICO2/mmu-pico2` (branch `dyn-code-share-reloc`) is
 the copy of the RP2350-UnixMixt dyn-share tree with **SMMU-aliased,
 fixed-virtual-address shared libraries** plus **streamed SCL relocation**:
 apps and libraries are measured and relocated from a `byte_source` (the FAT
@@ -52,8 +52,8 @@ undefined symbols.
 | Flash app store | `pico2`: 1 MB at `0x10300000`–`0x103FFFFF` (streamed app cache, `.lib` cache, shared units; data files off); WeAct: 12 MB at `0x10400000`–`0x10FFFFFF` (plus data files on) |
 | Seeded files (`--all`) | **58 files**: 14 built-in apps + 6 mat/smp_mat solvers + 2 `shm_cpp` apps + 14 shared-library test apps + 22 `.lib` fixtures (11/ISA); `README.TXT` separate |
 | Kernel image ends (58 seeds) | `pico2` ARM `0x100f17a8`, RV `0x10103f18`; WeAct ARM `0x100f250c`, RV `0x10104bd8`; `rv_sup_xip` at `0x102F0000` (64 KB slot) |
-| Link headroom | `pico2` ARM spare 14,760 B (`__StackTop` `0x20078658`), RV heap 51,264 B (assert ≥46 KB); WeAct ARM 12,256 B (`0x20079020`), RV heap 59,296 B |
-| `rv_sup` / `arm_sup` | `rv_sup.bin` 5,676 B SRAM at `0x2007C000`; `rv_sup_xip.bin` 33,864 B at `0x102F0000`; `arm_sup.bin` ~19 KB (19,004 B pico2 / 19,012 B WeAct) at `0x2007A000` (20 KB slot) |
+| Link headroom | `pico2` ARM spare 14,720 B (`__StackTop` `0x20078680`), RV heap 51,264 B (assert ≥46 KB); WeAct ARM 12,256 B (`0x20079020`), RV heap 59,296 B |
+| `rv_sup` / `arm_sup` | `rv_sup.bin` 5,788 B SRAM at `0x2007C000`; `rv_sup_xip.bin` 33,864 B at `0x102F0000`; `arm_sup.bin` ~19 KB (19,140 B pico2 / 19,148 B WeAct) at `0x2007A000` (20 KB slot) |
 | Host portability gate | 42 passed, 0 failed (includes the `huge` fixture) |
 | Board validation (WeAct) | all four profile/root images boot; `mux.py --test` 19/19, `test-shell.py` 46/46 each (`weact-arm`, `weact-riscv`, `pico2-arm`, `pico2-riscv`, default 58 seeds) |
 | SCL stream patch | `patches/SCL-shared-new/0007-reloc-streamed-split-set.patch`; `MAX_SECTIONS = 64` |
@@ -367,7 +367,7 @@ PSRAM only), `FK_LIBSHARE` (global fixed-VA).
 - Eviction when full drops oldest unused entries: cached apps, library file
   copies, units (a dropped unit also drops bound apps).
 - **Stale-entry cleanup:** `g_build_id` includes the store object-header
-  format tag (`dyn-share-objhdr-v2`). At boot, entries whose object header
+  format tag (`dyn-share-objhdr-v5`). At boot, entries whose object header
   cannot be read with the current `flash_obj_hdr` layout or whose kind is
   unknown are dropped in one power-cut-safe directory commit before cached
   apps are counted. A clean store gets no boot-time flash write.

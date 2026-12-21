@@ -21,7 +21,7 @@ Repository: `/home/dan/Downloads/PICO2/mmu-pico2`
 | Path | Contents / when to update |
 |---|---|
 | `README-PICO2.md` | Primary no-PSRAM port summary: both profiles, memory/flash/SD, build/flash/test commands, limits, validation, optional `huge` fixture |
-| `code-vmem-smmu.md` | Code-VMEM core/status and Level-2A overlay ABI/runtime/fixtures; update when paging/overlay behavior or arena config changes |
+| `README-PICO2.md`, `docs/code_vmem_plain_english.md` | No-PSRAM code-VMEM status, Level-2A overlay ABI/runtime/fixtures and test workflow |
 | `docs/code_vmem_plain_english.md` | Plain-English guide to code paging, big apps and multi-image overlays |
 | `README.md` | Full upstream-derived README adapted to both profiles: build/options, `os_config*.json`, shell/test usage, app list/counts, folder layout, troubleshooting |
 | `BUILD_AND_TEST_COMMANDS.md`, `BUILD_AND_TEST_COMMANDS.pdf` | Full build/flash/test command reference for both profiles; only tracked PDF in the repo |
@@ -80,7 +80,7 @@ and must be regenerated when its Markdown changes.
      (40/32 × 4 KB frames idle; floor 64 KB); 48 page tables = 96 KB;
      32 MB window, fixed shared-VA data window 4 MB
      `0x61B00000`–`0x61EFFFFF`, SHM at `0x61F00000`; image ends ARM
-     `0x100f17a8`, RV `0x10103f18`; ARM spare 14,760 B; RV heap 51,264 B
+     `0x100f17a8`, RV `0x10103f18`; ARM spare 14,720 B; RV heap 51,264 B
      (link assert ≥46 KB).
    - `weact-rp2350`: 16 MB flash, app store 12 MB at `0x10400000`,
      `flash_app_cache=1`, `flash_data_files=1`, `flash_libfile_cache=1`,
@@ -90,9 +90,9 @@ and must be regenerated when its Markdown changes.
      image ends ARM `0x100f250c`, RV `0x10104bd8`; ARM spare 12,256 B;
      RV heap 59,296 B.
    - Both: 520 KB SRAM, no PSRAM, microSD SPI0 GPIO16–19 @12 MHz, UART0
-     GPIO0/1, LED GPIO25, `PICO2_NO_PSRAM=1`; `rv_sup.bin` 5,676 B at
+     GPIO0/1, LED GPIO25, `PICO2_NO_PSRAM=1`; `rv_sup.bin` 5,788 B at
      `0x2007C000`, `rv_sup_xip.bin` 33,864 B at `0x102F0000` (ARM roots),
-     `arm_sup.bin` ~19 KB (19,004 B `pico2` / 19,012 B WeAct) at
+     `arm_sup.bin` ~19 KB (19,140 B `pico2` / 19,148 B WeAct) at
      `0x2007A000` (20 KB slot), mailbox `0x2007F000`, stack top `0x20080000`.
    - Seed set (`APPS=all`, default): 58 files = 14 built-in apps (7 × 2
      ISAs) + 6 mat/smp_mat solvers + 2 `shm_cpp` apps + 14 shared-library

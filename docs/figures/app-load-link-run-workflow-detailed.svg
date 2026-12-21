@@ -281,7 +281,7 @@
 <rect x="2384.0" y="2055.0" width="560.0" height="350.0" rx="12" fill="#e8dff5" stroke="#7a5aa8" stroke-width="2.5"/>
 <text x="2404.0" y="2091.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="20" font-weight="bold" fill="#1f2937" text-anchor="start">5 · Frames + swap + emulate/return</text>
 <text x="2404.0" y="2121.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16.3" font-weight="normal" fill="#374151" text-anchor="start">No PSRAM: shared SRAM arena 224/192 KB pico2 (224/184 WeAct),</text>
-<text x="2404.0" y="2142.5" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16.3" font-weight="normal" fill="#374151" text-anchor="start">56/48 or 56/46 frames when idle, floor 64 KB (16 frames);</text>
+<text x="2404.0" y="2142.5" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16.3" font-weight="normal" fill="#374151" text-anchor="start">40/32 or 40/30 frames when idle, floor 64 KB (16 frames);</text>
 <text x="2404.0" y="2164.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16.3" font-weight="normal" fill="#374151" text-anchor="start">dirty victim -&gt; raw SD Partition 2 over SPI0 @12 MHz.</text>
 <text x="2404.0" y="2193.5" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16.3" font-weight="normal" fill="#374151" text-anchor="start">With PSRAM: 128 KB SRAM frames (32) + PSRAM fast swap tier</text>
 <text x="2404.0" y="2215.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16.3" font-weight="normal" fill="#374151" text-anchor="start">(5.5/6.5 MB) + SD fallback; PSRAM-backed page copy via QMI</text>
@@ -613,8 +613,8 @@
 <rect x="1065.0" y="6069.5" width="850.0" height="427.4" rx="12" fill="#e8dff5" stroke="#7a5aa8" stroke-width="2.5"/>
 <text x="1087.0" y="6115.5" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="22.5" font-weight="bold" fill="#1f2937" text-anchor="start">B5 · Run code in place from flash (XIP)</text>
 <text x="1089.0" y="6152.3" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="17" font-weight="bold" fill="#7a5aa8" text-anchor="start">•</text>
-<text x="1107.0" y="6152.3" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16.7" font-weight="normal" fill="#374151" text-anchor="start">Code executes in place from the 4 MB QSPI flash XIP window (kernel image ends 0x100ec22c</text>
-<text x="1107.0" y="6174.3" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16.7" font-weight="normal" fill="#374151" text-anchor="start">ARM / 0x100fde08 RISC-V with 58 seeds; rv_sup_xip at 0x102F0000; app store at 0x10300000).</text>
+<text x="1107.0" y="6152.3" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16.7" font-weight="normal" fill="#374151" text-anchor="start">Code executes in place from the 4 MB QSPI flash XIP window (kernel image ends 0x100f17a8</text>
+<text x="1107.0" y="6174.3" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16.7" font-weight="normal" fill="#374151" text-anchor="start">ARM / 0x10103f18 RISC-V with 58 seeds; rv_sup_xip at 0x102F0000; app store at 0x10300000).</text>
 <text x="1107.0" y="6196.3" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16.7" font-weight="normal" fill="#374151" text-anchor="start">No RAM copy of code is made for a cache hit.</text>
 <text x="1089.0" y="6222.4" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="17" font-weight="bold" fill="#7a5aa8" text-anchor="start">•</text>
 <text x="1107.0" y="6222.4" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16.7" font-weight="normal" fill="#374151" text-anchor="start">Globals are in the 24 KB SRAM cache block; heap and stacks are in the SRAM pool.</text>
@@ -671,12 +671,12 @@
 <text x="1087.0" y="7373.5" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="22.5" font-weight="bold" fill="#1f2937" text-anchor="start">Where things live — WITHOUT PSRAM / Pico 2 (expanded map)</text>
 <text x="1087.0" y="7410.3" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="17.2" font-weight="bold" fill="#1f2937" text-anchor="start">FLASH (4 MB, 0x10000000–0x103FFFFF):</text>
 <text x="1089.0" y="7435.4" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="17" font-weight="bold" fill="#64748b" text-anchor="start">•</text>
-<text x="1107.0" y="7435.4" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16.7" font-weight="normal" fill="#374151" text-anchor="start">Kernel image ends 0x100ec22c ARM / 0x100fde08 RISC-V (58 seeds), rv_sup_xip 33,864 B at</text>
+<text x="1107.0" y="7435.4" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16.7" font-weight="normal" fill="#374151" text-anchor="start">Kernel image ends 0x100f17a8 ARM / 0x10103f18 RISC-V (58 seeds), rv_sup_xip 33,864 B at</text>
 <text x="1107.0" y="7457.4" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16.7" font-weight="normal" fill="#374151" text-anchor="start">0x102F0000 (ARM root), 1 MB app store at 0x10300000–0x103FFFFF for</text>
 <text x="1107.0" y="7479.5" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16.7" font-weight="normal" fill="#374151" text-anchor="start">FK_APP/FK_LIBFILE/FK_LIBSHARE extents; data files disabled (flash_data_files=0).</text>
 <text x="1087.0" y="7505.5" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="17.2" font-weight="bold" fill="#1f2937" text-anchor="start">SRAM (520 KB):</text>
 <text x="1089.0" y="7530.6" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="17" font-weight="bold" fill="#64748b" text-anchor="start">•</text>
-<text x="1107.0" y="7530.6" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16.7" font-weight="normal" fill="#374151" text-anchor="start">SRAM arena 224 KB ARM / 192 KB RISC-V (56/48 x 4 KB frames idle; floor 64 KB + pool 160/128</text>
+<text x="1107.0" y="7530.6" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16.7" font-weight="normal" fill="#374151" text-anchor="start">SRAM arena 224 KB ARM / 192 KB RISC-V (40/32 x 4 KB frames idle; floor 64 KB + pool 160/128</text>
 <text x="1107.0" y="7552.6" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16.7" font-weight="normal" fill="#374151" text-anchor="start">KB); 24 KB cache-globals region (FK_APP globals + lib_hdr_t); 48 x 2 KB page tables (96 KB</text>
 <text x="1107.0" y="7574.6" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16.7" font-weight="normal" fill="#374151" text-anchor="start">SRAM: 32 window + L1/VMA); 32 KB swap bitmap; max_procs 3, defaults 8/4/2 KB,</text>
 <text x="1107.0" y="7596.7" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16.7" font-weight="normal" fill="#374151" text-anchor="start">uos_threads_per_proc 1.</text>
@@ -867,7 +867,7 @@
 <text x="2052.0" y="7471.3" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16.7" font-weight="normal" fill="#374151" text-anchor="start">image ends well below 0x10400000; rv_sup_xip still at 0x102F0000.</text>
 <text x="2032.0" y="7497.4" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="17.2" font-weight="bold" fill="#1f2937" text-anchor="start">SRAM (520 KB):</text>
 <text x="2034.0" y="7522.4" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="17" font-weight="bold" fill="#64748b" text-anchor="start">•</text>
-<text x="2052.0" y="7522.4" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16.7" font-weight="normal" fill="#374151" text-anchor="start">Shared SRAM arena 224 KB ARM / 184 KB RISC-V (56/46 x 4 KB frames idle; floor 64 KB + pool 160/120</text>
+<text x="2052.0" y="7522.4" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16.7" font-weight="normal" fill="#374151" text-anchor="start">Shared SRAM arena 224 KB ARM / 184 KB RISC-V (40/30 x 4 KB frames idle; floor 64 KB + pool 160/120</text>
 <text x="2052.0" y="7544.4" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16.7" font-weight="normal" fill="#374151" text-anchor="start">KB); 48 x 2 KB SRAM page tables (96 KB: 32 for the 32 MB window + L1/VMA); 32 KB swap bitmap; 24 KB</text>
 <text x="2052.0" y="7566.5" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16.7" font-weight="normal" fill="#374151" text-anchor="start">cache-globals region (FK_APP globals + lib_hdr_t); max_procs 5, defaults 12/6/3 KB,</text>
 <text x="2052.0" y="7588.5" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16.7" font-weight="normal" fill="#374151" text-anchor="start">uos_threads_per_proc 2.</text>

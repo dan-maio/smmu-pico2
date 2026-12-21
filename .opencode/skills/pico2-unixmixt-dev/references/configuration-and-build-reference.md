@@ -90,7 +90,7 @@ converted to uppercase defines in `<build>/gen/os_config.h` and decimal
   `sram_pool_kb_riscv` on RISC-V.
 - Computed `VRAM_WINDOW_SIZE = VRAM_WINDOW_MB * 1024 * 1024`.
 - Computed `CODE_ARENA_PAGES = code_arena_kb / 4` (`64` KB → 16 pages);
-  `code_arena.c` runtime manager carves `kArenaBytes = (frames_kb +
+  runtime manager in `main.cpp` (portable core `tlb_smmu/code_vmem.c`) carves `kArenaBytes = (frames_kb +
   sram_pool_kb) * 1024 - code_arena_kb * 1024` from the same `s_sram`.
 - Computed `CFG_TLB_MAX_THREAD_BINDS = max_procs * (2 +
   uos_threads_per_proc)` (must be ≤64; `pico2` = 9, WeAct = 20); written to

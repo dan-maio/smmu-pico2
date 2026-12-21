@@ -1781,7 +1781,7 @@ on every writable-data access, not a lack of page-table functionality.
 ## 8.8 Implemented in this tree
 
 The technique above is implemented in this copy
-(`/home/dan/Downloads/PICO2/mmu-pico2`, branch `dyn-share-stream_reloc`,
+(`/home/dan/Downloads/PICO2/mmu-pico2`, branch `dyn-code-share-reloc`,
 no-PSRAM `pico2` and `weact-rp2350` profiles) on top of the dyn branch:
 
 - **SMMU fixed-VA window:** `tlb_smmu/include/tlb_smmu/posix.h` defines

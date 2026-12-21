@@ -302,7 +302,7 @@ runtime_boxes = [
         'With PSRAM: 256 × 2 KB L2 tables (512 KB) live in PSRAM, covering 256 MB. L2 entries map 4 KB frames with present/dirty/accessed bits; Clock-LRU picks victims.',
     ]),
     ('5 · Frames + swap + emulate/return', C['pur_f'], C['pur_s'], [
-        'No PSRAM: shared SRAM arena 224/192 KB pico2 (224/184 WeAct), 56/48 or 56/46 frames when idle, floor 64 KB (16 frames); dirty victim -> raw SD Partition 2 over SPI0 @12 MHz.',
+        'No PSRAM: shared SRAM arena 224/192 KB pico2 (224/184 WeAct), 40/32 or 40/30 frames when idle, floor 64 KB (16 frames); dirty victim -> raw SD Partition 2 over SPI0 @12 MHz.',
         'With PSRAM: 128 KB SRAM frames (32) + PSRAM fast swap tier (5.5/6.5 MB) + SD fallback; PSRAM-backed page copy via QMI DMA.',
         'Fill frame from swap / flash direct source / zero page; update PTE, insert Soft-TLB entry, emulate exact access, advance PC and return to the app (native or Core 1 guest).',
     ]),

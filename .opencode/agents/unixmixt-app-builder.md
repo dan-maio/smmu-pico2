@@ -18,7 +18,7 @@ Also read the relevant project docs when needed:
 - `docs/libraries.md`
 - `docs/TLB-SMMU-MIXT.md`
 - `README-PICO2.md`
-- `code-vmem-smmu.md` — code-VMEM demand-paging core/status and Level-2A overlay ABI/runtime (read-only overlay images, reserved window, fixtures)
+- `docs/code_vmem_plain_english.md` + `README-PICO2.md` — no-PSRAM code-VMEM status, Level-2A overlay ABI/runtime (read-only images, reserved window, fixtures) and test workflow
 - skill references:
   `.opencode/skills/pico2-unixmixt-dev/references/configuration-and-build-reference.md`,
   `.opencode/skills/unixmixt-portable-app/references/libunix-and-abi.md`,
