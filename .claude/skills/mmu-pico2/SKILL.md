@@ -18,8 +18,8 @@ SD card at `exec`); big data lives in VMEM (`docs/big_code_and_data.md`).
 |---|---|
 | `pico2-port` | the port: Pico 2 / WeAct profiles, no PSRAM |
 | `dyn-share-stream_reloc` | fixed-VA shared libraries, SCL streamed relocation |
-| `dyn-code-share-reloc` | code paging in a 64 KB SRAM code arena (removed again in `big-code-banks`) |
-| `big-code-banks` | code only in flash, big data in VMEM, libraries from the SD card, the `bigcpp` test |
+| `dyn-code-share-reloc` | code paging in a 64 KB SRAM code arena (removed again in `code-in-flash`) |
+| `code-in-flash` | code only in flash, big data in VMEM, libraries from the SD card, the `bigcpp` test |
 | `main` | the latest merged stage |
 
 New work: branch from `main`. Remote: `origin` =
