@@ -1,7 +1,7 @@
 ---
 title: "C and C++ apps as ELF objects: the loader and the C++ runtime (design)"
 subtitle: "SCL scl::reloc, app_elf linking, EHABI/DWARF exceptions and native/guest runtime rules"
-date: "21 December 2026"
+date: "22 December 2026"
 ---
 
 # 1. What this is
@@ -370,6 +370,53 @@ unwinder (`libraries.md`, "RISC-V C++ and exceptions").
   `frames_min_kb` (64), `l2_tables` (48), `vram_window_mb` (32),
   `flash_cache_globals_kb` (24) (README §6.6).
 
+## 8.1 Code treatment modes for C/C++ apps
+
+On the no-PSRAM profiles the default executable treatment is the **streamed
+Flash app cache**: app/library code runs XIP from a Flash `FK_APP` extent,
+globals live in the 24 KB SRAM cache-globals region, and heap/stack in the
+shared SRAM pool. The same `.unix_needs` version-2 record (28 bytes: magic,
+version, stack, heap, thread_stack, flags, overlay_pages; v1 accepted with 0)
+also selects explicit code placements:
+
+| Mode | How C/C++ code is placed | Constraints / role |
+|---|---|---|
+| Default cached | first `exec` stream-links the app and its libraries into a Flash `FK_APP` extent (SCL patch 0007); XIP code; full `.lib`/newlib/C++ runtime support | normal path; globals in 24 KB SRAM cache region, heap+stack in shared SRAM pool |
+| `UNIX_CODE_IN_SRAM` | whole app (code, globals, heap, main stack) loaded into one block of the SRAM process pool, never cached | SRAM speed for small self-contained apps; no libraries; limited by one pool block |
+| `UNIX_CODE_PAGED` | single-module page-separated code linked into a persistent Flash extent (`paged = 1`, per-page CRC-32 manifest) and run from a dynamic span of the 64 KB SRAM code arena; fixed `.rodata`/metadata pages resident/pinned, RX `.text` pages trap-stubbed and demand-loaded on first fetch | native and guest, both roots; no `.lib` imports yet; whole span (base + reserved window) must fit 16 pages; page-separated layout required; arena off uses normal loader/cache path |
+| `UNIX_CODE_PAGED` + `.overlay_pages` | base app reserves trailing pages as a fixed overlay window; read-only `UNIX_CODE_OVERLAY` images are loaded with `sys_overlay_load()` (guest RPC `RV_RPC_OVERLAY_LOAD`) into their own Flash `FK_APP` entries and remapped in place with `code_vmem_remap_pages()` | overlays are self-contained read-only code/rodata with no writable data/imports; old pointers become invalid; total logical code across overlay files can exceed 64 KB |
+
+The 64 KB code arena is carved from the top of `s_sram` when
+`code_arena_kb = 64` (current JSON; `0` disables), reducing the shared
+TLB/process-pool arena by 64 KB: current usable arena is 160/128 KB
+`pico2` ARM/RV and 160/120 KB WeAct, so the effective process pool after
+the 64 KB TLB floor is 96/64 KB `pico2` and 96/56 KB WeAct (configured
+160/128 and 160/120 KB). The 16-byte `code_page_t` array and 4 KB
+`s_code_stage` staging buffer are small `.bss` objects. First `exec` of a
+paged app requires the Flash app cache, allocates an arena span and a block
+in the 24 KB SRAM cache-globals region, and stream-links the persistent
+Flash extent with linked page images, initial globals and per-page CRC
+table; later runs reuse the entry/fixed `code_base` span via
+`code_vmem_alloc_span_at_isa()` (or allocate a new span/extent if busy). A
+page-in checks the CRC from Flash XIP, copies through `s_code_stage` into
+the executable SRAM arena with instruction barriers (`cpu_mb`/`cpu_sync_i`,
+no cache maintenance needed for SRAM writes) and verifies the installed
+bytes. `code limit N`/`code evict` reclaim RX pages to stubs; pinned pages
+and unsafe owners are skipped; exit/kill frees live arena/backing/descriptors
+while the Flash entry and SRAM cache-globals block stay cached.
+
+For C++ authors: ordinary apps (constructors, exceptions/RTTI, `new`/
+`delete`, libraries, newlib) should stay on the cached path where the runtime
+links normally. A paged/overlay app must be single-module and page-separated
+(`tests/rp2350-unix-mixt/paged/app_elf_paged.ld`: `SUBALIGN(4096)` and kept
+`.rodata.paged_align`), with no `.lib` imports; overlays must be read-only
+self-contained code/rodata. The current fixtures use direct `app_entry` or
+libunix `main()`; generalized C++/library pagination remains future work
+(`code-vmem-smmu.md` §11). Guest paged apps use the same loader and file,
+with instruction faults forwarded via `RV_RPC_CODE_FAULT` (mailbox opcode
+30) to Core 0 and Flash-write/overlay operations serialized through
+`sup_halt_req`.
+
 # 9. Guest apps (the other ISA, on Core 1)
 
 - **The loader runs on the root, in `proc_spawn`**, for both kinds of
@@ -518,7 +565,7 @@ library: they need parts of libstdc++ that are not exported.
 | loader | SCL's `scl::reloc`, cloned and patched by `scripts/clone-deps.sh` |
 | program support | on the app side, libunix (`crt0`: `main (argc, argv)`) |
 | process memory | streamed flash cache: code in the app-store extent, globals in 24 KB SRAM, heap + stack in the shared SRAM arena; fallback/`UNIX_CODE_IN_SRAM`: one pool block (160/128 KB Pico 2 ARM/RV; 160/120 KB WeAct); sizes from `UNIX_APP_NEEDS` or defaults (8/4/2 KB Pico 2; 12/6/3 KB WeAct) |
-| app code | streamed to the flash app store (`pico2` 1 MB at `0x10300000`, `weact-rp2350` 12 MB at `0x10400000`), SCL patch 0007; globals in the 24 KB SRAM cache region |
+| app code | normal cached path: streamed to the flash app store (`pico2` 1 MB at `0x10300000`, `weact-rp2350` 12 MB at `0x10400000`), SCL patch 0007; globals in the 24 KB SRAM cache region. Opt-in code treatment: `UNIX_CODE_IN_SRAM` whole app in one SRAM pool block; `UNIX_CODE_PAGED` page-separated single-module code in a 64 KB SRAM executable arena backed by a persistent Flash extent with per-page CRC manifests/LRU eviction; `UNIX_CODE_OVERLAY`/`.overlay_pages` read-only images swapped through a fixed trailing window via `sys_overlay_load()` |
 | file limit | cache path measures exact streamed layout (seeded `.elf` ≤ app-store size: 1 MB `pico2` / 12 MB `weact-rp2350`; `.lib` ≤1 MB) and requires heap + stack in the pool; fallback needs the file and placed image in the largest free pool block; pushed files ≤128 KB (`xfer.py`) |
 | libgcc soft float for RISC-V | in the app (`-lgcc` with `-r`), so one `.ELF` runs on both roots |
 | C++ runtime for ARM guests | in `arm_sup` on Core 1, with the same names as the ARM root's OS |
@@ -537,3 +584,11 @@ library: they need parts of libstdc++ that are not exported.
   not need it.
 - Section 9 of `elf_combinations.md` lists every limit with its cause and
   how it could be lifted.
+- **Code-VMEM paged/overlay limits:** the SRAM code arena (current 64 KB =
+  16 pages) and its paged/overlay fixtures (`tests/rp2350-unix-mixt/paged/`:
+  `paged.c`, `paged_main.c`, overlay base/A/B) are implemented with
+  Flash-backed per-page CRC manifests, SRAM staging, LRU eviction/refill,
+  cached `code_base` reuse, `RV_RPC_CODE_FAULT`, overlay RPC/remap and
+  `sup_halt_req` Flash parking. Remaining future work: general
+  arbitrary-layout SCL page-aware loading, `.lib` modules inside paged apps
+  and privileged-app hardware W^X (`code-vmem-smmu.md` §11).

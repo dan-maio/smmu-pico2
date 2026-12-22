@@ -1,7 +1,8 @@
 ---
 title: "How code runs now, in plain English (big apps, paging and overlays)"
 subtitle: "Pico 2 / WeAct no-PSRAM port: Flash XIP, 64 KB SRAM code arena, Level-2A overlays and test workflows"
-date: "21 December 2026"---
+date: "22 December 2026"
+---
 
 # How code runs now, in plain English (including big code)
 
@@ -86,6 +87,73 @@ On the ARM root, the RISC-V guest runs on the other processor. On the RISC-V
 root, the ARM guest does the same. When a guest hits an unloaded code piece,
 it sends a small request to the main processor. The main processor loads the
 piece into the shared workbench, and the guest continues.
+
+## Inside the OS: how the pieces work together
+
+This section maps the plain-English ideas to the actual implementation in
+this no-PSRAM project:
+
+- **The portable core** is `tlb_smmu/code_vmem.c` with its public header
+  `tlb_smmu/include/tlb_smmu/code_vmem.h`. It manages a fixed arena base and
+  page count, contiguous per-app spans, 16-byte page descriptors and page
+  states `FREE → STUBBED → LOADING → RESIDENT` (plus `FAULTED` when a
+  backing read/install/verify fails). Each page records its owner, span
+  index, backing reference, per-span ARM/RISC-V ISA, pinned flag and LRU
+  stamp. A stub page contains repeated faulting halfwords (ARM `0xDE00`
+  UDF or RISC-V `0x0000`); fetching it raises an exception, and the core
+  decides whether to load/retry (`LOADED`), report a real app fault
+  (`REAL`), retry a concurrent load (`BUSY`) or fail safely
+  (`NOT_OWNED`/`FAULTED`). `make -C tests/code-vmem test` exercises the core
+  without hardware (191 checks / 0 failed).
+- **The 64 KB workbench is SRAM.** On Pico 2 / WeAct `s_sram` holds
+  `(FRAMES_KB + SRAM_POOL_KB)` KB (224 KB ARM / 192 KB RV on `pico2`;
+  224/184 KB on WeAct). With `code_arena_kb = 64` the top 64 KB is carved
+  off as the executable code arena (`code_arena_base_runtime() = s_sram +
+  kArenaBytes`; `free` prints its SRAM address, e.g. `0x2002f000` ARM /
+  `0x20033000` RV in the `pico2` build), leaving 160/128 KB usable TLB/pool
+  arena on `pico2` and 160/120 KB on WeAct. With the 64 KB TLB floor, the
+  effective process pool is 96/64 KB `pico2` and 96/56 KB WeAct (configured
+  160/128 and 160/120 KB). The 16 page descriptors (`s_code_pages[16]`,
+  256 B) and 4 KB SRAM staging buffer (`s_code_stage`) are small static
+  `.bss` objects. `code_arena_kb = 0` disables the runtime; CMake validates
+  `code_arena_kb` as a multiple of 4 KB in 0..512 that leaves room for one
+  default app in each pool. There is no PSRAM code arena or PSRAM fallback.
+- **The OS callbacks** live in `tests/rp2350-unix-lite/main.cpp`. ARM
+  reaches the manager through the UsageFault hook
+  (`tlb_usagefault_hook`); RISC-V through its illegal-instruction hook in
+  `tlb_emulate_rv.c`. A page read comes from the app's persistent Flash
+  extent, is checked against the per-page CRC-32 manifest, passes through
+  the 4 KB SRAM `s_code_stage`, and is copied into the executable SRAM arena
+  with `cpu_mb`/`cpu_sync_i` instruction synchronization (no PSRAM/XIP cache
+  maintenance is needed for SRAM writes); installed bytes are verified with
+  `memcmp`. A global code lock serializes staging/install/span/eviction
+  across both cores. Guest apps on Core 1 send `RV_RPC_CODE_FAULT` to Core
+  0, which loads the page into the same shared arena; the guest then retries
+  the instruction.
+- **Persistent entries and integrity:** a paged app's first run
+  stream-links it into a Flash `FK_APP` extent (`dyn-share-objhdr-v5`)
+  marked `paged=1` with linked page images, initial globals stored in the
+  24 KB SRAM cache-globals region, and a per-page CRC-32 table. Later runs
+  reuse the entry and fixed `code_base` span (or allocate a new span/extent
+  if busy). The paged path requires the Flash app cache; with
+  `code_arena_kb = 0` the app uses the normal cache/loader path. Overlay
+  images get their own Flash entries (`overlay=1`, same CRC manifest) and
+  the base app's ABI v2 `.overlay_pages` reserves their fixed window;
+  `sys_overlay_load()` remaps the window with `code_vmem_remap_pages()`,
+  installs/pins fixed overlay pages and returns its entry. Switching
+  invalidates old overlay pointers; reloading the active overlay is a
+  no-op; active extents are protected from eviction and overlay loads/Flash
+  shell mutations are serialized. Guests requesting a Flash write park on
+  `sup_halt_req` while Core 0 performs it.
+- **Diagnostics and limits:** `codetest`, `code info|stats|limit|evict|reset`,
+  `free` (`Code Arena` SRAM line) and `flash check` show/verify arena spans,
+  page states, page-ins, evictions, failures and per-page CRCs. `code limit
+  4` forces LRU eviction/refill; fixed/pinned pages and unsafe owners are
+  never evicted. The current implementation is complete for single-module
+  page-separated fixtures and read-only overlays; general arbitrary-layout
+  SCL paging, `.lib` modules in paged apps and privileged-app hardware W^X
+  remain future work. Native apps still run privileged, so this is an
+  integrity/managed-working-set feature, not a security sandbox.
 
 ## Using it with big code
 

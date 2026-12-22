@@ -1,7 +1,8 @@
 ---
 title: "Shared libraries (.lib), fixed-VA libraries and the Flash app store (no-PSRAM)"
 subtitle: "Build rules, symbols, loading, shared units, tests and limits for Pico 2 / WeAct"
-date: "21 December 2026"---
+date: "22 December 2026"
+---
 
 > **Board profiles note:** This tree builds two no-PSRAM profiles from the same source and the selected JSON: **`pico2`** (default; standard Raspberry Pi Pico 2, RP2350A, 520 KB SRAM, 4 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config.json`) and **`weact-rp2350`** (WeAct RP2350B, 520 KB SRAM, 16 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config-weact-rp2350.json`). Both use microSD on **SPI0 GPIO16-19 (12 MHz)**; PSRAM-dependent features (PSRAM app area, PSRAM fast swap tier, PSRAM heap, PSRAM library windows) are **disabled** by `PICO2_NO_PSRAM=1`. Both profiles enable the **streamed flash app cache** (`flash_app_cache=1`, SCL patch 0007; code/exports in flash XIP, globals in the 24 KB SRAM cache-globals region) and the **FK_LIBFILE `.lib` cache**; `weact-rp2350` also enables **flash data files** (`flash put`, `sys_flash_map`/`mmap`) in its 12 MB app store at `0x10400000`, while `pico2` keeps data files disabled and uses its 1 MB app store at `0x10300000` for app/unit/libfile entries. Both have a **32 MB VRAM window** with **48 SRAM 2 KB page tables (96 KB)**, SHM at `0x61F00000` (1 MB) and the 4 MB fixed shared-library data window at `0x61B00000`–`0x61EFFFFF`. Both share one SRAM arena between TLB frames and the process pool with a 64 KB TLB floor (`frames_min_kb=64`). Unless stated otherwise, numbers below are the `pico2` profile: `max_procs = 3`, defaults 8 KB main stack / 4 KB heap / 2 KB thread stack, SRAM configured pools 160 KB ARM / 128 KB RISC-V (effective 96/64 KB with the 64 KB code arena), usable TLB/pool arena 160 KB ARM / 128 KB RISC-V (40 / 32 × 4 KB frames when the pool is empty) plus the 64 KB SRAM code arena carved from the same 224/192 KB s_sram storage, 58 seeded files. The `weact-rp2350` profile has `max_procs = 5`, defaults 12/6/3 KB, `uos_threads_per_proc = 2`, SRAM configured pools 160 KB ARM / 120 KB RISC-V (effective 96/56 KB with the 64 KB code arena), usable TLB/pool arena 160 KB ARM / 120 KB RISC-V (40 / 30 × 4 KB frames when the pool is empty) plus the 64 KB SRAM code arena carved from the same 224/184 KB s_sram storage, 16 MB Flash, and a 12 MB app store at `0x10400000`; 58 seeded files. Default 58-seed image ends: `pico2` ARM `0x100f17a8`, RISC-V `0x10103f18`; `weact-rp2350` ARM `0x100f250c`, RISC-V `0x10104bd8`; the workspace all-ten-fixture (68-seeded-file) build ends at `0x10138ed4` (pico2 ARM) / `0x1014b738` (pico2 RISC-V); `rv_sup_xip` is in a 64 KB slot at `0x102F0000`. See [`README-PICO2.md`](../README-PICO2.md) for the full profile summary. Build with `cmake --preset weact-arm` / `weact-riscv` or `./shell.sh --board weact-rp2350 --root arm|riscv`.
 
@@ -721,6 +722,53 @@ On the upstream PSRAM board the layout was: 0–512 KB L2 tables, 512 KB–1 MB
 app area (256 KB code + 256 KB `Cache Data`), 1–1.5 MB library windows,
 1.5–2.5 MB ARM PSRAM heap, and 2.5–8 MB ARM / 1.5–8 MB RISC-V PSRAM swap.
 Those addresses and PSRAM swap tiers do not exist on the no-PSRAM profiles.
+
+## Code-VMEM paged apps and libraries
+
+The no-PSRAM library system remains tied to the normal streamed Flash cache
+and in-SRAM paths: `exec` discovers libraries by undefined symbols, links
+per-app/per-slot units or global fixed-VA `.unix_share` (`FK_LIBSHARE`)
+units, stores raw `.lib` copies via `FK_LIBFILE`, and supports all of newlib
+(`libc-arm.lib`/`libc-riscv.lib`), C++ exceptions across libraries and
+library constructors/destructors as described above.
+
+A paged app (`UNIX_CODE_PAGED`, `code_arena_kb > 0`) is currently
+**single-module and cannot import `.lib` files**. Its linked page images live
+in one persistent Flash `FK_APP` extent with a per-page CRC-32 manifest and
+execute from the 64 KB SRAM code arena (fixed `.rodata`/metadata pinned, RX
+pages trap-stubbed and loaded on demand); that design currently assumes one
+page-separated module without library scanning or library-window/global
+placement. Overlay images (`UNIX_CODE_OVERLAY`) are even more restricted:
+self-contained read-only code/rodata with no writable `.data`/`.bss` and no
+`.lib` imports. Attempts to link a library with a paged app fail at load
+with a clear loader error rather than mixing the paths.
+
+Memory/accounting on the no-PSRAM profiles: library windows are compiled
+out (`PICO2_NO_PSRAM=1`), raw `.lib` files are cached in the Flash app store
+(`FK_LIBFILE`), and cached app/library globals live in the 24 KB SRAM
+cache-globals region. The SRAM code arena (`code_arena_kb = 64`, 16 pages)
+is carved from the top of `s_sram`, so enabling it reduces the shared
+TLB/process-pool arena by 64 KB: usable arena is 160/128 KB `pico2` ARM/RV
+(effective pool 96/64 KB) and 160/120 KB WeAct (effective pool 96/56 KB),
+with a 64 KB TLB floor. The 4 KB SRAM staging buffer and 16 page
+descriptors are small static `.bss` objects. Paged apps cannot use library
+windows, and library-using apps should stay on the cached path.
+
+Diagnostics cover both systems: `lib ls`/`lib rm` list/drop library units
+and their users; `codetest`, `code info|stats|limit|evict|reset` inspect the
+SRAM code arena; `free` reports the Code Arena line plus SRAM pool/TLB
+counters; `flash check` validates ordinary cached apps, library entries,
+and paged/overlay entries with bounds and per-page CRC manifests. Active
+entries (including overlay/backing extents) are protected from drop/eviction.
+The host gate compiles libraries as Linux `.so`; `tests/code-vmem` tests the
+paged core; board tests with all ten paged/overlay fixtures pass 19/19 mux
+and 54/54 shell on both roots (52/52 with four base paged fixtures).
+
+Future work is extending page-level paging/CRC manifests to `.lib` modules
+inside paged apps while preserving library sharing and fixed-VA per-process
+data rules; until then ordinary apps with libraries stay on the cached path
+and paged/overlay apps remain self-contained. See `code-vmem-smmu.md` §11
+and `docs/new_app.md` §7.3.
 
 ## The fixtures (tests/rp2350-unix-mixt/libs)
 

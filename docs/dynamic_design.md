@@ -1,7 +1,8 @@
 ---
 title: "A really dynamic version: no fixed partitions, no fixed counts (analysis)"
 subtitle: "Dynamic SRAM arena, process memory learning, library windows and guest tasks"
-date: "21 December 2026"---
+date: "22 December 2026"
+---
 
 > **Pico 2 / WeAct port note:** This design/reference document was
 > imported from the upstream PSRAM dyn-share-stream_reloc tree. In this
@@ -373,6 +374,68 @@ No compaction is possible (§4), so:
   SRAM pool/arena.
 - `free` shows the largest free block of each manager (it does for the pool).
 
+## 5.10 Code-VMEM pages as a managed resource
+
+The code-treatment layer adds a bounded executable resource carved out of
+the shared SRAM manager: the **SRAM code arena**. `code_arena_kb` is in both
+`os_config.json` and `os_config-weact-rp2350.json` (current `64` = 16 pages;
+`0` disables the runtime). `s_sram` holds
+`(FRAMES_KB + SRAM_POOL_KB) * 1024` bytes (224 KB `pico2` ARM, 192 KB
+`pico2` RISC-V, 224/184 KB WeAct ARM/RISC-V). The top `code_arena_kb` of
+that storage is the executable arena (`code_arena_base_runtime() = s_sram +
+kArenaBytes`, where `kArenaBytes = kSramStorageBytes - kCodeArenaBytes`);
+the rest remains the shared TLB-frame + process-pool arena. Enabling 64 KB
+therefore reduces usable arena from 224/192 KB to 160/128 KB on `pico2`
+(224/184 -> 160/120 KB WeAct); with the 64 KB TLB floor (`16` frames) the
+effective process pool is 96/64 KB on `pico2` and 96/56 KB on WeAct
+(configured pools 160/128 and 160/120 KB). CMake validates `code_arena_kb`
+as a multiple of 4 KB in 0..512 that still leaves room for one default app
+in each configured pool. The 16 `code_page_t` descriptors
+(`s_code_pages[16]`, 256 B) and the 4 KB SRAM staging buffer
+(`s_code_stage`) are small static `.bss` objects; no PSRAM is used and code
+backing is the Flash app-store extent only.
+
+The portable `tlb_smmu/code_vmem.c` core allocates contiguous spans from the
+fixed arena per process (`code_vmem_alloc_span[_isa]`, or
+`_at_isa` when a cached paged app reuses its Flash entry's fixed
+`code_base`). Each page has a 16-byte descriptor and a state
+(`FREE`/`STUBBED`/`LOADING`/`RESIDENT`/`FAULTED`), with per-span ARM/RISC-V
+trap stubs. `main.cpp` keeps a small static backing map
+(`s_code_backings`, token -> Flash extent/code_off/crc_off), and paged apps
+are admitted only if a Flash app cache is available, an arena span fits,
+the SRAM pool can provide heap+stack, and a block is available in the 24 KB
+SRAM cache-globals region for initial globals. First `exec` stream-links
+the page-separated single-module app into a persistent Flash `FK_APP`
+extent with per-page CRC-32 manifest (linked pages at `code_off`, initial
+globals at `data_off`, CRC table at `page_crc_off`); later runs reuse the
+entry/fixed `code_base` span or allocate a new span/extent if busy. The
+Flash entry and its SRAM cache-globals block persist across exits; live
+arena span/backing/descriptors are freed on exit/kill.
+
+Fault handling (`code_vmem_fault`) performs `STUBBED -> LOADING -> RESIDENT`
+or `FAULTED`: `code_vm_read_page` copies the page from Flash XIP through
+`s_code_stage` after CRC verification; `code_vm_install_page` copies it into
+the executable SRAM arena and synchronizes instruction fetch (`cpu_mb`,
+`cpu_sync_i`); `code_vm_verify_page` compares installed bytes. ARM uses the
+UsageFault hook and RISC-V the illegal-instruction hook; guest faults arrive
+via `RV_RPC_CODE_FAULT` and are serviced by Core 0. `code_vmem_evict_lru`
+and `code limit N` return resident RX pages to trap stubs under a per-arena
+limit, while `code_vm_can_evict` skips pinned pages and unsafe owners
+(active multi-threaded native apps, guests not parked in their fault RPC);
+`code_vmem_remap_pages` handles Level-2A overlay windows (`sys_overlay_load`,
+`RV_RPC_OVERLAY_LOAD`, per-overlay Flash CRC entries, old pointers
+invalidated). A global code lock serializes staging/install/span/eviction
+across both cores.
+
+This is a fixed bounded partition today, not yet merged into the proposed
+unified SRAM manager of §5.1: the code arena's size is a JSON constant and
+its 4 KB staging buffer/descriptor array are static `.bss`. Future work
+(`code-vmem-smmu.md` §11) includes general arbitrary-layout SCL page-aware
+loading, `.lib` modules inside paged apps, hardware W^X/per-app isolation
+and dynamic management of the static staging/descriptor space. The current
+mechanism is tested by `make -C tests/code-vmem test` (191 checks, 0 failed),
+the board paged/overlay fixtures and the both-root board suites; see §8.
+
 # 6. What it costs
 
 | Area | Cost |
@@ -412,6 +475,13 @@ tests, and can be stopped after.
   both roots, natively and as guests.
 - **Learned sizes:** an app with a known stack depth; the second run gets
   the measured size; a forced overflow ends the app and raises it.
+- **Code-VMEM / SRAM code arena:** `make -C tests/code-vmem test` covers
+  allocator/fault/eviction/remap edge cases; board tests with the ten
+  paged/overlay fixtures cover Flash-backed load/reload, per-page CRC,
+  SRAM staging/install, LRU eviction/refill (`code limit 4`), guest fault
+  forwarding, kill/arena-full cleanup, A/B/A overlay switching and
+  `flash check` (both roots 19/19 mux and 54/54 shell; 52/52 with the four
+  base paged fixtures).
 
 # 9. Decisions that are yours
 
