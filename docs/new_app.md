@@ -813,7 +813,9 @@ overlay is rejected.
 `codetest` runs an allocate/fault/page-in/free probe; `code info` shows arena
 base/pages/owner spans; `code stats` shows faults, loads, failures,
 evictions, BUSY retries and timing; `code limit <n>` sets the LRU resident
-limit; `code evict <pid> [page]` forces a page back to a trap stub; `code
+limit; `code evict <pid> [page]` forces a page back to a trap stub (at the
+app's next system call or guest RPC, never while it may run that page;
+`busy` after 500 ms without one); `code
 reset` clears stats; `free` prints the `Code Arena` SRAM line (64 KB total/
 used/free, free/stubbed/resident pages/base); `flash check` validates paged/
 overlay entries and every page CRC. Build the fixture family with

@@ -306,7 +306,11 @@ cores; ARM reaches the manager through the UsageFault hook
 through the illegal-instruction hook in `tlb_emulate_rv.c`. Resident RX
 pages can be reclaimed to stubs by `code limit N`/`code evict`, with
 `code_vm_can_evict()` protecting pinned pages and active multi-threaded/
-non-blocked-guest owners; refill happens on the next fetch. On exit/kill,
+non-blocked-guest owners; refill happens on the next fetch. `code evict` is
+never done by the shell itself: the app does it at its next safe point (its
+own `sleep`/`yield`/`should_stop` call, or Core 0 serving its next guest
+RPC), so no core runs a page while it turns into stubs (`busy` after 500 ms
+without one). On exit/kill,
 `elf_release()` frees the live arena span, backing token and descriptors
 while the Flash entry and its SRAM cache-globals block stay cached for reuse.
 
