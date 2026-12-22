@@ -13,108 +13,108 @@
 <!-- cpu -->
 <g id="node1" class="node">
 <title>cpu</title>
-<path fill="#e2e8f0" stroke="#475569" d="M320.95,-335.65C320.95,-335.65 193.93,-335.65 193.93,-335.65 187.93,-335.65 181.93,-329.65 181.93,-323.65 181.93,-323.65 181.93,-311.65 181.93,-311.65 181.93,-305.65 187.93,-299.65 193.93,-299.65 193.93,-299.65 320.95,-299.65 320.95,-299.65 326.95,-299.65 332.95,-305.65 332.95,-311.65 332.95,-311.65 332.95,-323.65 332.95,-323.65 332.95,-329.65 326.95,-335.65 320.95,-335.65"/>
-<text xml:space="preserve" text-anchor="middle" x="257.44" y="-314.54" font-family="DejaVu Sans" font-size="8.80">CPU load/store to 0x60000000+</text>
+<path fill="#e2e8f0" stroke="#475569" d="M289.51,-335.65C289.51,-335.65 162.49,-335.65 162.49,-335.65 156.49,-335.65 150.49,-329.65 150.49,-323.65 150.49,-323.65 150.49,-311.65 150.49,-311.65 150.49,-305.65 156.49,-299.65 162.49,-299.65 162.49,-299.65 289.51,-299.65 289.51,-299.65 295.51,-299.65 301.51,-305.65 301.51,-311.65 301.51,-311.65 301.51,-323.65 301.51,-323.65 301.51,-329.65 295.51,-335.65 289.51,-335.65"/>
+<text xml:space="preserve" text-anchor="middle" x="226" y="-314.54" font-family="DejaVu Sans" font-size="8.80">CPU load/store to 0x60000000+</text>
 </g>
 <!-- trap -->
 <g id="node2" class="node">
 <title>trap</title>
-<path fill="#ede9fe" stroke="#475569" d="M342.32,-268.65C342.32,-268.65 172.55,-268.65 172.55,-268.65 166.55,-268.65 160.55,-262.65 160.55,-256.65 160.55,-256.65 160.55,-244.65 160.55,-244.65 160.55,-238.65 166.55,-232.65 172.55,-232.65 172.55,-232.65 342.32,-232.65 342.32,-232.65 348.32,-232.65 354.32,-238.65 354.32,-244.65 354.32,-244.65 354.32,-256.65 354.32,-256.65 354.32,-262.65 348.32,-268.65 342.32,-268.65"/>
-<text xml:space="preserve" text-anchor="middle" x="257.44" y="-247.54" font-family="DejaVu Sans" font-size="8.80">MPU / PMP trap &#45;&gt; software MMU handler</text>
+<path fill="#ede9fe" stroke="#475569" d="M310.88,-268.65C310.88,-268.65 141.12,-268.65 141.12,-268.65 135.12,-268.65 129.12,-262.65 129.12,-256.65 129.12,-256.65 129.12,-244.65 129.12,-244.65 129.12,-238.65 135.12,-232.65 141.12,-232.65 141.12,-232.65 310.88,-232.65 310.88,-232.65 316.88,-232.65 322.88,-238.65 322.88,-244.65 322.88,-244.65 322.88,-256.65 322.88,-256.65 322.88,-262.65 316.88,-268.65 310.88,-268.65"/>
+<text xml:space="preserve" text-anchor="middle" x="226" y="-247.54" font-family="DejaVu Sans" font-size="8.80">MPU / PMP trap &#45;&gt; software MMU handler</text>
 </g>
 <!-- cpu&#45;&gt;trap -->
 <g id="edge1" class="edge">
 <title>cpu&#45;&gt;trap</title>
-<path fill="none" stroke="#4a5560" stroke-width="1.2" d="M257.44,-299.23C257.44,-292.38 257.44,-284.39 257.44,-276.92"/>
-<polygon fill="#4a5560" stroke="#4a5560" stroke-width="1.2" points="259.54,-276.93 257.44,-270.93 255.34,-276.93 259.54,-276.93"/>
+<path fill="none" stroke="#4a5560" stroke-width="1.2" d="M226,-299.23C226,-292.38 226,-284.39 226,-276.92"/>
+<polygon fill="#4a5560" stroke="#4a5560" stroke-width="1.2" points="228.1,-276.93 226,-270.93 223.9,-276.93 228.1,-276.93"/>
 </g>
 <!-- tlb -->
 <g id="node3" class="node">
 <title>tlb</title>
-<path fill="#dbeafe" stroke="#475569" d="M260.57,-192.9C260.57,-192.9 92.3,-192.9 92.3,-192.9 86.3,-192.9 80.3,-186.9 80.3,-180.9 80.3,-180.9 80.3,-168.9 80.3,-168.9 80.3,-162.9 86.3,-156.9 92.3,-156.9 92.3,-156.9 260.57,-156.9 260.57,-156.9 266.57,-156.9 272.57,-162.9 272.57,-168.9 272.57,-168.9 272.57,-180.9 272.57,-180.9 272.57,-186.9 266.57,-192.9 260.57,-192.9"/>
-<text xml:space="preserve" text-anchor="middle" x="176.44" y="-171.79" font-family="DejaVu Sans" font-size="8.80">Soft&#45;TLB (32 entries/core, tag ASID+VPN)</text>
+<path fill="#dbeafe" stroke="#475569" d="M233.13,-192.9C233.13,-192.9 64.87,-192.9 64.87,-192.9 58.87,-192.9 52.86,-186.9 52.86,-180.9 52.86,-180.9 52.86,-168.9 52.86,-168.9 52.86,-162.9 58.86,-156.9 64.86,-156.9 64.86,-156.9 233.13,-156.9 233.13,-156.9 239.13,-156.9 245.13,-162.9 245.13,-168.9 245.13,-168.9 245.13,-180.9 245.13,-180.9 245.13,-186.9 239.13,-192.9 233.13,-192.9"/>
+<text xml:space="preserve" text-anchor="middle" x="149" y="-171.79" font-family="DejaVu Sans" font-size="8.80">Soft&#45;TLB (32 entries/core, tag ASID+VPN)</text>
 </g>
 <!-- trap&#45;&gt;tlb -->
 <g id="edge2" class="edge">
 <title>trap&#45;&gt;tlb</title>
-<path fill="none" stroke="#4a5560" stroke-width="1.2" d="M238.24,-232.17C227.15,-222.07 213.07,-209.25 201.15,-198.4"/>
-<polygon fill="#4a5560" stroke="#4a5560" stroke-width="1.2" points="202.69,-196.96 196.84,-194.48 199.86,-200.07 202.69,-196.96"/>
-<text xml:space="preserve" text-anchor="middle" x="235.66" y="-210.05" font-family="DejaVu Sans" font-size="8.00">lookup</text>
+<path fill="none" stroke="#4a5560" stroke-width="1.2" d="M207.75,-232.17C197.2,-222.07 183.82,-209.25 172.49,-198.4"/>
+<polygon fill="#4a5560" stroke="#4a5560" stroke-width="1.2" points="174.21,-197.14 168.43,-194.51 171.31,-200.18 174.21,-197.14"/>
+<text xml:space="preserve" text-anchor="middle" x="205.99" y="-210.05" font-family="DejaVu Sans" font-size="8.00">lookup</text>
 </g>
 <!-- bitmap -->
 <g id="node5" class="node">
 <title>bitmap</title>
-<path fill="#dbeafe" stroke="#475569" d="M398.07,-115.8C398.07,-115.8 280.8,-115.8 280.8,-115.8 274.8,-115.8 268.8,-109.8 268.8,-103.8 268.8,-103.8 268.8,-91.8 268.8,-91.8 268.8,-85.8 274.8,-79.8 280.8,-79.8 280.8,-79.8 398.07,-79.8 398.07,-79.8 404.07,-79.8 410.07,-85.8 410.07,-91.8 410.07,-91.8 410.07,-103.8 410.07,-103.8 410.07,-109.8 404.07,-115.8 398.07,-115.8"/>
-<text xml:space="preserve" text-anchor="middle" x="339.44" y="-99.94" font-family="DejaVu Sans" font-size="8.80">Swap bitmap 32 KB SRAM</text>
-<text xml:space="preserve" text-anchor="middle" x="339.44" y="-89.44" font-family="DejaVu Sans" font-size="8.80">(262,144 x 4 KB = 1 GB max)</text>
+<path fill="#dbeafe" stroke="#475569" d="M362.63,-115.8C362.63,-115.8 245.37,-115.8 245.37,-115.8 239.37,-115.8 233.37,-109.8 233.37,-103.8 233.37,-103.8 233.37,-91.8 233.37,-91.8 233.37,-85.8 239.37,-79.8 245.37,-79.8 245.37,-79.8 362.63,-79.8 362.63,-79.8 368.63,-79.8 374.63,-85.8 374.63,-91.8 374.63,-91.8 374.63,-103.8 374.63,-103.8 374.63,-109.8 368.63,-115.8 362.63,-115.8"/>
+<text xml:space="preserve" text-anchor="middle" x="304" y="-99.94" font-family="DejaVu Sans" font-size="8.80">Swap bitmap 32 KB SRAM</text>
+<text xml:space="preserve" text-anchor="middle" x="304" y="-89.44" font-family="DejaVu Sans" font-size="8.80">(262,144 x 4 KB = 1 GB max)</text>
 </g>
 <!-- trap&#45;&gt;bitmap -->
 <g id="edge4" class="edge">
 <title>trap&#45;&gt;bitmap</title>
-<path fill="none" stroke="#4a5560" stroke-width="1.2" stroke-dasharray="5,2" d="M266.84,-232.35C281.55,-205.29 310.01,-152.93 326.59,-122.43"/>
-<polygon fill="#4a5560" stroke="#4a5560" stroke-width="1.2" points="328.25,-123.77 329.27,-117.5 324.56,-121.77 328.25,-123.77"/>
-<text xml:space="preserve" text-anchor="middle" x="344.09" y="-172.18" font-family="DejaVu Sans" font-size="8.00">MISS + dirty victim</text>
+<path fill="none" stroke="#4a5560" stroke-width="1.2" stroke-dasharray="5,2" d="M236.21,-232.16C242.64,-221.01 251,-206.22 258,-192.9 270.31,-169.49 283.47,-142.32 292.55,-123.2"/>
+<polygon fill="#4a5560" stroke="#4a5560" stroke-width="1.2" points="294.38,-124.26 295.05,-117.94 290.58,-122.46 294.38,-124.26"/>
+<text xml:space="preserve" text-anchor="middle" x="313.59" y="-172.18" font-family="DejaVu Sans" font-size="8.00">MISS + dirty victim</text>
 </g>
 <!-- frames -->
 <g id="node4" class="node">
 <title>frames</title>
-<path fill="#bfdbfe" stroke="#475569" d="M231.32,-117.15C231.32,-117.15 25.55,-117.15 25.55,-117.15 19.55,-117.15 13.55,-111.15 13.55,-105.15 13.55,-105.15 13.55,-90.45 13.55,-90.45 13.55,-84.45 19.55,-78.45 25.55,-78.45 25.55,-78.45 231.32,-78.45 231.32,-78.45 237.32,-78.45 243.32,-84.45 243.32,-90.45 243.32,-90.45 243.32,-105.15 243.32,-105.15 243.32,-111.15 237.32,-117.15 231.32,-117.15"/>
-<text xml:space="preserve" text-anchor="middle" x="128.44" y="-105.19" font-family="DejaVu Sans" font-size="8.80">SRAM frames &#45; Tier 1</text>
-<text xml:space="preserve" text-anchor="middle" x="128.44" y="-94.69" font-family="DejaVu Sans" font-size="8.80">64&#45;160 KB ARM / 64&#45;128 KB pico2 RV</text>
-<text xml:space="preserve" text-anchor="middle" x="128.44" y="-84.19" font-family="DejaVu Sans" font-size="8.80">(64&#45;120 KB WeAct RV usable; +64 KB code arena)</text>
+<path fill="#bfdbfe" stroke="#475569" d="M196.01,-117.15C196.01,-117.15 47.99,-117.15 47.99,-117.15 41.99,-117.15 35.99,-111.15 35.99,-105.15 35.99,-105.15 35.99,-90.45 35.99,-90.45 35.99,-84.45 41.99,-78.45 47.99,-78.45 47.99,-78.45 196.01,-78.45 196.01,-78.45 202.01,-78.45 208.01,-84.45 208.01,-90.45 208.01,-90.45 208.01,-105.15 208.01,-105.15 208.01,-111.15 202.01,-117.15 196.01,-117.15"/>
+<text xml:space="preserve" text-anchor="middle" x="122" y="-105.19" font-family="DejaVu Sans" font-size="8.80">SRAM frames &#45; Tier 1</text>
+<text xml:space="preserve" text-anchor="middle" x="122" y="-94.69" font-family="DejaVu Sans" font-size="8.80">64&#45;224 KB ARM / 64&#45;192 KB pico2 RV</text>
+<text xml:space="preserve" text-anchor="middle" x="122" y="-84.19" font-family="DejaVu Sans" font-size="8.80">(64&#45;184 KB WeAct RV)</text>
 </g>
 <!-- tlb&#45;&gt;frames -->
 <g id="edge3" class="edge">
 <title>tlb&#45;&gt;frames</title>
-<path fill="none" stroke="#2563eb" stroke-width="1.2" d="M165.3,-156.48C159.11,-146.79 151.3,-134.57 144.46,-123.87"/>
-<polygon fill="#2563eb" stroke="#2563eb" stroke-width="1.2" points="146.33,-122.89 141.33,-118.97 142.79,-125.15 146.33,-122.89"/>
-<text xml:space="preserve" text-anchor="middle" x="199.94" y="-134.3" font-family="DejaVu Sans" font-size="8.00" fill="#1d4ed8">HIT: frame ptr + offset</text>
+<path fill="none" stroke="#2563eb" stroke-width="1.2" d="M142.74,-156.48C139.35,-147.07 135.11,-135.26 131.34,-124.78"/>
+<polygon fill="#2563eb" stroke="#2563eb" stroke-width="1.2" points="133.32,-124.08 129.31,-119.15 129.37,-125.5 133.32,-124.08"/>
+<text xml:space="preserve" text-anchor="middle" x="181.74" y="-134.3" font-family="DejaVu Sans" font-size="8.00" fill="#1d4ed8">HIT: frame ptr + offset</text>
 </g>
 <!-- pswap -->
 <g id="node6" class="node">
 <title>pswap</title>
-<path fill="#a7f3d0" stroke="#475569" d="M214.7,-38.7C214.7,-38.7 74.18,-38.7 74.18,-38.7 68.18,-38.7 62.18,-32.7 62.18,-26.7 62.18,-26.7 62.18,-12 62.18,-12 62.18,-6 68.18,0 74.18,0 74.18,0 214.7,0 214.7,0 220.7,0 226.7,-6 226.7,-12 226.7,-12 226.7,-26.7 226.7,-26.7 226.7,-32.7 220.7,-38.7 214.7,-38.7"/>
-<text xml:space="preserve" text-anchor="middle" x="144.44" y="-26.74" font-family="DejaVu Sans" font-size="8.80">PSRAM fast swap &#45; upstream Tier 2</text>
-<text xml:space="preserve" text-anchor="middle" x="144.44" y="-16.24" font-family="DejaVu Sans" font-size="8.80">(disabled on pico2/WeAct)</text>
-<text xml:space="preserve" text-anchor="middle" x="144.44" y="-5.74" font-family="DejaVu Sans" font-size="8.80">ARM 5.5 MB / RV 6.5 MB</text>
+<path fill="#a7f3d0" stroke="#475569" d="M192.26,-38.7C192.26,-38.7 51.74,-38.7 51.74,-38.7 45.74,-38.7 39.74,-32.7 39.74,-26.7 39.74,-26.7 39.74,-12 39.74,-12 39.74,-6 45.74,0 51.74,0 51.74,0 192.26,0 192.26,0 198.26,0 204.26,-6 204.26,-12 204.26,-12 204.26,-26.7 204.26,-26.7 204.26,-32.7 198.26,-38.7 192.26,-38.7"/>
+<text xml:space="preserve" text-anchor="middle" x="122" y="-26.74" font-family="DejaVu Sans" font-size="8.80">PSRAM fast swap &#45; upstream Tier 2</text>
+<text xml:space="preserve" text-anchor="middle" x="122" y="-16.24" font-family="DejaVu Sans" font-size="8.80">(disabled on pico2/WeAct)</text>
+<text xml:space="preserve" text-anchor="middle" x="122" y="-5.74" font-family="DejaVu Sans" font-size="8.80">ARM 5.5 MB / RV 6.5 MB</text>
 </g>
 <!-- frames&#45;&gt;pswap -->
 <g id="edge6" class="edge">
 <title>frames&#45;&gt;pswap</title>
-<path fill="none" stroke="#4a5560" stroke-width="1.2" stroke-dasharray="5,2" d="M90.6,-72.66C86.01,-66.86 84.12,-60.39 87.94,-53.7 89.98,-50.11 92.59,-46.88 95.54,-43.96"/>
-<polygon fill="#4a5560" stroke="#4a5560" stroke-width="1.2" points="89.04,-74.06 94.72,-76.92 92.06,-71.14 89.04,-74.06"/>
-<polygon fill="#4a5560" stroke="#4a5560" stroke-width="1.2" points="96.68,-45.75 99.83,-40.23 93.92,-42.58 96.68,-45.75"/>
-<text xml:space="preserve" text-anchor="middle" x="117.19" y="-55.85" font-family="DejaVu Sans" font-size="8.00">upstream only</text>
+<path fill="none" stroke="#4a5560" stroke-width="1.2" stroke-dasharray="5,2" d="M73.1,-73.19C70.15,-70.27 67.55,-67.04 65.5,-63.45 61.28,-56.07 63.43,-49.54 68.82,-43.93"/>
+<polygon fill="#4a5560" stroke="#4a5560" stroke-width="1.2" points="71.49,-74.57 77.39,-76.92 74.24,-71.4 71.49,-74.57"/>
+<polygon fill="#4a5560" stroke="#4a5560" stroke-width="1.2" points="69.98,-45.7 73.21,-40.22 67.27,-42.5 69.98,-45.7"/>
+<text xml:space="preserve" text-anchor="middle" x="94.75" y="-55.85" font-family="DejaVu Sans" font-size="8.00">upstream only</text>
 </g>
 <!-- sswap -->
 <g id="node7" class="node">
 <title>sswap</title>
-<path fill="#fed7aa" stroke="#475569" d="M411.2,-38.7C411.2,-38.7 291.68,-38.7 291.68,-38.7 285.68,-38.7 279.68,-32.7 279.68,-26.7 279.68,-26.7 279.68,-12 279.68,-12 279.68,-6 285.68,0 291.68,0 291.68,0 411.2,0 411.2,0 417.2,0 423.2,-6 423.2,-12 423.2,-12 423.2,-26.7 423.2,-26.7 423.2,-32.7 417.2,-38.7 411.2,-38.7"/>
-<text xml:space="preserve" text-anchor="middle" x="351.44" y="-26.74" font-family="DejaVu Sans" font-size="8.80">SD Partition 2 &#45; cold swap</text>
-<text xml:space="preserve" text-anchor="middle" x="351.44" y="-16.24" font-family="DejaVu Sans" font-size="8.80">slots to 262,143 (~1 GB total)</text>
-<text xml:space="preserve" text-anchor="middle" x="351.44" y="-5.74" font-family="DejaVu Sans" font-size="8.80">write ~2 ms / read ~1.16 ms</text>
+<path fill="#fed7aa" stroke="#475569" d="M388.76,-38.7C388.76,-38.7 269.24,-38.7 269.24,-38.7 263.24,-38.7 257.24,-32.7 257.24,-26.7 257.24,-26.7 257.24,-12 257.24,-12 257.24,-6 263.24,0 269.24,0 269.24,0 388.76,0 388.76,0 394.76,0 400.76,-6 400.76,-12 400.76,-12 400.76,-26.7 400.76,-26.7 400.76,-32.7 394.76,-38.7 388.76,-38.7"/>
+<text xml:space="preserve" text-anchor="middle" x="329" y="-26.74" font-family="DejaVu Sans" font-size="8.80">SD Partition 2 &#45; cold swap</text>
+<text xml:space="preserve" text-anchor="middle" x="329" y="-16.24" font-family="DejaVu Sans" font-size="8.80">slots to 262,143 (~1 GB total)</text>
+<text xml:space="preserve" text-anchor="middle" x="329" y="-5.74" font-family="DejaVu Sans" font-size="8.80">write ~2 ms / read ~1.16 ms</text>
 </g>
 <!-- frames&#45;&gt;sswap -->
 <g id="edge5" class="edge">
 <title>frames&#45;&gt;sswap</title>
-<path fill="none" stroke="#c2410c" stroke-width="1.2" d="M148.19,-72.81C155.28,-65.63 163.8,-58.42 172.94,-53.7 177.63,-51.27 226.34,-42.25 271.69,-34.19"/>
-<polygon fill="#c2410c" stroke="#c2410c" stroke-width="1.2" points="146.9,-71.12 144.31,-76.93 149.95,-74 146.9,-71.12"/>
-<polygon fill="#c2410c" stroke="#c2410c" stroke-width="1.2" points="271.9,-36.29 277.44,-33.18 271.16,-32.16 271.9,-36.29"/>
-<text xml:space="preserve" text-anchor="middle" x="215.69" y="-55.85" font-family="DejaVu Sans" font-size="8.00" fill="#9a3412">swap (no PSRAM tier)</text>
+<path fill="none" stroke="#c2410c" stroke-width="1.2" d="M133.92,-71.56C138.25,-64.81 143.77,-58.16 150.5,-53.7 154.91,-50.78 203.8,-41.74 249.3,-33.82"/>
+<polygon fill="#c2410c" stroke="#c2410c" stroke-width="1.2" points="132.13,-70.47 130.91,-76.7 135.75,-72.59 132.13,-70.47"/>
+<polygon fill="#c2410c" stroke="#c2410c" stroke-width="1.2" points="249.52,-35.91 255.07,-32.81 248.8,-31.77 249.52,-35.91"/>
+<text xml:space="preserve" text-anchor="middle" x="193.25" y="-55.85" font-family="DejaVu Sans" font-size="8.00" fill="#9a3412">swap (no PSRAM tier)</text>
 </g>
 <!-- bitmap&#45;&gt;pswap -->
 <g id="edge8" class="edge">
 <title>bitmap&#45;&gt;pswap</title>
-<path fill="none" stroke="#4a5560" stroke-width="1.2" stroke-dasharray="5,2" d="M312.85,-79.34C298.87,-70.73 281.2,-60.71 264.44,-53.7 253.62,-49.17 242,-45.07 230.4,-41.41"/>
-<polygon fill="#4a5560" stroke="#4a5560" stroke-width="1.2" points="231.27,-39.48 224.92,-39.72 230.04,-43.49 231.27,-39.48"/>
-<text xml:space="preserve" text-anchor="middle" x="312.23" y="-55.85" font-family="DejaVu Sans" font-size="8.00">upstream first</text>
+<path fill="none" stroke="#4a5560" stroke-width="1.2" stroke-dasharray="5,2" d="M282.72,-79.33C271.23,-70.61 256.47,-60.5 242,-53.7 232.3,-49.14 221.86,-45.1 211.33,-41.54"/>
+<polygon fill="#4a5560" stroke="#4a5560" stroke-width="1.2" points="212.11,-39.59 205.75,-39.72 210.8,-43.58 212.11,-39.59"/>
+<text xml:space="preserve" text-anchor="middle" x="286.83" y="-55.85" font-family="DejaVu Sans" font-size="8.00">upstream first</text>
 </g>
 <!-- bitmap&#45;&gt;sswap -->
 <g id="edge7" class="edge">
 <title>bitmap&#45;&gt;sswap</title>
-<path fill="none" stroke="#4a5560" stroke-width="1.2" stroke-dasharray="1,5" d="M346.96,-79.46C348.8,-74.39 350.51,-68.78 351.44,-63.45 352.39,-57.98 352.79,-52.05 352.88,-46.4"/>
-<polygon fill="#4a5560" stroke="#4a5560" stroke-width="1.2" points="354.98,-46.73 352.84,-40.74 350.78,-46.76 354.98,-46.73"/>
-<text xml:space="preserve" text-anchor="middle" x="370.93" y="-55.85" font-family="DejaVu Sans" font-size="8.00">alloc slot</text>
+<path fill="none" stroke="#4a5560" stroke-width="1.2" stroke-dasharray="1,5" d="M320.35,-79.32C323.89,-74.52 327.12,-69.08 329,-63.45 330.79,-58.08 331.52,-52.12 331.66,-46.39"/>
+<polygon fill="#4a5560" stroke="#4a5560" stroke-width="1.2" points="333.77,-46.58 331.57,-40.61 329.57,-46.65 333.77,-46.58"/>
+<text xml:space="preserve" text-anchor="middle" x="349.43" y="-55.85" font-family="DejaVu Sans" font-size="8.00">alloc slot</text>
 </g>
 </g>
 </svg>

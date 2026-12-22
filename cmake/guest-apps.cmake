@@ -541,14 +541,8 @@ foreach (_x ${_extra})
   list (APPEND SEED_BINS "${_x}")
 endforeach ()
 
-# The largest seeded app file: with the flash app cache it streams from FAT
-# into the app store (limited by the store); without it (Pico 2 lean profile)
-# exec reads the file into the largest free SRAM pool block.
-if (CFG_FLASH_APP_CACHE)
-  math (EXPR _app_max "${CFG_APP_STORE_MB} * 1024 * 1024")
-else ()
-  math (EXPR _app_max "${CFG_SRAM_POOL_KB} * 1024 - 1")
-endif ()
+# The largest seeded app file: it streams from FAT into the app store.
+math (EXPR _app_max "${CFG_APP_STORE_MB} * 1024 * 1024")
 add_custom_command (
   OUTPUT "${SEED_HEADER}"
   COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/gen"

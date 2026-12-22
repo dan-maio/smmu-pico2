@@ -30,7 +30,7 @@
 # solvers and the shared-library test apps + .lib files; fewer can be chosen:
 #   --all                              # all built-in apps + mat + shared-library tests/libs
 #                                      # (hello/vmem/smp/prod/cons/quiet/case, mat, and
-#                                      # myl/pc/sh/cb/sa/sb with their .lib fixtures)
+#                                      # myl/pc/sh/cb/sa/sb with their .lib fixtures, bigcpp + its 3 libs)
 #   --apps "hello-arm mat-arm mat-riscv"  # only these built-in/test apps
 #   --app ~/x/myapp-arm.elf            # add your own prebuilt app or library (repeatable)
 #   e.g. ./shell.sh --root arm --apps "hello-arm hello-riscv" --app ../myapp-arm.elf
@@ -238,6 +238,14 @@ if [ "$MODE" = "flash" ]; then
   if [ "$ALL_APPS" = 1 ]; then
     echo "NOTE: ${BOARD_NAME} lean build seeds all built-in apps, mat solvers and shared-library tests (no PSRAM)." >&2
     APPS="all"
+    # bigcpp: big code + big data + shared libraries, linked into flash from the card.
+    for d in bigcpp; do
+      make -s -C "$TOOLS_DIR/$d"
+      for f in "$(pwd)/$TOOLS_DIR/$d"/*.elf "$(pwd)/$TOOLS_DIR/$d"/*.lib; do
+        [ -e "$f" ] || continue
+        EXTRA_APPS="${EXTRA_APPS:+$EXTRA_APPS;}$f"
+      done
+    done
   fi
   echo "==> Apps on the SD card: built-in '${APPS}'${EXTRA_APPS:+, extra: $(echo "$EXTRA_APPS" | tr ';' '\n' | xargs -n1 basename | tr '\n' ' ')}"
   cmake --preset "$BUILD_PRESET" -DBOARD_PROFILE="$BOARD_PROFILE" \

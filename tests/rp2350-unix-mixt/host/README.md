@@ -32,7 +32,7 @@ used in `tests/rp2350-unix-mixt/solver/smp_mat_cpp.cpp`:
 - wrap `UNIX_APP_NEEDS` in `#ifndef __linux__` (or use the empty host macro
   from `unix_host.h`);
 - keep platform-specific checks/behavior in small `#ifdef __linux__` blocks
-  (`insram`/`fmap` address windows, `uosapi`'s CPU/RTOS checks, etc.);
+  (`fmap` address windows, `uosapi`'s CPU/RTOS checks, etc.);
 - keep the algorithm and test values identical on both sides.
 
 ## Build and run

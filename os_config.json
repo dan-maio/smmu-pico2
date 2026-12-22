@@ -66,10 +66,6 @@
     "vram_window_mb": {
       "value": 32,
       "doc": "virtual window size in MB (L2 tables x 1 MB; Pico 2 lean)"
-    },
-    "code_arena_kb": {
-      "value": 64,
-      "doc": "opt-in SRAM code-VMEM arena for UNIX_CODE_PAGED apps (Pico 2, no PSRAM): KB carved from the shared SRAM arena's pool budget; 0 = off; multiple of 4; reduces the frames+pool arena and process pool by this much"
     }
   },
   "guest": {

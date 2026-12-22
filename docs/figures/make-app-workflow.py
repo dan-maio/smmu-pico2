@@ -141,14 +141,14 @@ s.text(2470, 425, '16 MB flash; 12 MB app store at 0x10400000; cache ON; data fi
 
 # Column A: WITH PSRAM
 ax, aw = 70, 900
-s.box(ax, 455, aw, 150, 'A1 · Read app into PSRAM app area',
-      ['Read APP.ELF into the largest free gap of the 512 KB PSRAM app area (0x11080000–0x110FFFFF). The file sits at the top of the gap; module sets below it; app code is placed from the gap start.'],
+s.box(ax, 455, aw, 150, 'A1 · Open the app on the SD card',
+      ['APP.ELF is read from FAT32 as a byte source (no copy of the file in RAM); the first 256 KB of the PSRAM app area is the link workspace.'],
       C['org_f'], C['org_s'])
 s.box(ax, 635, aw, 175, 'A2 · Shared libraries in flash + PSRAM window',
       ['Raw .lib files are cached in flash as FK_LIBFILE. Shared libraries are linked per slot as FK_LIBUNIT: code + export table + unwind table in the flash app store, globals in the slot’s PSRAM library window (0x11100000 + slot × 64 KB).'],
       C['red_f'], C['red_s'])
 s.box(ax, 840, aw, 190, 'A3 · Link app + per-app libraries',
-      ['scl::reloc load_split_no_init / load_split_set_no_init: per-app libraries follow the app in the PSRAM app code arena; app code runs from PSRAM (or from a flash FK_APP extent on a cache hit). lib_hdr_t + app/library globals go to a PSRAM cache-data block; __unix_sys is set.'],
+      ['scl::reloc streams app + per-app libraries code into a flash FK_APP extent (XIP); lib_hdr_t + app/library globals go to a PSRAM Cache Data block; __unix_sys is set. Code runs only from flash.'],
       C['grn_f'], C['grn_s'])
 s.box(ax, 1060, aw, 145, 'A4 · Allocate SRAM pool block',
       ['Take one block from the SRAM process pool for the heap + main stack (160 KB ARM / 128 KB RISC-V). A second-thread stack is taken later from the pool at thread_create.'],
@@ -210,14 +210,14 @@ s.box(bx, 1425, bw, 150, 'B6 · Exit and persistence',
 for y1, y2 in [(1020,1050),(1210,1240),(1395,1425)]:
     s.line(bx+bw/2, y1+2, bx+bw/2, y2-3, arrow=True)
 
-# fallback note under B
+# note under B
 s.rect(bx, 1605, bw, 88, C['yel_f'], C['yel_s'], rx=10, sw=2, dash='7 5')
-s.text(bx+18, 1635, 'Fallback / UNIX_CODE_IN_SRAM / cache build failure → full-SRAM loader: app + libs +', 16.8, 'bold')
-s.text(bx+18, 1665, 'globals + first heap share one pool block (main stack separate). Only 1 MB store; no flash put data files.', 16.8, 'normal', C['body'])
+s.text(bx+18, 1635, 'No room in flash (store off, full or not ready) → exec refuses the app: no RAM loader.', 16.8, 'bold')
+s.text(bx+18, 1665, 'Only 1 MB store; no flash put data files.', 16.8, 'normal', C['body'])
 
 s.memory(bx, 1710, bw, 230, 'Where things live — Pico 2 streamed cache', [
     ('FLASH 1 MB APP STORE', 'FK_APP: linked app + libraries code (XIP) + initial globals · FK_LIBFILE raw .lib copies · FK_LIBSHARE global fixed-VA units · data files disabled', C['red_f'], C['red_s']),
-    ('SRAM CACHE + POOL', '24 KB cache globals: cached app/library globals + lib_hdr_t · SRAM pool 160/128 KB: heap + main stack (+ thread stacks); fallback uses full pool block', C['grn_f'], C['grn_s']),
+    ('SRAM CACHE + POOL', '24 KB cache globals: cached app/library globals + lib_hdr_t · SRAM pool 160/128 KB: heap + main stack (+ thread stacks)', C['grn_f'], C['grn_s']),
 ])
 
 # Column C: WITHOUT PSRAM WeAct flash cache
@@ -264,9 +264,9 @@ s.box(cx, 1425, cw, 150, 'C6 · Exit and persistence',
 for y1, y2 in [(1005,1040),(1200,1235),(1390,1425)]:
     s.line(cx+cw/2, y1+2, cx+cw/2, y2-3, arrow=True)
 
-# Fallback + data file note
+# No-room + data file note
 s.rect(cx, 1605, cw, 88, C['yel_f'], C['yel_s'], rx=10, sw=2, dash='7 5')
-s.text(cx+18, 1635, 'Fallback: UNIX_CODE_IN_SRAM, flash_app_cache=0, or no cache/global/pool room → full-SRAM loader (same on both profiles).', 17.0, 'bold')
+s.text(cx+18, 1635, 'No room in flash or no globals/pool room → exec refuses the app (same on both profiles; no RAM loader).', 17.0, 'bold')
 s.text(cx+18, 1665, 'Data files (WeAct only): flash put FILE streams 4 KB chunks into the 12 MB store; apps use sys_flash_map (XIP) or sys_flash_mmap / _rw (VRAM view).', 16.8, 'normal', C['body'])
 
 s.memory(cx, 1710, cw, 230, 'Where things live — WITHOUT PSRAM / WeAct flash cache', [
@@ -302,7 +302,7 @@ runtime_boxes = [
         'With PSRAM: 256 × 2 KB L2 tables (512 KB) live in PSRAM, covering 256 MB. L2 entries map 4 KB frames with present/dirty/accessed bits; Clock-LRU picks victims.',
     ]),
     ('5 · Frames + swap + emulate/return', C['pur_f'], C['pur_s'], [
-        'No PSRAM: shared SRAM arena 224/192 KB pico2 (224/184 WeAct), 40/32 or 40/30 frames when idle, floor 64 KB (16 frames); dirty victim -> raw SD Partition 2 over SPI0 @12 MHz.',
+        'No PSRAM: shared SRAM arena 224/192 KB pico2 (224/184 WeAct), 56/48 or 56/46 frames when idle, floor 64 KB (16 frames); dirty victim -> raw SD Partition 2 over SPI0 @12 MHz.',
         'With PSRAM: 128 KB SRAM frames (32) + PSRAM fast swap tier (5.5/6.5 MB) + SD fallback; PSRAM-backed page copy via QMI DMA.',
         'Fill frame from swap / flash direct source / zero page; update PTE, insert Soft-TLB entry, emulate exact access, advance PC and return to the app (native or Core 1 guest).',
     ]),

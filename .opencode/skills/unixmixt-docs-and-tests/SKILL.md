@@ -21,8 +21,7 @@ Repository: `/home/dan/Downloads/PICO2/mmu-pico2`
 | Path | Contents / when to update |
 |---|---|
 | `README-PICO2.md` | Primary no-PSRAM port summary: both profiles, memory/flash/SD, build/flash/test commands, limits, validation, optional `huge` fixture |
-| `README-PICO2.md`, `docs/code_vmem_plain_english.md` | No-PSRAM code-VMEM status, Level-2A overlay ABI/runtime/fixtures and test workflow |
-| `docs/code_vmem_plain_english.md` | Plain-English guide to code paging, big apps and multi-image overlays |
+| `docs/big_code_and_data.md` | Code only in flash, big data in VMEM, libraries from the SD card; the `bigcpp` test and its benchmarks |
 | `README.md` | Full upstream-derived README adapted to both profiles: build/options, `os_config*.json`, shell/test usage, app list/counts, folder layout, troubleshooting |
 | `BUILD_AND_TEST_COMMANDS.md`, `BUILD_AND_TEST_COMMANDS.pdf` | Full build/flash/test command reference for both profiles; only tracked PDF in the repo |
 | `docs/code_organization_and_build.md` | Source tree, CMake/profile JSON pipeline, generated files, app/library/supervisor build rules, `.opencode` catalog |
@@ -76,19 +75,19 @@ and must be regenerated when its Markdown changes.
      `flash_data_files=0`, `flash_libfile_cache=1`,
      `flash_cache_globals_kb=24`; 3 processes / 3 guest tasks; defaults
      8 KB stack / 4 KB heap / 2 KB thread stack; `uos_threads_per_proc=1`;
-     configured pools 160 KB ARM / 128 KB RISC-V (effective 96/64 KB with the 64 KB code arena); arena 160 KB ARM / 128 KB RV
-     (40/32 × 4 KB frames idle; floor 64 KB); 48 page tables = 96 KB;
+     configured pools 160 KB ARM / 128 KB RISC-V ; arena 160 KB ARM / 128 KB RV
+     (56/48 × 4 KB frames idle; floor 64 KB); 48 page tables = 96 KB;
      32 MB window, fixed shared-VA data window 4 MB
      `0x61B00000`–`0x61EFFFFF`, SHM at `0x61F00000`; image ends ARM
-     `0x100f17a8`, RV `0x10103f18`; ARM spare 14,720 B; RV heap 51,264 B
+     `0x100ea838`, RV `0x100fb9a8`; ARM spare 17,752 B; RV heap 54,096 B
      (link assert ≥46 KB).
    - `weact-rp2350`: 16 MB flash, app store 12 MB at `0x10400000`,
      `flash_app_cache=1`, `flash_data_files=1`, `flash_libfile_cache=1`,
      `flash_cache_globals_kb=24`; 5 processes / 5 guest tasks; defaults
-     12/6/3 KB; `uos_threads_per_proc=2`; configured pools 160/120 KB (effective 96/56 KB with the 64 KB code arena); arena
-     160 KB ARM / 120 KB RV (40/30 frames); same 48 tables/32 MB window;
-     image ends ARM `0x100f250c`, RV `0x10104bd8`; ARM spare 12,256 B;
-     RV heap 59,296 B.
+     12/6/3 KB; `uos_threads_per_proc=2`; configured pools 160/120 KB ; arena
+     160 KB ARM / 120 KB RV (56/46 frames); same 48 tables/32 MB window;
+     image ends ARM `0x100eb310`, RV `0x100fc4d8`; ARM spare 17,600 B;
+     RV heap 62,160 B.
    - Both: 520 KB SRAM, no PSRAM, microSD SPI0 GPIO16–19 @12 MHz, UART0
      GPIO0/1, LED GPIO25, `PICO2_NO_PSRAM=1`; `rv_sup.bin` 5,788 B at
      `0x2007C000`, `rv_sup_xip.bin` 33,864 B at `0x102F0000` (ARM roots),
@@ -110,27 +109,14 @@ and must be regenerated when its Markdown changes.
    - Host gate: 42 passed / 0 failed (includes `huge`; includes `shm_cpp`,
      solvers, library fixtures/test apps).
    - Board validation on WeAct RP2350B: all four profile/root images boot;
-     `mux.py --test` 19/19 and `test-shell.py` 46/46 default / 52/52 with
-     the four paged fixtures / 54/54 with the overlay fixtures too
-     (`weact-arm`, `weact-riscv`, `pico2-arm`, `pico2-riscv`); code-VMEM
-     host test `tests/code-vmem` 191/191;
-     Pico 2 hardware with `code_arena_kb=64`: ARM/RISC-V paged and overlay
-     fixtures (including A/B/A switching, cached overlay reload),
-     LRU eviction/refill, paged kill and `flash check` CRC OK. `test-shell.py` checks
-     `free` frames 40/40 ARM, 32/32 Pico 2 RV, 30/30 WeAct RV idle, SHM
+     `mux.py --test` 19/19 and `test-shell.py` 46/46 default
+     (`weact-arm`, `weact-riscv`, `pico2-arm`, `pico2-riscv`). `test-shell.py` checks
+     `free` frames 56/56 ARM, 48/48 Pico 2 RV, 46/46 WeAct RV idle, SHM
      `0x61f00000`, `shm_cpp`, `shx`/14 shared-library app tests; `--mat`
      adds solvers.
-- Code-VMEM: `code_arena_kb=64` SRAM arena carved from `s_sram` (`40/32`
-  or `40/30` usable frames; effective pools 96/64 or 96/56 KB);
-  `UNIX_CODE_PAGED` fixtures in `tests/rp2350-unix-mixt/paged/` (four base
-  paged + base overlay + A/B overlay images = ten ELFs; build all with
-  `make -C tests/rp2350-unix-mixt/paged all`); shell `codetest` / `code`;
-  Level-2A overlays (`UNIX_CODE_OVERLAY`, `.overlay_pages`,
-  `sys_overlay_load`, `RV_RPC_OVERLAY_LOAD = 31`,
-  `code_vmem_remap_pages`; read-only/self-contained images sharing the
-  parent's reserved window; 21 logical pages > 16-page arena in A/B/A);
-  Flash store format `dyn-share-objhdr-v5` with per-page CRC manifests and
-  overlay `FK_APP` entries (`overlay=1`).
+- Code runs only from flash (no RAM loader, no code paging, no overlays);
+  the `bigcpp` test (`tests/rp2350-unix-mixt/bigcpp/`, seeded by `--all`)
+  covers big code, big data in VMEM and libraries from the SD card.
 4. Do not silently change counts/paths in only one file: grep old values
    and update all affected docs, figure scripts, SVGs/PNGs and PDFs.
 
@@ -149,8 +135,7 @@ and must be regenerated when its Markdown changes.
 3. Regenerate figures:
    - `python3 docs/figures/make-figures.py` (memory maps, slot layouts,
      pool block, `*.dot` in docs/figures);
-   - `python3 docs/figures/make-app-workflow.py` and
-     `python3 docs/figures/make-app-workflow-detailed.py`; convert updated
+   - `python3 docs/figures/make-app-workflow.py`; convert updated
      SVGs to PNGs with `rsvg-convert` if PNGs are tracked;
    - `for f in diagrams/*.dot; do dot -Tsvg "$f" -o "${f%.dot}.svg"; done`
      (hand-drawn SVGs such as `diagrams/crossisa.svg`,
@@ -171,8 +156,6 @@ and must be regenerated when its Markdown changes.
 ```sh
 make -C tests/rp2350-unix-mixt/host          # build apps, .so fixtures, test apps
 make -C tests/rp2350-unix-mixt/host test     # run full gate (42 passed / 0 failed)
-make -C tests/code-vmem test                 # code-VMEM core (191 checks, 0 failed)
-make -C tests/rp2350-unix-mixt/paged all     # paged + overlay fixture ELFs
 ```
 - `host/unix_host.h` maps libunix: guard `#ifdef __linux__` →
   `host/unix_host.h`, `#else` → `unix.h`; host shim provides pthreads,
@@ -219,11 +202,10 @@ cmake --preset weact-riscv && cmake --build --preset weact-riscv -j4
   ```
 - `--test` = `mux.py --test` (19/19 on WeAct: windows per app, dynamic
   exec/kill, SHM `ipc0` at `0x61f00000`, headless `/XXX.TXT`, keyboard
-  `case`, dynamic free-frame check) then `test-shell.py` (46/46 default, 52/52 with the four paged fixtures, 54/54 with all ten paged+overlay fixtures; seed the fixture ELFs explicitly with `--app` because they are not in the 58-file default set): shell/FAT32,
+  `case`, dynamic free-frame check) then `test-shell.py` (46/46 default): shell/FAT32,
   hello/wait, smp kill, prod+cons `shm_cpp`, vtest 1 MiB, ps/free, SHM at
   `0x61f00000`, line editing, `shx`/14 shared-library app tests, concurrent
-  `cb`+`shx`, `code limit 4` LRU eviction/refill, paged kill cleanup and
-  overlay A/B/A switching; `--mat` adds 3 long solvers; optional `huge`
+  `cb`+`shx`; `--mat` adds 3 long solvers; optional `huge`
   adds 2 checks when huge ELFs are on the card).
 - `shell.sh --test` automation can lose typed input during flash erase;
   do not type during cache fill/park (up to ~81 ms sector erase measured).

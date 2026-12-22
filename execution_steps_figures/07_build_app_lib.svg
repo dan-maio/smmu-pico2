@@ -54,7 +54,7 @@
 <rect x="640" y="405" width="350" height="95" rx="10" fill="#EAF7EE" stroke="#2E8B57" stroke-width="2"/>
 <text x="815.0" y="430" font-family="DejaVu Sans,sans-serif" font-size="15" font-weight="bold" fill="#2E8B57" text-anchor="middle">loader measures + streams to flash</text>
 <text x="815.0" y="450" font-family="DejaVu Sans,sans-serif" font-size="12" font-weight="normal" fill="#1f2937" text-anchor="middle">SCL reloc writes run addresses</text>
-<text x="815.0" y="466" font-family="DejaVu Sans,sans-serif" font-size="12" font-weight="normal" fill="#1f2937" text-anchor="middle">code Flash XIP or SRAM fallback; data 24 KB SRAM cache / fixed VA / pool</text>
+<text x="815.0" y="466" font-family="DejaVu Sans,sans-serif" font-size="12" font-weight="normal" fill="#1f2937" text-anchor="middle">code Flash XIP only; data 24 KB SRAM cache / fixed VA / pool</text>
 <path d="M 240 155 L 365 405" fill="none" stroke="#475569" stroke-width="2.2" marker-end="url(#arr)"/>
 <text x="302.5" y="273.0" font-family="DejaVu Sans,sans-serif" font-size="11" font-weight="normal" fill="#475569" text-anchor="middle">app file</text>
 <path d="M 890 325 L 815 405" fill="none" stroke="#475569" stroke-width="2.2" marker-end="url(#arr)"/>
@@ -64,5 +64,5 @@
 <text x="55" y="565" font-family="DejaVu Sans,sans-serif" font-size="12.5" font-weight="normal" fill="#1f2937" text-anchor="start">- Both: ELF relocatable (-r), -fno-pic, app_elf.ld (&lt;=64 sections), no TLS; run main via crt0 only in apps; libs found by symbols.</text>
 <text x="55" y="588" font-family="DejaVu Sans,sans-serif" font-size="12.5" font-weight="normal" fill="#1f2937" text-anchor="start">- ARM hard-float + -mlong-calls; RISC-V ilp32 soft-float + medany + mno-relax; C++ runtime from OS/supervisor; no -lm (m-ISA.lib for guests).</text>
 <text x="55" y="611" font-family="DejaVu Sans,sans-serif" font-size="12.5" font-weight="normal" fill="#1f2937" text-anchor="start">- Limits: cached app file &lt;= app store (1 MB pico2 / 12 MB WeAct; data files off on pico2); cached globals in 24 KB SRAM cache; .unix_share data in 4 MB fixed-VA window;</text>
-<text x="55" y="633" font-family="DejaVu Sans,sans-serif" font-size="12.2" font-weight="normal" fill="#1f2937" text-anchor="start">- Fallback fits SRAM pool (160/128 or 160/120 KB; main stack separate); optional huge fixture is not default-seeded (copy to card or --app; not --push); code never runs from VRAM.</text>
+<text x="55" y="633" font-family="DejaVu Sans,sans-serif" font-size="12.2" font-weight="normal" fill="#1f2937" text-anchor="start">- Heap + main stack fit the SRAM pool (160/128 or 160/120 KB); optional huge fixture is not default-seeded (copy to card or --app; not --push); code never runs from VRAM.</text>
 </svg>

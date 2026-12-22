@@ -1,6 +1,6 @@
 ---
 name: build-test
-description: Builds mmu-pico2 (Pico 2 and WeAct RP2350B, ARM and RISC-V roots: presets arm, riscv, weact-arm, weact-riscv) and runs every test that needs no board (code-VMEM host test, host app/library tests), then reports. Use after a code change, before a commit, or when asked to "build and test". It never flashes or touches the board.
+description: Builds mmu-pico2 (Pico 2 and WeAct RP2350B, ARM and RISC-V roots: presets arm, riscv, weact-arm, weact-riscv) and runs every test that needs no board (host app/library tests), then reports. Use after a code change, before a commit, or when asked to "build and test". It never flashes or touches the board.
 tools: Bash, Read, Grep, Glob
 ---
 
@@ -32,8 +32,7 @@ for the project facts). Work from the repository root.
    Collect `error:`, `warning:` and `overflowed` lines and the size lines.
 3. Host tests:
    ```sh
-   make -C tests/code-vmem test
-   make -C tests/rp2350-unix-mixt/host test
+      make -C tests/rp2350-unix-mixt/host test
    ```
 4. `git status --short`: tracked files the build changed (should be none).
 
@@ -44,12 +43,12 @@ Pico 2 ARM    : OK (text/data/bss) | FAILED: <first error>
 Pico 2 RISC-V : ...
 WeAct ARM     : ...
 WeAct RISC-V  : ...
-code-vmem     : N checks, F failed
+
 host tests    : P passed, F failed
 tree          : clean | changed: <files>
 ```
 
 Then errors and warnings verbatim. End with: board tests are the user's
 (`./shell.sh --root arm --all`, `./shell.sh --root riscv --all`, `--test`;
-`--board weact-rp2350` for the WeAct). A complete boot self-test on these
-boards is 62 pass (ARM root) / 61 pass (RISC-V root), 0 fail, then the shell.
+`--board weact-rp2350` for the WeAct). A complete boot self-test on the Pico 2 with `--all` is 74 / 0 (ARM
+root) / 73 / 0 (RISC-V root), then the shell.

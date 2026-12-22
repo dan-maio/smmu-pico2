@@ -53,9 +53,7 @@ DEPENDS ${_dep} "${LIBUNIX}/unix.h")` produces
 
 - Absolute paths only, `;`-separated in CMake / repeated `--app` in
   `shell.sh`. Files are seeded under their basename; `.lib` limit 1 MB,
-  app limit `app_store_mb*1024*1024` when the flash app cache is enabled
-  (1 MB pico2 / 12 MB WeAct); cache-off/fallback limit is
-  `SRAM_POOL_KB*1024 - 1`.
+  app limit `app_store_mb*1024*1024` (1 MB pico2 / 12 MB WeAct).
 
 ## Standalone Makefile (`tests/rp2350-unix-mixt/elf-app.mk`)
 
@@ -125,7 +123,7 @@ xpacks/.bin/arm-none-eabi-readelf -x .unix_needs $B/my_app.ELF
 xpacks/.bin/arm-none-eabi-nm -u $B/my_app.ELF
 xpacks/.bin/arm-none-eabi-nm $B/my_lib.ELF   # T/D/B own exports; locals lowercase
 
-# size/placement checks: cached app <= app-store size; fallback plan <= pool-1
+# size check: app <= app-store size
 ls -l $B/my_app.ELF
 ```
 
@@ -136,21 +134,12 @@ gcc -O2 -pthread tests/.../my_app.c -o /tmp/opencode/my_app && /tmp/opencode/my_
 g++ -O2 -std=c++20 -pthread tests/.../my_app.cpp -o /tmp/opencode/my_app_cpp && /tmp/opencode/my_app_cpp
 ```
 
-Code-VMEM fixtures (not part of default `--all`; build/test host side):
-
-```sh
-make -C tests/code-vmem test             # 191 checks
-make -C tests/rp2350-unix-mixt/paged all # four paged + six overlay ELFs
-```
-
 Board test (user runs hardware):
 
 ```sh
 ./shell.sh --board pico2|weact-rp2350 --root arm|riscv --test
 ./shell.sh --board pico2|weact-rp2350 --root arm|riscv --mux
 # in shell: exec my_app-arm.elf   (or spawn ...)
-# paged/overlay: add ten fixture ELFs with --app before --test;
-# test-shell.py then reports 54/54 (52/52 with four paged fixtures only).
 ```
 
 When the image changes, update all doc `__flash_image_end` addresses,

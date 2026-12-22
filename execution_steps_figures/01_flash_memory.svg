@@ -45,7 +45,7 @@
 <text x="790.0" y="362.0" font-family="DejaVu Sans,sans-serif" font-size="10.8" font-weight="normal" fill="#1F2937" text-anchor="middle">optional 1 GB cold swap</text>
 <text x="790.0" y="377.0" font-family="DejaVu Sans,sans-serif" font-size="10.8" font-weight="normal" fill="#1F2937" text-anchor="middle">dirty VRAM pages evicted from</text>
 <text x="790.0" y="392.0" font-family="DejaVu Sans,sans-serif" font-size="10.8" font-weight="normal" fill="#1F2937" text-anchor="middle">SRAM frames; no PSRAM tier</text>
-<text x="790.0" y="407.0" font-family="DejaVu Sans,sans-serif" font-size="10.8" font-weight="normal" fill="#1F2937" text-anchor="middle">uncached fallback/workspace</text>
+<text x="790.0" y="407.0" font-family="DejaVu Sans,sans-serif" font-size="10.8" font-weight="normal" fill="#1F2937" text-anchor="middle">link workspace</text>
 <rect x="910.0" y="70.0" width="240.0" height="500.0" rx="12" ry="12" fill="#EAF7EE" stroke="#2E8B57" stroke-width="2"/>
 <text x="1030.0" y="96.0" font-family="DejaVu Sans,sans-serif" font-size="15" font-weight="bold" fill="#2E8B57" text-anchor="middle">SRAM 520 KB (both profiles)</text>
 <rect x="925.0" y="112.0" width="210.0" height="440.0" rx="10" ry="10" fill="#F8FAFC" stroke="#C4E3D0" stroke-width="2"/>

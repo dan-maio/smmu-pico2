@@ -8,8 +8,9 @@ description: Facts, layout, build/test commands and working rules for mmu-pico2,
 One repository, one project tree at the root; stages are **branches**.
 It is the no-PSRAM sibling of `~/Downloads/cortex-m33/cortex-m33-pico2`
 (Waveshare RP2350-PiZero, 8 MB PSRAM): same OS and MMU, smaller memory
-map: no PSRAM, so the VRAM L2 tables, the swap tier and the 64 KB code arena
-live in SRAM / on the SD card.
+map: no PSRAM, so the VRAM L2 tables and the swap tier live in SRAM / on
+the SD card. Code and libraries run only from flash (linked there from the
+SD card at `exec`); big data lives in VMEM (`docs/big_code_and_data.md`).
 
 ## Branches (each built on the previous one)
 
@@ -17,8 +18,9 @@ live in SRAM / on the SD card.
 |---|---|
 | `pico2-port` | the port: Pico 2 / WeAct profiles, no PSRAM |
 | `dyn-share-stream_reloc` | fixed-VA shared libraries, SCL streamed relocation |
-| `dyn-code-share-reloc` | code paging in a 64 KB SRAM code arena |
-| `main` | the latest stage (same as the last branch) |
+| `dyn-code-share-reloc` | code paging in a 64 KB SRAM code arena (removed again in `big-code-banks`) |
+| `big-code-banks` | code only in flash, big data in VMEM, libraries from the SD card, the `bigcpp` test |
+| `main` | the latest merged stage |
 
 New work: branch from `main`. Remote: `origin` =
 `/home/dan/Downloads/GIT/pico2-mmu.git` (local, bare). Never push anywhere
@@ -40,12 +42,12 @@ GPIO16-19 (12 MHz by default); UART0 GPIO0/1. Details:
 ## Layout
 
 - `tlb_smmu/` — the software MMU (Soft-TLB, VMAs, swap, MPU/PMP trap +
-  instruction emulation, ports, `code_vmem.c`).
+  instruction emulation, ports).
 - `tests/rp2350-unix-lite/main.cpp` — OS kernel/shell/loader/self-test
   (very large; search, don't read whole).
 - `tests/rp2350-unix-mixt/` — apps, libraries, guest supervisor, board
   test scripts (`mux.py`, `test-shell.py`), host tests (`host/`).
-- `tests/code-vmem/` — host test of the code-VMEM core.
+
 - `cmake/os-config.cmake` turns the JSON profile into `gen/os_config.h`.
 
 ## Build
@@ -62,8 +64,7 @@ here (no PSRAM): watch `region RAM overflowed` and the pool/frame budget.
 ## Host tests (no board)
 
 ```sh
-make -C tests/code-vmem test                 # 191 checks
-make -C tests/rp2350-unix-mixt/host test     # apps/libraries on Linux
+make -C tests/rp2350-unix-mixt/host test     # apps/libraries on Linux, bigcpp included
 ```
 
 ## Board tests: the user runs them
@@ -79,9 +80,9 @@ make -C tests/rp2350-unix-mixt/host test     # apps/libraries on Linux
   system bus through `dap create ... -adiv6`, AP 0xa000, registers at
   0xd04/0xd0c), never through the UART.
 - The boot self-test is short on these boards (`PICO2_NO_PSRAM`): it ends,
-  then the board waits in the interactive shell. `s_pass` stops at **62 on
-  the ARM root, 61 on the RISC-V root** (the `rv_sup` flash check is
-  ARM-only), with `s_fail` 0: that is a complete pass, not a hang.
+  then the board waits in the interactive shell. with `--all` on the card (`bigcpp` runs at the end, about 2
+  minutes), `s_pass` stops at **74 on the ARM root, 73 on the
+  RISC-V root**, with `s_fail` 0: that is a complete pass, not a hang.
   `g_current_check` holds the name of the last check; read it over SWD
   before calling the board stuck. The full tests are the UART ones
   (`./shell.sh --test`: `mux.py --test`, `test-shell.py`).

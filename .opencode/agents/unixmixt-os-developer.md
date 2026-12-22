@@ -29,9 +29,8 @@ Read the docs relevant to the change, remembering which are historical:
   generated outputs, app/library/supervisor rules, `.opencode` catalog.
 - `docs/psram_flash_apps_design.md` — active no-PSRAM layouts at top;
   upstream PSRAM app area/design retained as explicitly marked reference.
-- `README-PICO2.md` + `docs/code_vmem_plain_english.md` — no-PSRAM
-  code-VMEM status: portable core, 191-check host test, SRAM code arena,
-  persistent Flash-backed paged apps, Level-2A overlays and fixtures.
+- `docs/big_code_and_data.md` — code only in flash, big data in VMEM,
+  libraries from the SD card; the `bigcpp` test and benchmarks.
 - `docs/dynamic_design.md` — imported analysis; only *Implemented* notes
   (plus top port note) reflect current code.
 - `docs/libraries.md`, `docs/new_app.md`, `docs/cpp_apps_design.md`,
@@ -71,17 +70,17 @@ Read the docs relevant to the change, remembering which are historical:
 - **pico2:** 4 MB flash, app store 1 MB `0x10300000`,
   `flash_app_cache=1`, `flash_data_files=0`, `flash_libfile_cache=1`,
   `flash_cache_globals_kb=24`; 3 processes/guest tasks; defaults 8/4/2 KB;
-  `uos_threads_per_proc=1`; configured pools 160/128 KB (effective 96/64 KB with the 64 KB code arena); arena 160 KB ARM / 128 KB RV
-  (40/32 frames idle; floor 64 KB); 48 page tables = 96 KB; 32 MB window,
+  `uos_threads_per_proc=1`; configured pools 160/128 KB ; arena 160 KB ARM / 128 KB RV
+  (56/48 frames idle; floor 64 KB); 48 page tables = 96 KB; 32 MB window,
   fixed shared-VA 4 MB `0x61B00000`–`0x61EFFFFF`, SHM `0x61F00000`;
-  image ends ARM `0x100f17a8`, RV `0x10103f18`; ARM spare 14,720 B; RV heap
-  51,264 B (assert ≥46 KB).
+  image ends ARM `0x100ea838`, RV `0x100fb9a8`; ARM spare 17,752 B; RV heap
+  54,096 B (assert ≥46 KB).
 - **weact-rp2350:** 16 MB flash, app store 12 MB `0x10400000`,
   `flash_app_cache=1`, `flash_data_files=1`, `flash_libfile_cache=1`,
   `flash_cache_globals_kb=24`; 5/5 slots; defaults 12/6/3 KB;
-  `uos_threads_per_proc=2`; configured pools 160/120 KB (effective 96/56 KB with the 64 KB code arena); arena 160 KB ARM / 120 KB RV
-  (40/30 frames); image ends ARM `0x100f250c`, RV `0x10104bd8`; ARM spare
-  12,256 B; RV heap 59,296 B.
+  `uos_threads_per_proc=2`; configured pools 160/120 KB ; arena 160 KB ARM / 120 KB RV
+  (56/46 frames); image ends ARM `0x100eb310`, RV `0x100fc4d8`; ARM spare
+  17,600 B; RV heap 62,160 B.
 - **No hardware MMU:** `libtlb_smmu` traps 32 MB window
   `0x60000000`–`0x61FFFFFF` via MPU(ARM)/PMP(RV), emulates loads/stores/
   atomics/FPU (~2 µs hit); soft TLB 32 entries 2-way `(ASID,VPN)`; code
@@ -89,39 +88,19 @@ Read the docs relevant to the change, remembering which are historical:
   4 MB fixed shared-lib + 1 MB SHM. 48 SRAM 2 KB tables (96 KB).
 - **SRAM arena:** `(frames_kb + pool_kb)×1024`; TLB floor `frames_min_kb`
   64 KB (16 frames), pool lends/evicts frames; cached app pool block holds
-  heap + main stack, fallback/`UNIX_CODE_IN_SRAM` holds whole app group.
+  heap + main stack; code only in flash (no RAM loader).
   Static `.bss`: arena, 96 KB tables, 32 KB swap bitmap, 24 KB cache
-  globals, process table (~3 KB/slot), kernel data/stacks; 520 KB total,
+  globals, process descriptors (~0.9 KB each, from the pool), kernel data/stacks; 520 KB total,
   linker RAM ends `0x2007C000` ARM / `0x2007A000` RV.
 - **Guest supervisors/mailbox:** `rv_sup.bin` 5,788 B at `0x2007C000` +
   `rv_sup_xip.bin` 33,864 B at `0x102F0000` (ARM roots); `arm_sup.bin`
   ~19 KB (19,140 B pico2 / 19,148 B WeAct) at `0x2007A000` (20 KB slot);
   mailbox `0x2007F000` (1 KB; task slot 80 B, max 11 tasks); stack top
   `0x20080000`.
-- **Code-VMEM (no-PSRAM, `code_arena_kb=64`):** 16 × 4 KB SRAM arena
-  carved from top of `s_sram`; portable `tlb_smmu/code_vmem.c` + host test
-  `tests/code-vmem` (191 checks); ARM `tlb_usagefault_hook`/RISC-V
-  `tlb_code_fault_rv` and guest `RV_RPC_CODE_FAULT`. `UNIX_CODE_PAGED`
-  apps persist page images in Flash `FK_APP` extents (`dyn-share-objhdr-v5`,
-  per-page CRC manifests), reuse cached `code_base` spans, page in via
-  4 KB SRAM staging with LRU eviction/refill. Level-2A explicit overlays:
-  `UNIX_APP_NEEDS` version 2 adds `.overlay_pages`; base app reserves that
-  trailing window (5 base + 8 window pages in fixtures); overlay ELFs are
-  `UNIX_CODE_OVERLAY`, self-contained read-only code/rodata (no
-  `.data`/`.bss`/`.lib` imports), loaded/cached in their own `FK_APP`
-  overlay entries (`overlay=1`) and swapped with `code_vmem_remap_pages`
-  (clears old resident/pinned pages to trap stubs; old pointers invalid).
-  `sys->overlay_load`/`sys_overlay_load`, guest RPC
-  `RV_RPC_OVERLAY_LOAD = 31`; guest Flash-write requests park in the
-  supervisor RPC wait loop on `sup_halt_req` while Core 0 turns XIP off.
-  A/B/A fixtures are 21 logical pages (> 16-page arena); `flash check` and
-  boot validation accept overlay entries and require
-  `span_pages + overlay_pages <= CODE_ARENA_PAGES`.
 - **Streamed flash cache (both):** SCL patch 0007 streams app + ordinary
   libraries code/exports into `FK_APP` flash extent, code runs XIP,
   globals in 24 KB SRAM cache region; `.unix_share` libs are `FK_LIBSHARE`
-  global fixed-VA units; raw `.lib` cached `FK_LIBFILE`; fallback links in
-  one pool block. `FK_LIBUNIT` per-slot units are upstream PSRAM only.
+  global fixed-VA units; raw `.lib` cached `FK_LIBFILE`. `FK_LIBUNIT` per-slot units are upstream PSRAM only.
 - **App store:** two 16 KB directory copies (253 usable entries, CRC
   superblocks), 4 KB extents, max 48 cached entries, one cached instance
   per app; second exec falls back to normal loader; data files `FK_DATA`
@@ -145,10 +124,6 @@ Read the docs relevant to the change, remembering which are historical:
   -1; syscalls/VRAM traps synchronous mailbox RPCs to Core 0 `guest-proxy`;
   heap grows via `RV_RPC_HEAP_GROW` (≤4 regions); check
   `sys_should_stop()` and print progress.
-- Paged/overlay guests forward code faults with `RV_RPC_CODE_FAULT` and
-  overlay loads with `RV_RPC_OVERLAY_LOAD = 31`; when an overlay needs a
-  Flash link/write the supervisor parks in its RPC wait loop on
-  `sup_halt_req` so Core 0 can program Flash with XIP off, then resumes.
 - C++ runtime in OS/supervisors: full libsupc++ + ARM EHABI
   (ARM root/`arm_sup`), full libsupc++ + libgcc DWARF (RISC-V root/`rv_sup`
   XIP at `0x102F0000`); per-thread/task state/heap; `DL_EXIDX_MAX =
@@ -159,15 +134,7 @@ Read the docs relevant to the change, remembering which are historical:
 
 ## Change-specific rules
 
-- **Code-VMEM/overlay:** overlay images must stay read-only/self-contained
-  (page-separated `.text`/`.rodata`, no writable data, no `.lib` imports);
-  validate `span_pages + overlay_pages <= CODE_ARENA_PAGES` in loader,
-  store and `flash check`. `code_vmem_remap_pages` must reject busy/active
-  spans (`CODE_VMEM_E_BUSY`) and restore old window pages to trap stubs;
-  callers must treat all old overlay pointers as invalid after a switch.
-  Keep Flash overlay entries (`overlay=1`, format v5, per-page CRC) and
-  guest RPC/supervisor park handshake in sync; never read Flash/PSRAM while
-  XIP is off.
+
 - **Kernel/OS/TLB/loader/flash:** preserve both roots (`ROOT_RV`,
   `__riscv`, CMake guards); build all four presets; respect lock order;
   never sleep/yield/hold TLB/loader/flash locks across XIP-off; keep
@@ -189,7 +156,7 @@ Read the docs relevant to the change, remembering which are historical:
   `test-shell.py` runs both only if `huge-arm.elf` on card; host gate
   always runs host `huge`.
 - **Seed limits:** with cache on app ≤ `app_store_mb×1MiB` (1 MB pico2 /
-  12 MB WeAct; `seed-apps.py --max`); cache-off fallback pool−1; `.lib`
+  12 MB WeAct; `seed-apps.py --max`); `.lib`
   ≤1 MB; FAT names ≤63 chars, letters/digits/`-`/`_`, one dot, no
   duplicates/`README.TXT`. Push limit reads selected JSON (128/120 KB) and
   runtime free pool block may be smaller.
@@ -202,14 +169,10 @@ Read the docs relevant to the change, remembering which are historical:
   changes; do not commit other generated PDFs.
 - **Verification:** host gate
   `make -C tests/rp2350-unix-mixt/host test` (42 passed / 0 failed) for
-  app/lib/host changes; `make -C tests/code-vmem test` (191 checks) for
-  code-VMEM core changes; `make -C tests/rp2350-unix-mixt/paged all` for
-  paged/overlay fixtures; `python3 -m py_compile` edited scripts;
+  app/lib/host changes; `python3 -m py_compile` edited scripts;
   `git diff --check` text files only; board tests user-run:
   `./shell.sh --board weact-rp2350 --root arm|riscv --test` (WeAct 19/19
-  mux, 46/46 shell default / 52/52 with four paged fixtures / 54/54 with
-  all ten paged+overlay fixtures) or `--board pico2`; seed the extra ten
-  fixtures with `--app /abs/.../paged/*.elf`; never claim hardware pass
+  mux, 46/46 shell default) or `--board pico2`; never claim hardware pass
   without output.
 - **Commit/push:** branch `dyn-code-share-reloc`, remote `origin`, when
   task changes this repo; preserve unrelated work; never touch stale backup

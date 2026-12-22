@@ -18,13 +18,12 @@ digraph elfload {
     s3 [label=<<b>3. Libraries</b>: scan *-arm.lib / *-riscv.lib (dynamic list, closure &le;15),<br/>cache raw .lib as FK_LIBFILE; .unix_share units become global FK_LIBSHARE>, fillcolor="#fbe5cc", color="#c07a24"];
     s4 [label=<<b>4. scl::reloc</b>: measure + stream code/exports to the FK_APP flash extent<br/>(patch 0007), resolve imports by name, apply relocations, sort .ARM.exidx>, fillcolor="#dff0d8", color="#4f8a3c"];
     s5 [label=<<b>5. Globals + pool</b>: copy/stage globals in the 24 KB SRAM cache region;<br/>allocate heap + main stack blocks from the 160/128 KB (pico2) or 160/120 KB (WeAct) pool>, fillcolor="#dff0d8", color="#4f8a3c"];
-    fb  [label=<<b>Fallback / UNIX_CODE_IN_SRAM</b>: read into the largest SRAM pool block;<br/>link app + ordinary libs + globals + first heap there (main stack separate)>, fillcolor="#f4f4f4", color="#9a9a9a"];
+    fb  [label=<<b>No room in flash</b> (store off, full or not ready):<br/>exec refuses the app; there is no RAM loader>, fillcolor="#f4f4f4", color="#9a9a9a"];
     nat [label=<<b>native</b>: the process's µOS++ thread<br/>constructors, app_entry -&gt; main, destructors>, fillcolor="#dff0d8", color="#4f8a3c"];
     gst [label=<<b>guest</b>: Core 1 switches ISA; rv_sup / arm_sup<br/>constructors (arm_sup), app_entry, destructors>, fillcolor="#e8dff5", color="#7a5aa8"];
     s1 -> s2 [label="miss"]; s2 -> s3 -> s4 -> s5;
     s1 -> nat [label="hit"];
-    s2 -> fb [label="fallback"];
-    fb -> nat; fb -> gst;
+    s4 -> fb [label="fails"];
     s5 -> nat; s5 -> gst;
   }
   elf -> s1 [label="  copied to the SD card; flash cache streams it into the app store", lhead=cluster_board];

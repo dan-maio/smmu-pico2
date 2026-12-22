@@ -19,11 +19,10 @@ This project builds two profiles from the same source code:
 | microSD | SPI0 GPIO16–19, 12 MHz | SPI0 GPIO16–19, 12 MHz |
 | Flash app cache / data files | app cache enabled, data files disabled | app cache and data files enabled (`flash put`, `sys_flash_map`/`mmap`) |
 | Library-file cache | enabled (`FK_LIBFILE`, 1 MB app store) | enabled (`FK_LIBFILE`, 12 MB app store) |
-| SRAM arena (TLB floor + pool) | floor 64 KB; usable TLB/pool arena 160 KB ARM / 128 KB RV (40 / 32 frames) plus 64 KB SRAM code arena | floor 64 KB; usable TLB/pool arena 160 KB ARM / 120 KB RV (40 / 30 frames) plus 64 KB SRAM code arena |
-| Code-VMEM arena (`code_arena_kb`) | 64 KB SRAM (16 × 4 KB pages) | 64 KB SRAM (16 × 4 KB pages) |
+| SRAM arena (TLB floor + pool) | floor 64 KB; 224 KB ARM / 192 KB RV (56 / 48 frames when the pool is empty) | floor 64 KB; 224 KB ARM / 184 KB RV (56 / 46 frames) |
 | L2 tables / window | 48 × 2 KB = 96 KB / 32 MB | 48 × 2 KB = 96 KB / 32 MB |
 | Cache globals | 24 KB SRAM | 24 KB SRAM |
-| Processes | 3 | 5 |
+| Processes | at most 3 | at most 5 |
 | SRAM pools | 160 KB ARM / 128 KB RISC-V | 160 KB ARM / 120 KB RISC-V |
 
 All commands below are run from the project directory:
@@ -65,9 +64,9 @@ sudo ./scripts/format-sdcard.sh /dev/sdX 1024
 
 This creates a 4 MiB-aligned FAT32 Partition 1 (apps and files) and a
 1 GiB raw swap Partition 2. Partition 2 is optional at run time; without it
-VRAM uses only the arena's resident SRAM frames (`40/40` Pico 2 ARM, `32/32`
-Pico 2 RISC-V, `40/40` WeAct ARM, `30/30` WeAct RISC-V when the pool is empty
-with `code_arena_kb = 64`).
+VRAM uses only the arena's resident SRAM frames (56 Pico 2 ARM, 48 Pico 2
+RISC-V, 56 WeAct ARM, 46 WeAct RISC-V when the pool is empty), and the
+`bigcpp` checks are skipped.
 
 # 2. Build only (no board, no flashing)
 
@@ -153,68 +152,18 @@ flashing but still resets the board.
 - `--board` is remembered in the `build/.flashed` stamp, so switching
   between Pico 2 and WeAct always flashes the matching image.
 
-## 2.1 Code-VMEM host test and paged fixtures
-
-The portable code-VMEM core is host-tested with:
+## 2.1 The `bigcpp` test (big code, big data, libraries)
 
 ```sh
-make -C tests/code-vmem test
-# code-vmem host test: 191 checks, 0 failed
+make -C tests/rp2350-unix-mixt/bigcpp      # bigcpp-{arm,riscv}.elf + 3 libraries each
+./shell.sh --root arm --all                # --all seeds it with its libraries
 ```
 
-Build the page-separated paged and Level-2A overlay fixtures for both ISAs:
-
-```sh
-make -C tests/rp2350-unix-mixt/paged all
-# paged-{arm,riscv}.elf, paged-main-{arm,riscv}.elf,
-# paged-overlay-{arm,riscv}.elf, paged-ovl-{a,b}-{arm,riscv}.elf
-```
-
-Seed them with `--app` on `shell.sh`, e.g.:
-
-```sh
-PAGED="$(pwd)/tests/rp2350-unix-mixt/paged"
-APPS="--app $PAGED/paged-arm.elf --app $PAGED/paged-riscv.elf \
-      --app $PAGED/paged-main-arm.elf --app $PAGED/paged-main-riscv.elf \
-      --app $PAGED/paged-overlay-arm.elf --app $PAGED/paged-overlay-riscv.elf \
-      --app $PAGED/paged-ovl-a-arm.elf --app $PAGED/paged-ovl-b-arm.elf \
-      --app $PAGED/paged-ovl-a-riscv.elf --app $PAGED/paged-ovl-b-riscv.elf"
-./shell.sh --root arm --test $APPS
-```
-
-With `code_arena_kb = 64`, the boot/shell can be checked manually with:
-
-```text
-codetest
-code stats
-exec paged-arm.elf
-wait
-exec paged-riscv.elf
-wait
-exec paged-main-arm.elf
-wait
-exec paged-overlay-arm.elf
-wait
-exec paged-overlay-riscv.elf
-wait
-code limit 4
-exec paged-main-arm.elf
-wait
-code limit 0
-flash check
-```
-
-Expected: `codetest` prints `page-in=OK value=42 loads=1 faults=1 free=OK`;
-paged fixtures print `PAGED OK` / `PAGED MAIN OK`; overlay fixtures print
-`PAGED OVERLAY OK` (base 5 pages + 8-page overlay window; overlays A/B are
-8 pages each, 21 logical pages > the 16-page arena); `code limit 4` makes
-`code stats` show `evictions` > 0; `free` shows `Code Arena` back at 0 KB
-used/free 16 pages after exit; `flash check` verifies the per-page CRC
-manifests (including overlay entries) and reports OK. `test-shell.py`
-automatically runs the four paged fixtures, an LRU eviction check and a
-paged kill/arena-free check when they are on the card (52 checks), plus the
-native/guest overlay checks when the six overlay files are present (54
-checks total).
+With `--all` the boot self-test runs `bigcpp` natively and as a guest,
+cold (flash store cleared) and three times cached, after the short
+self-test; it needs the SD swap partition. In the shell, `bench APP [runs]`
+does the same for any app. What it does and the timings:
+`docs/big_code_and_data.md`.
 
 # 4. Automated board tests
 
@@ -230,8 +179,9 @@ Run the two automated UART tests (`mux.py --test` then `test-shell.py`):
 ./shell.sh --board weact-rp2350 --root riscv --test
 ```
 
-`--test` implies `--all` (58 seeded files: built-in apps, solvers,
-`shm_cpp`, shared-library test apps and `.lib` fixtures).
+`--test` implies `--all` (66 seeded files: built-in apps, solvers,
+`shm_cpp`, shared-library test apps, `.lib` fixtures, and `bigcpp` with its
+three libraries per ISA).
 
 What is tested:
 
@@ -438,7 +388,7 @@ set, so it is not run by default.
 streamed flash cache: 8,000 functions and a 32,768-word table; loaded code
 is about 306,944 B ARM / 363,614 B RISC-V, and the ELF files are 587,388 B
 ARM / 687,192 B RISC-V (larger than the old PSRAM app area and the SRAM
-pool). **It is not in the default 58-file seed set, so it is absent from
+pool). **It is not in the default 66-file seed set, so it is absent from
 the board after a normal flash.** `huge.c` compiles for Linux via
 `host/unix_host.h` (always exercised by the host gate, 42/42) and its
 target `Makefile` builds both ISAs on the PC:
@@ -459,7 +409,7 @@ or by **embedding them in a reflashed build**:
 ```
 
 (use `--board weact-rp2350` for WeAct). `--app` changes the image contents
-and image-end addresses/headroom versus the default 58-seed builds; re-check
+and image-end addresses/headroom versus the default 66-seed builds; re-check
 the link addresses if you rely on documented image ends. `./shell.sh --push`
 cannot transfer these files because the serial limit is 128 KB (`pico2`) /
 120 KB (`weact-rp2350`). On the shell:
@@ -475,7 +425,7 @@ Expected: both print `[PASS] HUGE: all 8000 functions return the right value`
 and `[PASS] HUGE: all 32768 table words are right`, ending
 `HUGE: 0 failed`. On the no-PSRAM profiles this only fits through the
 streamed flash app cache (`FK_APP` extent, globals in the 24 KB SRAM cache
-region), not the SRAM fallback pool. When `huge-arm.elf` is on the card,
+region); there is no RAM loader. When `huge-arm.elf` is on the card,
 `test-shell.py` automatically runs both files as extra checks; otherwise
 it skips them.
 

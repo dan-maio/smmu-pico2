@@ -19,7 +19,7 @@ digraph overview {
   }
   subgraph cluster_sram {
     label="SRAM 520 KB"; style="rounded,filled"; fillcolor="#eff6ff"; color="#3b82f6";
-    tbl [label="Process table 3/5 + s_sram (160/128 KB usable pico2,\n160/120 KB WeAct) + 64 KB code arena\n+ 24 KB cache globals", fillcolor="#dbeafe"];
+    tbl [label="Process descriptors 3/5 + s_sram (224/192 KB pico2,\n224/184 KB WeAct)\n+ 24 KB cache globals", fillcolor="#dbeafe"];
     frames [label="SRAM frames (floor 64 KB;\nup to 40/32 pico2, 40/30 WeAct idle)", fillcolor="#bfdbfe"];
     mmu [label="MMU state: Soft-TLB,\n48 x 2 KB SRAM page tables (96 KB),\n32 KB swap bitmap", fillcolor="#dbeafe"];
   }

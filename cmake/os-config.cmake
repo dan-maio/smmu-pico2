@@ -70,7 +70,7 @@ endforeach ()
 # The checks: what the code relies on.
 foreach (_k UART_TX_PIN UART_RX_PIN LED_PIN
             FRAMES_KB FRAMES_MIN_KB MAX_PROCS DEFAULT_STACK_KB THREAD_STACK_KB UOS_THREADS_PER_PROC DEFAULT_HEAP_KB
-            SRAM_POOL_KB_ARM SRAM_POOL_KB_RISCV L2_TABLES VRAM_WINDOW_MB CODE_ARENA_KB GUEST_MAX_TASKS APP_AREA_BASE APP_AREA_KB APP_AREA_ALIGN
+            SRAM_POOL_KB_ARM SRAM_POOL_KB_RISCV L2_TABLES VRAM_WINDOW_MB GUEST_MAX_TASKS APP_AREA_BASE APP_AREA_KB APP_AREA_ALIGN
             APP_AREA_BLOCKS LIB_WINDOW_BASE LIB_WINDOW_KB LIB_AREA_KB PSRAM_HEAP_KB FLASH_BASE FLASH_MB
             APP_STORE_BASE APP_STORE_MB FLASH_APP_CACHE FLASH_DATA_FILES FLASH_LIBFILE_CACHE FLASH_CACHE_GLOBALS_KB)
   if (NOT DEFINED CFG_${_k})
@@ -86,7 +86,9 @@ endfunction ()
 foreach (_k UART_TX_PIN UART_RX_PIN LED_PIN)
   _cfg_check ("${_k} must be an RP2350 GPIO number 0 to 47" ${CFG_${_k}} GREATER_EQUAL 0 AND ${CFG_${_k}} LESS_EQUAL 47)
 endforeach ()
-_cfg_check ("max_procs must be at least 1" ${CFG_MAX_PROCS} GREATER_EQUAL 1)
+set (CFG_MAX_PROC_SLOTS 16)
+_cfg_check ("max_procs must be 0 (dynamic admission, bounded by max_proc_slots 16) to 16" ${CFG_MAX_PROCS} GREATER_EQUAL 0 AND ${CFG_MAX_PROCS} LESS_EQUAL ${CFG_MAX_PROC_SLOTS})
+string (APPEND _defs "#define MAX_PROC_SLOTS ${CFG_MAX_PROC_SLOTS}u /* explicit upper bound for the interrupt/trap-safe process descriptor pool */\n")
 _cfg_check ("guest_max_tasks must be 1 to 11 (the 1 KB mailbox: 72 + 80 per task)" ${CFG_GUEST_MAX_TASKS} GREATER_EQUAL 1 AND ${CFG_GUEST_MAX_TASKS} LESS_EQUAL 11)
 _cfg_check ("l2_tables must be 1 to 256 (2 KB each)" ${CFG_L2_TABLES} GREATER_EQUAL 1 AND ${CFG_L2_TABLES} LESS_EQUAL 256)
 _cfg_check ("vram_window_mb must be at least 1 MB per window L2 table (l2_tables may add extra tables for per-space L1/VMA) and 2 to 256" ${CFG_VRAM_WINDOW_MB} LESS_EQUAL ${CFG_L2_TABLES} AND ${CFG_VRAM_WINDOW_MB} GREATER_EQUAL 2 AND ${CFG_VRAM_WINDOW_MB} LESS_EQUAL 256)
@@ -94,20 +96,19 @@ math (EXPR _fr "${CFG_FRAMES_KB} % 4")
 _cfg_check ("frames_kb must be a multiple of 4 (4 KB frames), 4 to 2048 (TLB_MAX_FRAMES 512)" ${CFG_FRAMES_KB} GREATER_EQUAL 4 AND ${CFG_FRAMES_KB} LESS_EQUAL 2048 AND ${_fr} EQUAL 0)
 math (EXPR _fm "${CFG_FRAMES_MIN_KB} % 4")
 _cfg_check ("frames_min_kb must be a multiple of 4, at least 32, at most frames_kb" ${_fm} EQUAL 0 AND ${CFG_FRAMES_MIN_KB} GREATER_EQUAL 32 AND ${CFG_FRAMES_MIN_KB} LESS_EQUAL ${CFG_FRAMES_KB})
-_cfg_check ("guest_max_tasks must be >= max_procs (a guest uses the mailbox task of its slot's index)" ${CFG_GUEST_MAX_TASKS} GREATER_EQUAL ${CFG_MAX_PROCS})
 foreach (_k DEFAULT_STACK_KB THREAD_STACK_KB)
   _cfg_check ("${_k} must be 1 to 64 (the loader caps a stack at 64 KB)" ${CFG_${_k}} GREATER_EQUAL 1 AND ${CFG_${_k}} LESS_EQUAL 64)
 endforeach ()
 # libtlb_smmu's thread -> address space table (searched at every VRAM trap):
 # every thread of every process.
-math (EXPR CFG_TLB_MAX_THREAD_BINDS "${CFG_MAX_PROCS} * (2 + ${CFG_UOS_THREADS_PER_PROC})")
-_cfg_check ("max_procs x (2 + uos_threads_per_proc) must be at most 64 (libtlb_smmu's thread binds; now ${CFG_TLB_MAX_THREAD_BINDS})" ${CFG_TLB_MAX_THREAD_BINDS} LESS_EQUAL 64)
-string (APPEND _defs "#define TLB_MAX_THREAD_BINDS ${CFG_TLB_MAX_THREAD_BINDS}u /* computed: max_procs x (2 + uos_threads_per_proc) */\n")
+math (EXPR CFG_TLB_MAX_THREAD_BINDS "${CFG_MAX_PROC_SLOTS} * (2 + ${CFG_UOS_THREADS_PER_PROC})")
+_cfg_check ("max_proc_slots x (2 + uos_threads_per_proc) must be at most 64 (libtlb_smmu's thread binds; now ${CFG_TLB_MAX_THREAD_BINDS})" ${CFG_TLB_MAX_THREAD_BINDS} LESS_EQUAL 64)
+string (APPEND _defs "#define TLB_MAX_THREAD_BINDS ${CFG_TLB_MAX_THREAD_BINDS}u /* computed: max_proc_slots x (2 + uos_threads_per_proc) */\n")
 # SCL's unwind-table registry (ARM root, native apps): an app's code block,
 # its libraries' block and each shared library (a unit in flash) with a
 # table register one; at least SCL's 16. A full registry drops the table
 # without an error, so size it from max_procs.
-math (EXPR CFG_DL_EXIDX_MAX "4 * ${CFG_MAX_PROCS}")
+math (EXPR CFG_DL_EXIDX_MAX "4 * ${CFG_MAX_PROC_SLOTS}")
 if (CFG_DL_EXIDX_MAX LESS 16)
   set (CFG_DL_EXIDX_MAX 16)
 endif ()
@@ -124,19 +125,6 @@ foreach (_k SRAM_POOL_KB_ARM SRAM_POOL_KB_RISCV)
   math (EXPR _pm "${CFG_${_k}} % 4")
   _cfg_check ("${_k} must be a multiple of 4 and hold one app with the defaults (default_stack_kb + default_heap_kb + thread_stack_kb = ${_one} KB)" ${_pm} EQUAL 0 AND ${CFG_${_k}} GREATER_EQUAL ${_one})
 endforeach ()
-# Opt-in code-VMEM arena on no-PSRAM boards: carved from the shared SRAM
-# arena's pool budget (not PSRAM); must leave room for at least one app with
-# the profile defaults on both roots.
-math (EXPR _ca "${CFG_CODE_ARENA_KB} % 4")
-_cfg_check ("code_arena_kb must be a multiple of 4, 0 to 512 (SRAM code arena pages)" ${_ca} EQUAL 0 AND ${CFG_CODE_ARENA_KB} GREATER_EQUAL 0 AND ${CFG_CODE_ARENA_KB} LESS_EQUAL 512)
-if (CFG_CODE_ARENA_KB GREATER 0)
-  foreach (_k SRAM_POOL_KB_ARM SRAM_POOL_KB_RISCV)
-    math (EXPR _left "${CFG_${_k}} - ${CFG_CODE_ARENA_KB}")
-    _cfg_check ("code_arena_kb (${CFG_CODE_ARENA_KB} KB) must leave room in ${_k} for one app with the defaults (${_one} KB); ${_left} KB left" ${_left} GREATER_EQUAL ${_one})
-  endforeach ()
-endif ()
-math (EXPR CFG_CODE_ARENA_PAGES "${CFG_CODE_ARENA_KB} / 4")
-string (APPEND _defs "#define CODE_ARENA_PAGES ${CFG_CODE_ARENA_PAGES}u /* computed: code_arena_kb / 4 (SRAM code arena) */\n")
 math (EXPR _p2 "${CFG_APP_AREA_ALIGN} & (${CFG_APP_AREA_ALIGN} - 1)")
 _cfg_check ("app_area_align must be a power of two, at least 8" ${CFG_APP_AREA_ALIGN} GREATER_EQUAL 8 AND ${_p2} EQUAL 0)
 math (EXPR _ab "${CFG_APP_AREA_BASE} % ${CFG_APP_AREA_ALIGN}")
@@ -146,10 +134,10 @@ _cfg_check ("the app area must lie in PSRAM's free gap 0x11080000-0x110FFFFF (L2
 _cfg_check ("app_area_blocks must be at least 2" ${CFG_APP_AREA_BLOCKS} GREATER_EQUAL 2)
 math (EXPR _lw "${CFG_LIB_WINDOW_KB} % 4")
 math (EXPR _la "${CFG_LIB_AREA_KB} % 4")
-math (EXPR _ln "${CFG_MAX_PROCS} * ${CFG_LIB_WINDOW_KB}")
+math (EXPR _lwdiv "${CFG_LIB_AREA_KB} % ${CFG_LIB_WINDOW_KB}")
 _cfg_check ("lib_window_base must be 0x11100000 (right above the app area's gap; the swap follows the windows)" ${CFG_LIB_WINDOW_BASE} EQUAL 286261248)
 _cfg_check ("lib_window_kb must be a multiple of 4, at least 4" ${_lw} EQUAL 0 AND ${CFG_LIB_WINDOW_KB} GREATER_EQUAL 4)
-_cfg_check ("lib_area_kb must be a multiple of 4, at most 4096 (the swap keeps at least 3 MB), and hold max_procs x lib_window_kb (${_ln} KB)" ${_la} EQUAL 0 AND ${CFG_LIB_AREA_KB} LESS_EQUAL 4096 AND ${CFG_LIB_AREA_KB} GREATER_EQUAL ${_ln})
+_cfg_check ("lib_area_kb must be a multiple of lib_window_kb, at most 4096 (the swap keeps at least 3 MB), and at least one window" ${_lwdiv} EQUAL 0 AND ${CFG_LIB_AREA_KB} LESS_EQUAL 4096 AND ${CFG_LIB_AREA_KB} GREATER_EQUAL ${CFG_LIB_WINDOW_KB})
 # The PSRAM heap area (ARM root: native apps' heaps grow there when the
 # SRAM pool is full) follows the windows; the RISC-V root has no use for
 # it and keeps it as swap.
@@ -168,6 +156,12 @@ string (APPEND _defs "#define PSRAM_HEAP_ROOT_KB ${CFG_PSRAM_HEAP_ROOT_KB}u /* t
 # offset in PSRAM.
 math (EXPR CFG_TLB_PSRAM_SWAP_OFF "${CFG_LIB_WINDOW_BASE} - 285212672 + (${CFG_LIB_AREA_KB} + ${CFG_PSRAM_HEAP_ROOT_KB}) * 1024")
 string (APPEND _defs "#define TLB_PSRAM_SWAP_OFF ${CFG_TLB_PSRAM_SWAP_OFF}u /* computed: the PSRAM swap tier starts after the library windows and the heap area */\n")
+# Nominal PSRAM swap size, one decimal, as text ("6.5 MB").
+math (EXPR _swap_kb "8192 - ${CFG_TLB_PSRAM_SWAP_OFF} / 1024")
+math (EXPR _swap_tenths "(${_swap_kb} * 10 + 512) / 1024")
+math (EXPR _swap_whole "${_swap_tenths} / 10")
+math (EXPR _swap_frac "${_swap_tenths} % 10")
+string (APPEND _defs "#define PSRAM_SWAP_MB_STR \"${_swap_whole}.${_swap_frac} MB\" /* computed: 8 MB minus the swap offset */\n")
 math (EXPR _sb "${CFG_APP_STORE_BASE} % 4096")
 math (EXPR _se "${CFG_APP_STORE_BASE} + ${CFG_APP_STORE_MB} * 1048576")
 math (EXPR CFG_FLASH_BYTES "${CFG_FLASH_MB} * 1048576")

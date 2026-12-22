@@ -18,8 +18,8 @@ date: "19 December 2026"
 > no-PSRAM `pico2` and `weact-rp2350` profiles, a raw `.lib` file is cached
 > once per ISA (`FK_LIBFILE`) and an ordinary shared library is linked with
 > each app that uses it into that app's streamed flash `FK_APP` extent
-> (code XIP, globals in the 24 KB SRAM cache region; fallback /
-> `UNIX_CODE_IN_SRAM` in one SRAM pool block). There are no per-slot 64 KB
+> (code XIP, globals in the 24 KB SRAM cache region;
+> there is no RAM loader). There are no per-slot 64 KB
 > PSRAM windows or `FK_LIBUNIT` entries on the no-PSRAM profiles. A
 > self-contained library marked `.unix_share` uses the implemented global
 > fixed-VA `FK_LIBSHARE` flavor (Section 8.8): one flash code copy shared
@@ -187,7 +187,7 @@ globals.)
 | `max_procs` | 3 (`pico2`) / 5 (`weact-rp2350`); 6 upstream | Simultaneous process slots; `guest_max_tasks` matches |
 | Flash app store | 1 MB `pico2` at `0x10300000` (data files off) / 12 MB WeAct at `0x10400000` (data files on) | Holds cached `FK_APP`, `.lib` files, `FK_LIBSHARE` units (and data files on WeAct); shared code competes for space and `pico2` is much tighter |
 | SRAM cache globals | 24 KB on both no-PSRAM profiles | Holds cached app/per-app/ordinary-library globals + `lib_hdr_t` (`flash_cache_globals_kb = 24`) |
-| SRAM process pools | 160/128 KB `pico2` ARM/RV; 160/120 KB WeAct ARM/RV | Cached path takes heap + stack; fallback/`UNIX_CODE_IN_SRAM` puts code+libs+globals+heap+stack in one block |
+| SRAM process pools | 160/128 KB `pico2` ARM/RV; 160/120 KB WeAct ARM/RV | Heap + stack of each app (code is in flash, globals in the SRAM cache region) |
 | Fixed shared-VA data window | 4 MB `0x61B00000`–`0x61EFFFFF` | `.unix_share` globals at fixed VAs, below 1 MB SHM `0x61F00000` |
 | `lib_window_kb` (upstream PSRAM) | 64 KB per slot | Upstream per-slot GOT/data must fit after the 528-byte header; no such window on no-PSRAM profiles |
 | `lib_area_kb` (upstream PSRAM) | 512 KB | Upstream `6 × 64 KB`, cannot grow beyond the PSRAM map without moving the swap tier |
@@ -691,8 +691,7 @@ with caller `scratch` ≥32 B, `exidx` scratch 8 B per entry and RAM for
 writable data; caller registers unwinds, runs constructors and commits/rolls
 back the flash transaction; random-access `byte_source` inputs must stay
 valid for later symbol/section queries; non-PIC `ET_REL` and supported
-relocations only. Streaming removes whole-code RAM staging only; fallback
-still needs the whole file in RAM. See `docs/cpp_apps_design.md` §4.1,
+relocations only. Code always streams into flash: there is no RAM load path. See `docs/cpp_apps_design.md` §4.1,
 `docs/elf_combinations.md` §9.20 and `summary.md` for the full limits list.
 
 It is the natural place for an ARM PIC experiment because:
@@ -1080,7 +1079,7 @@ A shared-code version needs at least:
 | Pinning/eviction | A global code entry is pinned by any live unit/app in any slot; dropping it invalidates/drops all bound apps/units across slots; a slot window range is freed when its process ends |
 | Window allocation | Reserve globally fixed GOT offsets or one bundle GOT; allocate data blocks per process dynamically (code uses GOT so data layout can vary per slot), initialize/relocate them on each start |
 | Cache hit | Copy data images to window, zero `.bss`, relocate data, fill GOTs, fill `lib_hdr_t` constructors/unwind info; no code linking; document/print cache status |
-| Cache miss | Link/relocate global code once for flash, write via existing `flash_txn`/park path; then prepare the slot's state; fallback without store can stay current app-linked/per-slot (SRAM pool block on no-PSRAM; upstream PSRAM app area) or global only if one run's code remains in RAM |
+| Cache miss | Link/relocate global code once for flash, write via existing `flash_txn`/park path; then prepare the slot's state; without a store the app does not run; global only if one run's code remains in RAM |
 | `lib ls` / `lib rm` | List global shared code and per-slot window users; `lib rm NAME` drops global code and bound units/apps, refuses if any slot is running it |
 | Guest bridge | Add GOT base / shared code description if needed; update both `rv_bridge.h` and `guest_bridge.h` together and keep `sizeof(rv_task_slot_t) == 80` (or bump deliberately with both sides) |
 | Build ID/root | Global code entries are keyed by build ID; a root switch/reflash rebuilds them. The cache must never mix an ARM native build with a guest-supervisor build of another OS |
@@ -1638,7 +1637,7 @@ or a base register to indirect to per-slot addresses:
   5/7). The SMMU does not turn VRAM into executable memory.
 - **It uses SRAM frames / swap for library data.** Every touched 4 KB
   library data page in every process takes an SRAM frame from the shared
-  arena (with TLB and process pool; 160/128 KB usable `pico2`, 160/120 KB usable WeAct);
+  arena (with TLB and process pool; 224/192 KB `pico2`, 224/184 KB WeAct);
   dirty pages are evicted to SD swap (upstream: PSRAM/SD), and page
   faults can evict other pages/frames. Note the 24 KB SRAM cache-globals
   region is separate on no-PSRAM. The shared initial template is one
@@ -1827,9 +1826,7 @@ no-PSRAM `pico2` and `weact-rp2350` profiles) on top of the dyn branch:
   returns exact code/data/exidx sizes without copying sections; the sink
   path checks every chunk is contiguous and in ascending run-address order,
   carries 8 bytes across chunk boundaries for instruction/relocation edges,
-  handles RISC-V `PCREL_HI20`/`LO12` pairs and `.ARM.exidx` sorting, and
-  keeps `load_split_set_no_init()` unchanged for RAM loads and the fallback
-  path. The OS uses it for `cache_build` and `unit_get`; exports are also
+  handles RISC-V `PCREL_HI20`/`LO12` pairs and `.ARM.exidx` sorting, and keeps `load_split_set_no_init()` (the OS no longer loads apps into RAM). The OS uses it for `cache_build` and `unit_get`; exports are also
   streamed and large fixed-VA data uses a temporary SRAM staging block
   (upstream could use PSRAM).
 - **Fixtures and tests:** `tests/rp2350-unix-mixt/libs/shared/shc.c`

@@ -78,16 +78,8 @@ rules). Read that too for build addresses, profiles and commit bookkeeping.
    from the app store (pico2 1 MB at `0x10300000`; WeAct 12 MB at
    `0x10400000`), keeps globals/lib_hdr in the 24 KB SRAM cache region and
    takes heap + stack from the SRAM pool. A seeded app file is limited by
-   the app store (1 MB / 12 MB); fallback/`UNIX_CODE_IN_SRAM` puts the whole
-   group in one pool block (file ≤ pool−1). Seeded `.lib` ≤ 1 MB.
-   Paged/overlay apps are opt-in (`UNIX_CODE_PAGED`/`UNIX_CODE_OVERLAY`)
-   and need the page-separated fixture Makefile
-   (`tests/rp2350-unix-mixt/paged/`): overlay ELFs export `overlay_entry`,
-   are read-only/self-contained (no `.data`/`.bss`, no `.lib` imports), and
-   load into the parent paged app's reserved `.overlay_pages` window via
-   `sys_overlay_load(name)`. Old overlay pointers are invalid after a
-   switch. Paged/overlay fixtures are not in the 58-file seed; build with
-   `make -C tests/rp2350-unix-mixt/paged all` and seed with `--app`.
+   the app store (1 MB / 12 MB). Seeded `.lib` ≤ 1 MB. Code runs only from
+   flash: no RAM loader, no code paging, no overlays.
 8. **Progress/stop:** on UnixLite use `usleep`, `sched_yield`,
    `sys_cycles`, `sys_should_stop`; count progress with `printf` lines
    (`[TAG] ...`) so tests/timeouts can match markers. Avoid
@@ -208,9 +200,7 @@ ISA and loaded on the SD card as `name-arm.lib` / `name-riscv.lib`.
   the flash app store as `FK_LIBFILE` (`flash_libfile_cache=1`). Ordinary
   libraries link with the app into its `FK_APP` flash extent (code XIP;
   globals in 24 KB SRAM cache region); `.unix_share` libraries become global
-  fixed-VA `FK_LIBSHARE` units. Fallback/`UNIX_CODE_IN_SRAM` links the app
-  and libraries in one SRAM pool block; keep that fallback set small enough
-  to fit the pool.
+  fixed-VA `FK_LIBSHARE` units.
 
 ### Standalone library build (Makefile style)
 
@@ -242,9 +232,7 @@ Use `tests/rp2350-unix-mixt/libs/Makefile` and `elf-app.mk`:
 3. `app_elf(...)` creates
    `build/<preset>/apps/<buildname>.ELF` and queues seed file
    `<FAT>.elf`; `seed-apps.py` embeds it; `main.cpp` writes it to SD at
-   boot. With the flash app cache on, check app size ≤ `app_store_mb` (1 MB
-   pico2 / 12 MB WeAct); cache-off/fallback limit is
-   `SRAM_POOL_KB*1024 - 1`.
+   boot. Check app size ≤ `app_store_mb` (1 MB pico2 / 12 MB WeAct).
 4. Add test expectations in `tests/rp2350-unix-mixt/test-shell.py` (or
    mux) if the app should be part of `--test`; long solvers are under
    `--mat`. Keep the default timing/timeout tolerances.
@@ -295,15 +283,9 @@ Before claiming an app/lib done:
    checked periodically; no `sys_thread_join` assumption on `-1`.
 5. **Memory:** check seeded app file ≤ app store (1 MB pico2 / 12 MB
    WeAct) on the active cache path; cached app heap+stack within the SRAM
-   pool and globals within 24 KB cache region; fallback/`UNIX_CODE_IN_SRAM`
-   code+globals+heap+stack within the pool; library set fits; inspect sizes
+   pool and globals within 24 KB cache region; library set fits; inspect sizes
    if near limits. Cache code XIP is active on both profiles.
-6. **Code-VMEM fixtures:** for paged/overlay changes run
-   `make -C tests/code-vmem test` (191 checks) and
-   `make -C tests/rp2350-unix-mixt/paged all`; overlay images must stay
-   read-only/self-contained with the shared window layout; board tests seed
-   them explicitly with `--app`.
-7. **Docs:** if seed set/count/names/image end changes, update all docs and
+6. **Docs:** if seed set/count/names/image end changes, update all docs and
    regenerate figures (`python3 docs/figures/make-figures.py`) and grep for
    old addresses/counts; update `docs/TLB-SMMU-MIXT.md` app table and
    `README-PICO2.md` caveats if behavior/new app added.
@@ -339,7 +321,7 @@ Before claiming an app/lib done:
   only for Linux portability check, not board binaries.
 - Both profiles cache raw `.lib` as `FK_LIBFILE` and stream apps/ordinary
   libraries into flash XIP extents with globals in the 24 KB SRAM cache
-  region; fallback/`UNIX_CODE_IN_SRAM` uses the SRAM pool block. Do not
+  region. Do not
   confuse raw lib file caching with linked code execution.
 - Read the output of `seed-apps.py`: FAT name duplicate/limit errors fail
   the configure/build; `README.TXT` is reserved.

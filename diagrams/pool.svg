@@ -2,7 +2,7 @@
 <rect width="840" height="760" fill="white"/>
 <text x="420.0" y="32" text-anchor="middle" font-family="DejaVu Sans" font-size="18" font-weight="bold" fill="#0f172a">Figure 1 - Process table, variable-size SRAM pool and heap/stack blocks (no-PSRAM profiles)</text>
 <text x="420.0" y="54" text-anchor="middle" font-family="DejaVu Sans" font-size="12" fill="#475569">No fixed 24+16+4 KB slots: process blocks are sized by UNIX_APP_NEEDS (or profile defaults); cached code is XIP in flash</text>
-<text x="50.0" y="92.0" text-anchor="start" font-family="DejaVu Sans" font-size="13" font-weight="bold" fill="#0f172a">Process table: s_procs[3] pico2 / s_procs[5] WeAct (876 pico2 ARM / 900 WeAct ARM / 852 RV B each; L1/VMA in 48-table SRAM pool)</text>
+<text x="50.0" y="92.0" text-anchor="start" font-family="DejaVu Sans" font-size="13" font-weight="bold" fill="#0f172a">Process descriptors from the pool, at most 3 pico2 / 5 WeAct (876 pico2 ARM / 900 WeAct ARM / 852 RV B each; L1/VMA in 48-table SRAM pool)</text>
 <rect x="50.0" y="104.0" width="132.0" height="54.0" rx="3" fill="#e0e7ff" stroke="#6366f1" stroke-width="1"/>
 <text x="116.0" y="126.0" text-anchor="middle" font-family="DejaVu Sans" font-size="12" font-weight="bold" fill="#1e1b4b">slot 0</text>
 <text x="116.0" y="144.0" text-anchor="middle" font-family="DejaVu Sans" font-size="9.8" font-weight="normal" fill="#312e81">pid, ASID, space</text>
@@ -57,9 +57,9 @@
 <text x="750.0" y="439.0" text-anchor="middle" font-family="DejaVu Sans" font-size="9.5" font-weight="normal" fill="#334155">8 KB default</text>
 <text x="750.0" y="456.0" text-anchor="middle" font-family="DejaVu Sans" font-size="9.1" font-weight="normal" fill="#475569">separate stack_blk</text>
 <rect x="50.0" y="520.0" width="350.0" height="66.0" rx="4" fill="#fef3c7" stroke="#d97706" stroke-width="1"/>
-<text x="225.0" y="544.0" text-anchor="middle" font-family="DejaVu Sans" font-size="11.4" font-weight="bold" fill="#78350f">Fallback / UNIX_CODE_IN_SRAM loader</text>
-<text x="225.0" y="562.0" text-anchor="middle" font-family="DejaVu Sans" font-size="9.8" font-weight="normal" fill="#78350f">code + libraries + globals + first heap share one SRAM pool block;</text>
-<text x="225.0" y="576.0" text-anchor="middle" font-family="DejaVu Sans" font-size="9.8" font-weight="normal" fill="#78350f">main stack is a separate pool block. No PSRAM fallback on pico2/WeAct.</text>
+<text x="225.0" y="544.0" text-anchor="middle" font-family="DejaVu Sans" font-size="11.4" font-weight="bold" fill="#78350f">Code only in flash</text>
+<text x="225.0" y="562.0" text-anchor="middle" font-family="DejaVu Sans" font-size="9.8" font-weight="normal" fill="#78350f">no RAM loader: an app that cannot be placed in flash</text>
+<text x="225.0" y="576.0" text-anchor="middle" font-family="DejaVu Sans" font-size="9.8" font-weight="normal" fill="#78350f">is refused by exec. The pool holds heaps, stacks, descriptors.</text>
 <rect x="440.0" y="520.0" width="350.0" height="66.0" rx="4" fill="#d1fae5" stroke="#059669" stroke-width="1"/>
 <text x="615.0" y="544.0" text-anchor="middle" font-family="DejaVu Sans" font-size="11.4" font-weight="bold" fill="#064e3b">Heap growth / threads</text>
 <text x="615.0" y="562.0" text-anchor="middle" font-family="DejaVu Sans" font-size="9.8" font-weight="normal" fill="#064e3b">native heap grows up to 7 regions from SRAM pool; guest RPC grows up to 4</text>

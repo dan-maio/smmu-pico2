@@ -4,13 +4,12 @@ subtitle: "Plain-English Technical Abstract: Virtual Memory, POSIX Shell, Multip
 date: "22 December 2026"
 ---
 
-> **Board profiles note:** This tree builds two no-PSRAM profiles from the same source and the selected JSON: **`pico2`** (default; standard Raspberry Pi Pico 2, RP2350A, 520 KB SRAM, 4 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config.json`) and **`weact-rp2350`** (WeAct RP2350B, 520 KB SRAM, 16 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config-weact-rp2350.json`). Both use microSD on **SPI0 GPIO16-19 (12 MHz)**; PSRAM-dependent features (PSRAM app area, PSRAM fast swap tier, PSRAM heap, PSRAM library windows) are **disabled** by `PICO2_NO_PSRAM=1`. Both profiles enable the **streamed flash app cache** (`flash_app_cache=1`, SCL patch 0007; code/exports in flash XIP, globals in the 24 KB SRAM cache-globals region) and the **FK_LIBFILE `.lib` cache**; `weact-rp2350` also enables **flash data files** (`flash put`, `sys_flash_map`/`mmap`) in its 12 MB app store at `0x10400000`, while `pico2` keeps data files disabled and uses its 1 MB app store at `0x10300000` for app/unit/libfile entries. Both have a **32 MB VRAM window** with **48 SRAM 2 KB page tables (96 KB)**, SHM at `0x61F00000` (1 MB) and the 4 MB fixed shared-library data window at `0x61B00000`–`0x61EFFFFF`. Both share one SRAM arena between TLB frames and the process pool with a 64 KB TLB floor (`frames_min_kb=64`), and both enable a **64 KB SRAM code-VMEM arena** (`code_arena_kb=64`, carved from `s_sram`; `UNIX_CODE_PAGED` apps page in from Flash app-store extents). Unless stated otherwise, numbers below are the `pico2` profile: `max_procs = 3`, defaults 8 KB main stack / 4 KB heap / 2 KB thread stack, SRAM configured pools 160 KB ARM / 128 KB RISC-V (effective 96/64 KB with the 64 KB code arena), usable TLB/pool arena 160 KB ARM / 128 KB RISC-V (40 / 32 × 4 KB frames when the pool is empty) plus the 64 KB SRAM code arena carved from the same 224/192 KB s_sram storage, 58 seeded files. The `weact-rp2350` profile has `max_procs = 5`, defaults 12/6/3 KB, `uos_threads_per_proc = 2`, SRAM configured pools 160 KB ARM / 120 KB RISC-V (effective 96/56 KB with the 64 KB code arena), usable TLB/pool arena 160 KB ARM / 120 KB RISC-V (40 / 30 × 4 KB frames when the pool is empty) plus the 64 KB SRAM code arena carved from the same 224/184 KB s_sram storage, 16 MB Flash, and a 12 MB app store at `0x10400000`; 58 seeded files. Default 58-seed image ends: `pico2` ARM `0x100f17a8`, RISC-V `0x10103f18`; `weact-rp2350` ARM `0x100f250c`, RISC-V `0x10104bd8`; the workspace all-ten-fixture (68-seeded-file) build ends at `0x10138ed4` (pico2 ARM) / `0x1014b738` (pico2 RISC-V); `rv_sup_xip` is in a 64 KB slot at `0x102F0000`. See [`README-PICO2.md`](../README-PICO2.md) for the full profile summary. Build with `cmake --preset weact-arm` / `weact-riscv` or `./shell.sh --board weact-rp2350 --root arm|riscv`.
+> **Board profiles note:** This tree builds two no-PSRAM profiles from the same source and the selected JSON: **`pico2`** (default; standard Raspberry Pi Pico 2, RP2350A, 520 KB SRAM, 4 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config.json`) and **`weact-rp2350`** (WeAct RP2350B, 520 KB SRAM, 16 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config-weact-rp2350.json`). Both use microSD on **SPI0 GPIO16-19 (12 MHz)**; PSRAM-dependent features (PSRAM app area, PSRAM fast swap tier, PSRAM heap, PSRAM library windows) are **disabled** by `PICO2_NO_PSRAM=1`. Both profiles enable the **streamed flash app cache** (`flash_app_cache=1`, SCL patch 0007; code/exports in flash XIP, globals in the 24 KB SRAM cache-globals region) and the **FK_LIBFILE `.lib` cache**; `weact-rp2350` also enables **flash data files** (`flash put`, `sys_flash_map`/`mmap`) in its 12 MB app store at `0x10400000`, while `pico2` keeps data files disabled and uses its 1 MB app store at `0x10300000` for app/unit/libfile entries. Both have a **32 MB VRAM window** with **48 SRAM 2 KB page tables (96 KB)**, SHM at `0x61F00000` (1 MB) and the 4 MB fixed shared-library data window at `0x61B00000`–`0x61EFFFFF`. Both share one SRAM arena between TLB frames and the process pool with a 64 KB TLB floor (`frames_min_kb=64`). Unless stated otherwise, numbers below are the `pico2` profile: `max_procs = 3`, defaults 8 KB main stack / 4 KB heap / 2 KB thread stack, SRAM configured pools 160 KB ARM / 128 KB RISC-V, TLB/pool arena 224 KB ARM / 192 KB RISC-V (56 / 48 × 4 KB frames when the pool is empty), 58 seeded files (`APPS=all`; `--all` adds `bigcpp` and its libraries: 66). The `weact-rp2350` profile has `max_procs = 5`, defaults 12/6/3 KB, `uos_threads_per_proc = 2`, SRAM configured pools 160 KB ARM / 120 KB RISC-V, TLB/pool arena 224 KB ARM / 184 KB RISC-V (56 / 46 × 4 KB frames when the pool is empty), 16 MB Flash, and a 12 MB app store at `0x10400000`; 58 seeded files (`APPS=all`; `--all` adds `bigcpp` and its libraries: 66). Default 58-seed image ends: `pico2` ARM `0x100ea838`, RISC-V `0x100fb9a8`; `weact-rp2350` ARM `0x100eb310`, RISC-V `0x100fc4d8`; the workspace all-ten-fixture (68-seeded-file) build ends at `0x10138ed4` (pico2 ARM) / `0x1014b738` (pico2 RISC-V); `rv_sup_xip` is in a 64 KB slot at `0x102F0000`. See [`README-PICO2.md`](../README-PICO2.md) for the full profile summary. Build with `cmake --preset weact-arm` / `weact-riscv` or `./shell.sh --board weact-rp2350 --root arm|riscv`.
 
 
 *This copy belongs to `micro-os-tlb-smmu-elf-opt`: paths are relative to that folder, and the OS is built with CMake on µOS++ IIIe SMP, fetched by `scripts/clone-deps.sh` (Section 5.3).*
 
 
-> **Code-VMEM (no-PSRAM adaptation):** this branch adds the portable code-VMEM demand-paging core (`tlb_smmu/code_vmem.c`, host test `tests/code-vmem`, 191 checks), an opt-in **SRAM executable arena** (`code_arena_kb = 64`, carved from the top of `s_sram`; 16 × 4 KB pages), Flash app-store page backing with per-page CRC-32 manifests (`dyn-share-objhdr-v5`), `UNIX_CODE_PAGED` paged fixtures (`tests/rp2350-unix-mixt/paged/`), ARM UsageFault / RISC-V illegal-instruction hooks, guest `RV_RPC_CODE_FAULT`, Level-2A explicit overlays (`UNIX_CODE_OVERLAY`, `.overlay_pages`, `sys_overlay_load`, `code_vmem_remap_pages`) and `RV_RPC_OVERLAY_LOAD`, LRU eviction/refill and the `codetest` / `code` shell commands. No PSRAM is used; see `README-PICO2.md` and `BUILD_AND_TEST_COMMANDS.md`.
 
 # 1. Executive Summary
 
@@ -35,29 +34,22 @@ exceptions and RTTI on both roots. Apps share libraries (`.lib` files)
 that `exec` finds from their symbols and links at run time. On the no-PSRAM
 Pico 2 / WeAct profiles the streamed flash cache links the app and its needed
 libraries into a flash extent (cached app globals live in the 24 KB SRAM
-cache-globals region), or into the process's SRAM pool block on fallback;
+cache-globals region);
 `.unix_share` libraries map fixed VAs in the 4 MB shared-library window.
 Among the libraries is all of newlib (`libc-arm.lib`, `libc-riscv.lib`)
 (Section 6).
 
-On the no-PSRAM profiles the streamed Flash app cache is the normal code
-path, and the same branch adds an opt-in **code-treatment layer**: whole-app
-`UNIX_CODE_IN_SRAM` loading, **Code-VMEM demand paging** (`UNIX_CODE_PAGED`)
-from a 64 KB executable SRAM arena carved from `s_sram` with Flash-backed
-per-page CRC-32 manifests, and **Level-2A read-only overlays**
-(`UNIX_CODE_OVERLAY`, `.overlay_pages`, `sys_overlay_load()`) that let
-logical paged code exceed the 16-page arena. Section 2.8 explains the
-mechanism, state machine and limits; Section 6.7 covers building and running
-the fixtures, and `docs/code_vmem_plain_english.md` is the plain-English
-guide.
+Code and libraries run only from flash; big data lives in VMEM. There is
+no RAM loader, no code paging and no overlays (Section 2.8,
+`docs/big_code_and_data.md`).
 
 | Capability | Design | Hardware-Verified Result (250 MHz) |
 |---|---|---|
 | Virtual address window | 32 MB (`0x60000000`–`0x61FFFFFF`), 4 KB pages | 27 MB private / ASID + 1 MB global SHM |
 | Page tables & Soft-TLB | 2-level demand `L1 → L2` with L2 table pool in 96 KB SRAM (48 × 2 KB) + per-core 32-entry 2-way ASID TLB | `~2.12 µs` TLB hit; 32 MB virtual window; 96 KB SRAM page-table pool |
-| 2-tier memory backing (no PSRAM) | Shared SRAM arena (TLB floor 64 KB / 16 frames; 40/32 Pico 2 ARM/RV, 40/30 WeAct ARM/RV × 4 KB frames when idle) + **1 GB microSD cold swap** (SPI0 @ 12 MHz) | SD SPI0 ~3.44 MB/s read; no PSRAM fast tier; if Partition 2 is absent only the arena's resident frames are available |
+| 2-tier memory backing (no PSRAM) | Shared SRAM arena (TLB floor 64 KB / 16 frames; 56/48 Pico 2 ARM/RV, 56/46 WeAct ARM/RV × 4 KB frames when idle) + **1 GB microSD cold swap** (SPI0 @ 12 MHz) | SD SPI0 ~3.44 MB/s read; no PSRAM fast tier; if Partition 2 is absent only the arena's resident frames are available |
 | Dual-root SMP + cross-ISA | Unpinned µOS++ IIIe SMP; live `ARCHSEL` Core 1 switch | Lean Pico 2 boot skips the full PSRAM self-test and enters the shell; both roots boot, cross-ISA `hello` and shared-library tests are seeded |
-| Code treatment (no-PSRAM Code-VMEM) | Normal Flash XIP streamed cache; `UNIX_CODE_IN_SRAM` whole-app pool block; `UNIX_CODE_PAGED` 64 KB SRAM arena (16 × 4 KB pages) backed by persistent Flash extents/per-page CRC-32 + LRU eviction; `UNIX_CODE_OVERLAY`/`sys_overlay_load()` fixed window | host core test **191 checks / 0 failed**; both roots pass paged + overlay A/B/A, `code limit 4` LRU refill, kill/arena-full cleanup and `flash check` CRC; all-ten-fixture board suites **19/19** mux / **54/54** shell on both roots |
+| Big code and big data | Code and libraries linked from the SD card into the flash app store at `exec` (XIP); big data in VMEM | `bigcpp` (a C++ app, three C++ libraries, 2 MB of data in VMEM) passes 24/24 natively and as a guest on both Pico 2 roots (`docs/big_code_and_data.md`) |
 | Real 1000×1000 float solvers | `mat-arm.elf` (6.4 MB, hw FPU) & `mat-riscv.elf` (4.0 MB, soft-float) | seeded by default; they need the raw SD swap partition on Pico 2 (no PSRAM fast tier) and run slowly, especially the soft-float solver |
 
 # 2. Virtual Memory: Software MMU (`libtlb_smmu`) & Soft-TLB Techniques
@@ -112,7 +104,7 @@ Walking `L1 → L2` in SRAM on every trapped access still costs traps and decode
 
 | Tier | Physical Medium | Capacity | Role & Throughput |
 |---|---|---:|---|
-| **Tier 1 (Hot)** | Internal SRAM arena | floor `64 KB` (`16 × 4 KB` frames); up to `40` Pico 2 ARM / `32` Pico 2 RV / `40` WeAct ARM / `30` WeAct RV frames when the process pool is empty (the 64 KB code arena is separate) | Resident active pages, Clock-LRU eviction |
+| **Tier 1 (Hot)** | Internal SRAM arena | floor `64 KB` (`16 × 4 KB` frames); up to `56` Pico 2 ARM / `48` Pico 2 RV / `56` WeAct ARM / `46` WeAct RV frames when the process pool is empty | Resident active pages, Clock-LRU eviction |
 | **Tier 2 (Cold Swap)** | microSD MBR Partition 2 (`0x82`) | **`1 GB`** (`262,080` slots) | Dirty evictions go here when the resident SRAM frames are full; **SPI0 @ 12 MHz** on the external Pico 2 / WeAct adapter (GPIO16 MISO, GPIO17 CS, GPIO18 SCK, GPIO19 MOSI) |
 
 On the standard Pico 2 there is **no PSRAM** and therefore no PSRAM fast
@@ -121,11 +113,8 @@ Partition 2 is absent the OS boots with no swap backend and is limited to
 the arena's resident frames. The 48 page tables (48 × 2 KB = 96 KB) also
 live in SRAM, not in PSRAM. The former PSRAM tier (5.5 MB ARM / 6.5 MB
 RISC-V) was a feature of the upstream PSRAM board and is compiled out by
-`PICO2_NO_PSRAM=1`. Executable code treatment is a separate managed arena,
-not a data-swap tier: the optional 64 KB SRAM code arena is carved from the
-top of `s_sram`, reducing the shared TLB/pool arena by exactly
-`code_arena_kb`; its mechanism, Flash-backed paging/CRC and overlays are
-described in Section 2.8.
+`PICO2_NO_PSRAM=1`. Code never uses these tiers: it runs from flash
+(Section 2.8).
 
 ## 2.5 Kernel C++ Virtual Memory & POSIX Virtual-Memory API
 
@@ -221,149 +210,24 @@ dedicated raw partition on the onboard microSD card (for example during
 sudo scripts/format-sdcard.sh /dev/sdX 1024
 ```
 
-## 2.8 Executable Code Treatment: SRAM Code-VMEM, Paged Apps and Overlays
+## 2.8 Executable Code: Flash Only
 
-On the no-PSRAM Pico 2 / WeAct profiles the normal executable-code path is
-the **streamed Flash app cache**: first `exec` stream-links the relocatable
-ELF (and its libraries) into an app-store `FK_APP` extent and code runs XIP,
-with globals in the 24 KB SRAM cache-globals region and heap/stack in the
-shared SRAM pool. The new code-treatment layer keeps that path intact and
-adds three explicit options in the version-2 28-byte `.unix_needs` record
-(`UNIX_APP_NEEDS`: magic/version, stack, heap, thread_stack, flags,
-overlay_pages; v1 accepted with `overlay_pages = 0`):
-
-| Path | How code is placed | Intended use / limit |
-|---|---|---|
-| **Normal cached app** (default) | first `exec` stream-links app/libraries into a Flash `FK_APP` extent (`dyn-share-objhdr-v5`); code runs XIP, globals in the 24 KB SRAM cache-globals region, heap + stack in the shared SRAM pool; full `.lib`/newlib support | ordinary apps; bounded by the profile's Flash app store (1 MB `pico2`, 12 MB WeAct) and 24 KB cache globals/pool |
-| **`UNIX_CODE_IN_SRAM`** | the whole app (code, globals, heap, main stack) loads into one block of the SRAM process pool and is never cached | SRAM speed for small/self-contained apps; no libraries; limited by one pool block |
-| **`UNIX_CODE_PAGED`** | first `exec` stream-links page-separated code into a persistent Flash `FK_APP` extent and reserves a contiguous span in the 64 KB SRAM code arena; fixed `.rodata`/metadata pages stay resident/pinned, RX `.text` pages start as trap stubs and fault in from Flash through 4 KB SRAM staging | native or guest single-module app; whole span (main + window) must fit the 16-page arena; page-separated layout required; no `.lib` imports yet |
-| **Paged + Level-2A overlay** | the base app reserves `.overlay_pages` trailing pages; read-only `UNIX_CODE_OVERLAY` images are loaded with `sys_overlay_load()` into their own Flash `FK_APP` entries and remapped into that fixed window | base + one overlay must fit the 16-page span, while total logical code across any number of overlay files can exceed 64 KB; overlays have no writable data/imports |
-
-**Where the SRAM arena lives.** `s_sram` holds `(FRAMES_KB +
-SRAM_POOL_KB) * 1024` bytes: 224 KB on `pico2` ARM, 192 KB on `pico2`
-RISC-V, 224/184 KB on WeAct ARM/RISC-V. When `code_arena_kb = 64` (the
-checked-in setting; `0` disables), the top 64 KB of that storage is the
-executable code arena (`code_arena_base_runtime() = s_sram + kArenaBytes`)
-and the remaining usable TLB/pool arena is 160 KB ARM / 128 KB RISC-V on
-`pico2` and 160/120 KB on WeAct. With the 64 KB TLB floor (`16` frames),
-the effective process pool is 96/64 KB on `pico2` and 96/56 KB on WeAct
-(configured pools 160/128 and 160/120 KB). The 16-byte `code_page_t`
-descriptor array (`s_code_pages[16]`) and the 4 KB SRAM staging buffer
-(`s_code_stage`) are small static `.bss` objects; the arena itself is the
-carved `s_sram` region. CMake validates `code_arena_kb` as a multiple of
-4 KB in 0..512 that still leaves room for one default app in the configured
-pool. There is no PSRAM code/swap tier; code backing is only the Flash
-app-store extent.
-
-**Portable core and page states.** `tlb_smmu/code_vmem.c` (public API in
-`tlb_smmu/include/tlb_smmu/code_vmem.h`, host test `tests/code-vmem`, 191
-checks / 0 failed) owns no memory and no RP2350 register access. It manages
-a fixed arena base/page count, contiguous per-owner spans
-(`code_vmem_alloc_span`, `_isa`, `_at_isa` for cached fixed `code_base`
-reuse), and a descriptor per page carrying backing reference, owner/span
-index, state, pin flag, wrap-aware LRU generation and per-span ISA. Pages
-move `FREE → STUBBED → LOADING → RESIDENT`, with `FAULTED` on failed
-read/install/verify. Every span is filled with the selected ISA's repeat-trap
-halfword (ARM Thumb UDF `0xDE00` or RISC-V illegal `0x0000`). On a fetch
-fault at `pc`, `code_vmem_fault()` returns `NOT_ARENA`/`NOT_OWNED`/`REAL`/
-`LOADED`/`FAULTED`/`BUSY`/`INVAL`: the handler retries `BUSY`, rejects
-`NOT_OWNED`/`FAULTED` as app faults, treats `REAL` as a genuine resident
-instruction fault, and returns to retry the same `PC` after `LOADED`.
-A single arena can mix ARM and RISC-V spans using per-span trap stubs.
-
-**Paged app lifecycle and integrity.** A paged app is built page-separated:
-every retained function starts on a 4 KB boundary (`-O2
--ffunction-sections -falign-functions=4096`; `app_elf_paged.ld` uses
-`SUBALIGN(4096)` and a kept `.rodata.paged_align`), `.rodata` starts on a
-fresh page, no function crosses a page, and the app is single-module with no
-`.lib` imports. `paged_elf_layout()` computes a per-page fixed/RX map:
-`.rodata`/`.unix_needs`/exidx pages stay resident and pinned, executable-only
-pages are demand-paged RX stubs, and a page mixing executable and fixed
-bytes stays resident. The first `exec` with `code_arena_kb > 0` checks the
-Flash app cache, measures the layout, allocates an arena span and a 24 KB
-cache-globals block, and stream-links the app (SCL patch 0007) into a new
-persistent `FK_APP` extent containing linked page images at `code_off`, the
-initial globals image at `data_off`, and a persistent per-page CRC-32
-manifest at `page_crc_off` (`page_crc_count = span_pages`). The header
-records `paged = 1`, `code_base`, `rx_pages`, `span_pages`, `overlay_pages`,
-CRC offsets/count and needs; globals use a persistent block in the 24 KB
-SRAM cache-globals region (not PSRAM). Later runs reuse the entry and fixed
-`code_base` span via `code_vmem_alloc_span_at_isa()` (or allocate a new
-span/extent if that span is busy); stale build/root/layout entries are
-dropped at boot. With `code_arena_kb = 0` paged apps fall back to the normal
-loader/cache path; when the paged path is selected without usable Flash
-cache it reports that it needs the Flash app cache.
-
-Each page-in (`code_vm_read_page`) reads the page from the Flash XIP view,
-checks it against the per-page CRC-32 manifest, copies it into the 4 KB
-SRAM `s_code_stage`, then `code_vm_install_page` copies it into the
-executable SRAM arena and synchronizes instruction fetch (`cpu_mb`,
-`cpu_sync_i`; no PSRAM/XIP cache maintenance is needed for SRAM writes);
-`code_vm_verify_page` compares the installed bytes. A global code lock
-serializes staging, installs, span allocation/free and eviction across both
-cores; ARM reaches the manager through the UsageFault hook
-(`tlb_usagefault_hook`, `USGFAULTENA` enabled by MPU install) and RISC-V
-through the illegal-instruction hook in `tlb_emulate_rv.c`. Resident RX
-pages can be reclaimed to stubs by `code limit N`/`code evict`, with
-`code_vm_can_evict()` protecting pinned pages and active multi-threaded/
-non-blocked-guest owners; refill happens on the next fetch. `code evict` is
-never done by the shell itself: the app does it at its next safe point (its
-own `sleep`/`yield`/`should_stop` call, or Core 0 serving its next guest
-RPC), so no core runs a page while it turns into stubs (`busy` after 500 ms
-without one). On exit/kill,
-`elf_release()` frees the live arena span, backing token and descriptors
-while the Flash entry and its SRAM cache-globals block stay cached for reuse.
-
-**Guest paging and Level-2A overlays.** A guest paged app traps on Core 1
-and sends `RV_RPC_CODE_FAULT` (mailbox opcode 30) to Core 0's guest proxy,
-which performs the page-in in the shared arena and returns success so the
-supervisor retries the same instruction. Overlays are explicit: the base
-paged app sets `.flags = UNIX_CODE_PAGED` and `.overlay_pages = N`, reserving
-trailing pages of its span as a fixed window. Overlay images set
-`UNIX_CODE_OVERLAY`, contain only self-contained read-only page-separated
-code/rodata (no `.data`/`.bss`, no `.lib` imports) and link for the same
-window address (`overlay_entry`, fallback `app_entry`). The app calls
-`sys_overlay_load(name)` (libunix wrapper for `sys->overlay_load`; guest RPC
-`RV_RPC_OVERLAY_LOAD = 31`); the OS validates caller/window/ISA/flg/layout
-and size, looks up or stream-links the overlay into its own `FK_APP` extent
-(`paged = 1`, `overlay = 1`, same per-page CRC manifest), calls
-`code_vmem_remap_pages()` to stub/replace the window backing, installs and
-pins the overlay's fixed pages, and returns its entry pointer. Switching
-releases the old overlay backing token and invalidates all old pointers;
-reloading the active overlay returns the existing entry without relinking or
-duplicating the directory entry; overlay loads and shell Flash-store
-mutations are serialized; active extents are protected from eviction; a
-guest overlay load needing a Flash write parks in the supervisor wait loop
-on `sup_halt_req` while Core 0 performs the XIP-off write. Direct `exec` of
-an overlay image is rejected. The fixtures `paged-overlay-{arm,riscv}` (5
-base + 8-page window = 13 pages) with `paged-ovl-{a,b}-{arm,riscv}` (8
-pages each: 7 RX + 1 fixed) perform A→B→A switching and cached reload,
-printing `PAGED OVERLAY OK`; base + A + B = 21 logical pages (84 KB)
-exceeds the 16-page (64 KB) SRAM arena, proving true beyond-arena execution.
-
-**Diagnostics, tests and limits.** `codetest` allocates/faults/loads/frees
-one page (`page-in=OK value=42 loads=1 faults=1 free=OK`); `code info` shows
-arena base/pages/owner spans; `code stats` shows faults/loads/failures/
-evictions/BUSY/timing; `code limit N` sets the LRU resident limit; `code
-evict <pid> [page]` forces a page back to a stub; `code reset` clears
-stats; `free` reports the 64 KB SRAM Code Arena/free/stubbed/resident
-pages; `flash check` validates paged/overlay entries and every page CRC.
-The ten paged/overlay fixtures are not in the default 58-file seed; build
-with `make -C tests/rp2350-unix-mixt/paged all` and seed via `--app`. On
-both roots the board suites pass `mux.py --test` 19/19 and
-`test-shell.py` 54/54 with all ten fixtures (52/52 with the four base
-paged fixtures); the host gate passes 42/42 and `tests/code-vmem` 191/191.
-The 64 KB code arena costs 64 KB of potential TLB/pool SRAM (the shared
-usable arena drops from 224/192 KB storage to 160/128 KB on `pico2`,
-160/120 KB on WeAct; pools are 96/64 and 96/56 KB effective) and its
-static staging/descriptor objects occupy small `.bss` space; resident code
-runs from zero-wait SRAM, while a page-in copies from Flash through staging
-and verifies CRC before execution. Native apps remain privileged (no
-hardware W^X or per-app code isolation), matching the existing protection
-model. Future work remains general SCL arbitrary-layout page-aware loading,
-`.lib` modules inside paged apps and hardware W^X; the current
-implementation is complete for single-module page-separated SRAM-paged apps
-and read-only overlays (`code-vmem-smmu.md` §11).
+Code and libraries run only from flash (XIP). App files (`.elf`) and
+libraries (`.lib`) are kept on the SD card. At the first `exec` the OS
+links the app and the libraries it imports straight into the flash app
+store (1 MB on the Pico 2, 12 MB on the WeAct; SCL streams the relocated
+code into a flash extent, no copy of the code in RAM), writes the directory
+entry last, and runs the app from there; its globals go to the 24 KB SRAM
+cache-globals region, its heap and stack to the SRAM pool. Later runs start
+from the flash copy without reading the card (the key is the file's size,
+CRC-32, ISA and the OS build). A second instance of a running app gets its
+own copy; copies that are not running are dropped, oldest first, when the
+store needs room. An app that cannot be placed in flash is refused with the
+reason: there is no RAM loader, no code paging and no overlays. Big data
+goes to VMEM (SRAM frames, then the SD swap partition). The plain
+explanation, the `bigcpp` test (a C++ app with three shared C++ libraries
+and 2 MB of data in VMEM) and its Pico 2 benchmarks are in
+`docs/big_code_and_data.md`.
 
 # 3. Dual-Root Heterogeneous SMP OS & POSIX-Style Shell
 
@@ -400,8 +264,7 @@ concurrent processes** (`kMaxProcs`, `max_procs = 3` in `os_config.json`):
 | Files (FAT32 Part 1) | `ls`, `cat <f>`, `write <f> <txt>`, `rm <f>` | Inspect and edit files on the SD card |
 | Host file transfer | `rx <f> <sz>`, `tx <f>` | CRC32-checked UART0 upload/download (`xfer.py`) |
 | Process control | `exec <app> [args]`, `spawn <a1..a3>`, `ps`, `kill <id\|name\|all>`, `wait` | Launch any mix of ARM + RV32 `.ELF` apps; prompt returns immediately |
-| Memory & IPC | `free`, `shm [rm\|clear]`, `vtest`, `sdbench`, `codetest`, `code [info\|stats\|limit <n>\|evict <pid> [page]\|reset]`, `flash [ls\|test\|check\|put <f> [name]\|rm <name>\|clear\|evtest\|pctest]`, `lib [ls\|rm <name.lib>]`, `bench <app> [runs]` | Live SRAM/SD/TLB counters, SHM segments, 1 MiB `new[]`/VRAM test, 256 KB SD benchmark, flash app-store/data-file commands (streamed app cache on both profiles; data files disabled on Pico 2) |
-| Code treatment | `codetest`, `code [info\|stats\|limit <n>\|evict <pid> [page]\|reset]`, `flash check` | Probe SRAM arena alloc/page-in/free, show spans/page states/evictions/timings, set LRU resident limit, evict a page, reset code stats, verify paged/overlay CRC manifests (`code-vmem-smmu.md` §11) |
+| Memory & IPC | `free`, `shm [rm\|clear]`, `vtest`, `sdbench`, `flash [ls\|test\|check\|put <f> [name]\|rm <name>\|clear\|evtest\|pctest]`, `lib [ls\|rm <name.lib>]`, `bench <app> [runs]` | Live SRAM/SD/TLB counters, SHM segments, 1 MiB `new[]`/VRAM test, 256 KB SD benchmark, flash app-store/data-file commands (streamed app cache on both profiles; data files disabled on Pico 2) |
 | System & terminals | `uname`, `arch`, `echo <txt>`, `mux [on\|off]`, `help`, `exit` | Root ISA/clocks, live `ARCHSEL_STATUS` & switch count, framed mux mode |
 
 # 4. Multiplexed Multi-Window Terminals (`mux.py`, `term.py`, `xfer.py`)
@@ -662,9 +525,8 @@ the compiler makes with `-r` (`ET_REL`), with no packer and no host tool. At
 - on the active **streamed Flash cache** path opens it as a FAT `byte_source`
   and stream-links code/exports directly into the profile's Flash app-store
   extent (SCL patch 0007), with writable globals in the 24 KB SRAM
-  cache-globals region and heap + main stack in the shared SRAM pool; only
-  the fallback (cache off/unavailable) or `UNIX_CODE_IN_SRAM` reads the file
-  into one block of the SRAM pool;
+  cache-globals region and heap + main stack in the shared SRAM pool; the
+  file is never read whole into RAM;
 - runs it natively if its `e_machine` is the root's ISA, else as a guest on
   Core 1 — the app source does not need to know which root is booted;
 - resolves its imports by name and applies its relocations (SCL's
@@ -673,14 +535,9 @@ the compiler makes with `-r` (`ET_REL`), with no packer and no host tool. At
 - calls `app_entry (sys, arg)`: libunix's `crt0` keeps `sys` and calls
   `main (argc, argv)`. The value `main` returns is the exit code.
 
-The version-2 `.unix_needs` record (`UNIX_APP_NEEDS`: magic/version, stack,
-heap, thread_stack, flags, overlay_pages; v1 accepted with 0) selects the
-code treatment in Section 2.8: normal cached XIP, `UNIX_CODE_IN_SRAM`,
-`UNIX_CODE_PAGED` (SRAM code arena when `code_arena_kb > 0`; otherwise the
-normal loader/cache path), and `UNIX_CODE_OVERLAY` / `.overlay_pages` for
-read-only overlay images loaded by `sys_overlay_load()` (direct `exec` is
-rejected). Paged apps are single-module and reject `.lib` imports for now;
-cached/in-SRAM apps keep full library/newlib support.
+The version-2 28-byte `.unix_needs` record (`UNIX_APP_NEEDS` in libunix)
+holds magic/version, stack, heap, thread_stack, flags (0) and a reserved
+field (version 1 is accepted).
 
 **Stacks & float:** 8 KB main stack, 4 KB heap and 2 KB for a native app's
 optional second thread on Pico 2 (an app can ask for other sizes with
@@ -764,20 +621,9 @@ The upstream `--all` set (CALC, OPER, TPC, TPC-SPLIT, CPPDEMO, CPPEH, UOSAPI,
 FMAP, INSRAM, BIG, 52 apps and 34 libraries) is not seeded by default in the
 no-PSRAM build; the default seed set is 58 files (14 built-in apps, 6
 mat/smp_mat solvers, 2 `shm_cpp` apps, 14 shared-library test apps, 22 `.lib`
-fixtures) plus README.TXT. Use `--apps` to choose a subset or `--app` to
+fixtures) plus README.TXT; `--all` adds `bigcpp` with its three
+libraries for each ISA (66 files). Use `--apps` to choose a subset or `--app` to
 add prebuilt files.
-
-The ten **paged/overlay fixtures** under `tests/rp2350-unix-mixt/paged/`
-are outside the default 58-file seed and exercise the no-PSRAM code-treatment
-layer: `paged-arm`/`paged-riscv` (10 pages = 9 RX + 1 fixed),
-`paged-main-arm`/`paged-main-riscv` (normal libunix apps: ARM 20 pages,
-RISC-V 28 pages), `paged-overlay-arm`/`paged-overlay-riscv` (5 base pages
-+ 8-page overlay window = 13 pages) and `paged-ovl-a-arm`/`paged-ovl-b-arm`/
-`paged-ovl-a-riscv`/`paged-ovl-b-riscv` (8 pages each, 7 RX + 1 fixed).
-Build them with `make -C tests/rp2350-unix-mixt/paged all` and seed all ten
-with ten `--app` options; base + A + B = 21 logical pages exceeds the
-16-page arena and proves true beyond-arena overlay switching. They print
-`PAGED OK`, `PAGED MAIN OK`, and (overlay fixtures) `PAGED OVERLAY OK`.
 
 ## 6.6 Shared Libraries (`.lib` files)
 
@@ -792,8 +638,7 @@ imports. Nothing is declared ahead of time:
   nothing more is missing (at most 15 libraries per app). Links go every
   way: app → library, library → library, library → app.
 - **Sharing:** on the no-PSRAM profiles the streamed flash cache links the
-  app and its needed libraries into a flash extent (or into the process's
-  SRAM pool block on fallback); `.unix_share` self-contained units map fixed
+  app and its needed libraries into a flash extent; `.unix_share` self-contained units map fixed
   data VAs in the 4 MB shared-library window (`0x61B00000`–`0x61EFFFFF`). A
   library that imports from the app (a callback) stays with the app; a
   cycle of libraries is linked as one unit. The upstream PSRAM build shares
@@ -807,64 +652,6 @@ imports. Nothing is declared ahead of time:
 - **Shell:** `lib ls` / `lib rm` list/remove flash-store library entries. Both
   no-PSRAM profiles cache raw `.lib` files in their app store (`FK_LIBFILE`:
   1 MB at `0x10300000` on `pico2`, 12 MB at `0x10400000` on `weact-rp2350`).
-
-Libraries remain tied to the normal cached and in-SRAM app paths: paged
-(`UNIX_CODE_PAGED`) apps are single-module and reject `.lib` imports, and
-overlay images are self-contained read-only code/rodata with no imports.
-Extending page-level paging/CRC manifests to library modules (with per-slot
-and fixed-VA `.unix_share` placement rules) remains future work; all
-non-paged apps retain full library/newlib support.
-
-The fixtures (`tests/rp2350-unix-mixt/libs/`): a cycle (`c1`, `c2`,
-`cpp3`), exceptions thrown in one library and caught in another (`cppeh`,
-`ehx`), an ordinary shared library linked with two apps (`shp`, used by `sa` and
-`sb`; upstream per-slot, app-linked on no-PSRAM), fixed-VA globally shared libraries (`shc`, used by `sb`, `cb` and
-`shx`, and `cppsh`), one that calls back into its app (`cbk`), libm (`m-arm.lib`,
-`m-riscv.lib`) and newlib. Details: `docs/libraries.md`.
-
-## 6.7 Building and Running Paged and Overlay Apps
-
-`tests/rp2350-unix-mixt/paged/` is the reference build for the no-PSRAM
-code-treatment layer. `app_elf_paged.ld` keeps the partial-link model of
-`app_elf.ld` with 4 KB function alignment (`SUBALIGN(4096)`, built with
-`-O2 -ffunction-sections -falign-functions=4096`) and a kept
-`.rodata.paged_align` so `.rodata` starts on a fresh page. `paged.c` defines
-`app_entry` directly and uses the `unix_api_t` table; `paged_main.c` is a
-normal libunix/crt0 app in the same layout; `overlay_main.c` reserves
-`.overlay_pages = 8` and calls `sys->overlay_load()` for overlays A and B,
-while `overlay_a.c`/`overlay_b.c` are read-only page-separated overlay
-images exporting `overlay_entry`.
-
-```sh
-make -C tests/rp2350-unix-mixt/paged all
-PAGED="$(pwd)/tests/rp2350-unix-mixt/paged"
-APPS="--app $PAGED/paged-arm.elf --app $PAGED/paged-riscv.elf \
-      --app $PAGED/paged-main-arm.elf --app $PAGED/paged-main-riscv.elf \
-      --app $PAGED/paged-overlay-arm.elf --app $PAGED/paged-overlay-riscv.elf \
-      --app $PAGED/paged-ovl-a-arm.elf --app $PAGED/paged-ovl-b-arm.elf \
-      --app $PAGED/paged-ovl-a-riscv.elf --app $PAGED/paged-ovl-b-riscv.elf"
-./shell.sh --root arm --test $APPS
-./shell.sh --root riscv --test $APPS
-# WeAct: add --board weact-rp2350
-```
-
-With `code_arena_kb = 64` the arena has 16 pages, so base + window must fit
-16 pages and each overlay must fit the reserved window; the A/B fixture uses
-5 base + 8 window = 13 pages, while base + A + B totals 21 logical pages
-(84 KB) and exceeds the arena at run time. Manual checks: `codetest` probes
-allocate/fault/page-in/free; `code info`, `code stats`, `code limit 4`,
-`code evict <pid> [page]`, `code reset`, `free` (SRAM Code Arena row) and
-`flash check` (paged/overlay bounds and per-page CRCs). With
-`code_arena_kb = 0` the runtime compiles out (`code`/`codetest` print a
-disabled message) and paged apps use the normal cache/loader path; with the
-arena enabled the paged path requires a usable Flash app cache.
-
-Expected board result with all ten fixtures seeded on both roots:
-`mux.py --test` 19/19 and `test-shell.py` 54/54 (52/52 with only the four
-base paged fixtures); host code-VMEM test `make -C tests/code-vmem test`
-reports 191 checks / 0 failed and the host portability gate 42/42. App
-author rules/troubleshooting are in `docs/new_app.md` §7.3/§14 and
-`docs/code_vmem_plain_english.md`.
 
 # 7. Pico 2 Performance Notes
 
@@ -883,15 +670,6 @@ PSRAM:
   SRAM working set go to SD; `mat-arm`/`mat-riscv` therefore run slower than
   on the upstream PSRAM board. `vtest` is reduced to 1 MiB, and the PIO
   4-bit SDIO option is rejected on the standard Pico 2 wiring.
-- **SRAM code-VMEM trade-off (no PSRAM):** the optional 64 KB SRAM code
-  arena is carved from `s_sram` and reduces the shared TLB/pool storage by
-  64 KB (current usable arena 160/128 KB `pico2` ARM/RV, 160/120 KB WeAct;
-  effective pools 96/64 and 96/56 KB). Paged RX pages start as trap stubs,
-  page in from Flash through 4 KB SRAM staging with per-page CRC-32 and
-  installed-byte verification, and then execute directly from zero-wait SRAM;
-  fixed `.rodata`/metadata pages stay resident and pinned; LRU eviction/refill
-  (`code limit N`) bounds resident RX pages. Ordinary Flash-XIP apps remain
-  the default when a bounded SRAM working set or overlays are unnecessary.
 - **Serial:** CMSIS-DAP probe serial at 115200; host tools bounce baud to
   reset the probe's UART ring buffer.
 
@@ -911,9 +689,8 @@ with `PICO2_NO_PSRAM=1`.
 | `docs/libraries.md` | Libraries: building them, finding and sharing them per slot, newlib, the fixtures |
 | `docs/cpp_apps_design.md` | The C++ runtime of apps on both roots and in the guest supervisors |
 | `docs/elf_combinations.md` | Every app/root combination (native, guest, C, C++) and what it needs |
-| `docs/psram_flash_apps_design.md` | Design record: apps in PSRAM, the flash code cache, the SRAM pool, plus active no-PSRAM code-VMEM SRAM arena layout |
-| `docs/code_vmem_plain_english.md` | Plain-English explanation of how code runs on Pico 2/WeAct: Flash XIP vs 64 KB SRAM paged code, CRC safety, eviction, overlays, guest sharing and fixture/test workflow |
-| `code-vmem-smmu.md` | Analysis/design and implementation status (§11): portable `tlb_smmu/code_vmem.c` core/state machine, host test, `code_arena_kb`, `UNIX_CODE_PAGED` Flash-backed path, Level-2A overlays/ABI v2, dynamic admission and remaining limits |
+| `docs/psram_flash_apps_design.md` | Design record: apps in PSRAM, the flash code cache, the SRAM pool |
+| `docs/big_code_and_data.md` | Plain-English explanation: code and libraries in flash (from the SD card), big data in VMEM, the `bigcpp` test and its Pico 2 benchmarks |
 
 # 9. Glossary
 
@@ -931,7 +708,7 @@ with `PICO2_NO_PSRAM=1`.
 - **`mux` / `RS` & `US`:** Framed serial multiplexing mode (`mux on`) wrapping per-app terminal traffic in ASCII Record Separator (`0x1E`) and Unit Separator (`0x1F`) bytes so up to 8 app windows plus the root shell share one 115200 UART line cleanly.
 - **`NOLOAD` / `.vram_bss`:** Linker-script section attribute placing multi-megabyte zero-initialized globals in the `0x60000000` virtual window without writing megabytes of zeroes into Flash or SRAM.
 - **OpenOCD & `RESCUE`:** Host flashing/debugging tool talking SWD through the probe. Passing `set RESCUE 1` triggers RP2350's hardware rescue reset so Arm debug ports are reachable even after running a RISC-V image.
-- **ET_REL (relocatable ELF object):** What `gcc -r` produces: sections, symbols and relocations, not yet at a fixed address. Every app is one; on the no-PSRAM profiles the OS places it and its needed libraries in a streamed flash extent (SRAM globals cache), or in one SRAM pool block on fallback, and fixes addresses at `exec`.
+- **ET_REL (relocatable ELF object):** What `gcc -r` produces: sections, symbols and relocations, not yet at a fixed address. Every app is one; on the no-PSRAM profiles the OS places it and its needed libraries in a streamed flash extent (SRAM globals cache) and fixes addresses at `exec`.
 - **PIO 4-bit SDIO:** Not supported on the standard Pico 2 wiring; the external microSD adapter uses SPI0 GPIO16-19 only (`--sdio` is rejected).
 - **POSIX `mmap` / `shm`:** Unix-style virtual-memory API (`tlb_mmap`, `tlb_vmalloc`, `tlb_shm_open`) giving processes isolated 27 MB mappings plus a 1 MB named shared-memory region at `0x61F00000` coherent across Arm and RISC-V.
 - **PSRAM & QMI:** The Pico 2 and WeAct RP2350B profiles have **no PSRAM**; this build sets `PICO2_NO_PSRAM=1`, so QMI PSRAM bring-up and PSRAM L2/table/heap/swap use are compiled out. The streamed flash app cache and `.lib` cache remain active on both profiles.
@@ -946,8 +723,3 @@ with `PICO2_NO_PSRAM=1`.
 - **VPN (Virtual Page Number):** Upper bits of a virtual address (`(va - 0x60000000) >> 12`), identifying one 4 KB page inside the 32 MB virtual window (`0..8191`, 13 bits).
 - **`vread` / `vwrite`:** Bulk syscalls copying a whole block (e.g. a 4 KB matrix row/tile) between VRAM and stack in one call, avoiding per-element traps.
 - **XIP (Execute-In-Place):** Executing code directly from external QSPI Flash (`0x10000000`, via RP2350's XIP cache), keeping SRAM free for frames and apps.
-- **Code-VMEM / SRAM code arena:** The opt-in executable demand-paging subsystem (`tlb_smmu/code_vmem.c`) for no-PSRAM boards: a fixed 64 KB executable SRAM arena (`code_arena_kb = 64` = 16 pages) carved from the top of `s_sram`, with dynamic per-owner spans, 16-byte page descriptors/state machine, trap-stub demand paging, per-page CRC integrity, LRU eviction and Level-2A overlay remapping. It is separate from the data VRAM/SMMU swap tiers and uses no PSRAM.
-- **Trap stub / code page state:** A 4 KB executable page initially filled with the ISA's faulting halfword (`0xDE00` ARM UDF, `0x0000` RISC-V illegal). Descriptor states are `FREE`, `STUBBED`, `LOADING`, `RESIDENT` and `FAULTED`; fixed pages are `PINNED`, RX pages may be evicted back to `STUBBED`. On fault, `code_vmem_fault()` returns `LOADED` only after reading/installing/verifying the page, `BUSY` for concurrent load, `REAL` for a genuine resident-page fault, or `NOT_OWNED`/`FAULTED` for a clean failure.
-- **Code page CRC-32 manifest:** The per-page checksum table stored at `page_crc_off` in a paged app/overlay's Flash `FK_APP` extent (`page_crc_count = span_pages`), verified before each page-in and by `flash check`; corruption is reported instead of executing bad code.
-- **`UNIX_CODE_PAGED` / `UNIX_CODE_OVERLAY` / `.overlay_pages`:** ABI v2 `.unix_needs` flags/field selecting the code-treated app, marking read-only overlay images, and reserving trailing pages of a paged app's span for an overlay window; direct `exec` of an overlay image is rejected.
-- **Level-2A overlay window / `sys_overlay_load()`:** A fixed trailing page range in a paged app's SRAM arena span; `sys_overlay_load(name)` (guest RPC `RV_RPC_OVERLAY_LOAD = 31`) links or reuses an overlay Flash `FK_APP` entry (`overlay = 1`, per-page CRCs), calls `code_vmem_remap_pages()`, installs/pins fixed pages and returns `overlay_entry` (fallback `app_entry`). Switching invalidates old overlay pointers; total logical code across overlay files can exceed the 16-page/64 KB arena while only base + one overlay occupies the span.

@@ -22,8 +22,8 @@
 </g>
 <g id="clust3" class="cluster">
 <title>cluster_sram</title>
-<path fill="#eff6ff" stroke="#3b82f6" d="M405,-202C405,-202 817,-202 817,-202 823,-202 829,-208 829,-214 829,-214 829,-326.26 829,-326.26 829,-332.26 823,-338.26 817,-338.26 817,-338.26 405,-338.26 405,-338.26 399,-338.26 393,-332.26 393,-326.26 393,-326.26 393,-214 393,-214 393,-208 399,-202 405,-202"/>
-<text xml:space="preserve" text-anchor="middle" x="611" y="-325.71" font-family="DejaVu Sans" font-size="9.00">SRAM 520 KB</text>
+<path fill="#eff6ff" stroke="#3b82f6" d="M409,-202C409,-202 817,-202 817,-202 823,-202 829,-208 829,-214 829,-214 829,-326.26 829,-326.26 829,-332.26 823,-338.26 817,-338.26 817,-338.26 409,-338.26 409,-338.26 403,-338.26 397,-332.26 397,-326.26 397,-326.26 397,-214 397,-214 397,-208 403,-202 409,-202"/>
+<text xml:space="preserve" text-anchor="middle" x="613" y="-325.71" font-family="DejaVu Sans" font-size="9.00">SRAM 520 KB</text>
 </g>
 <g id="clust4" class="cluster">
 <title>cluster_psram</title>
@@ -92,24 +92,24 @@
 <!-- tbl -->
 <g id="node5" class="node">
 <title>tbl</title>
-<path fill="#dbeafe" stroke="#5b6770" d="M629.16,-311.01C629.16,-311.01 412.83,-311.01 412.83,-311.01 406.83,-311.01 400.83,-305.01 400.83,-299.01 400.83,-299.01 400.83,-285.75 400.83,-285.75 400.83,-279.75 406.83,-273.75 412.83,-273.75 412.83,-273.75 629.16,-273.75 629.16,-273.75 635.16,-273.75 641.16,-279.75 641.16,-285.75 641.16,-285.75 641.16,-299.01 641.16,-299.01 641.16,-305.01 635.16,-311.01 629.16,-311.01"/>
-<text xml:space="preserve" text-anchor="middle" x="521" y="-300.06" font-family="DejaVu Sans" font-size="8.50">Process table 3/5 + s_sram (160/128 KB usable pico2,</text>
-<text xml:space="preserve" text-anchor="middle" x="521" y="-289.56" font-family="DejaVu Sans" font-size="8.50">160/120 KB WeAct) + 64 KB code arena</text>
-<text xml:space="preserve" text-anchor="middle" x="521" y="-279.06" font-family="DejaVu Sans" font-size="8.50">+ 24 KB cache globals</text>
+<path fill="#dbeafe" stroke="#5b6770" d="M628.91,-311.01C628.91,-311.01 417.08,-311.01 417.08,-311.01 411.08,-311.01 405.08,-305.01 405.08,-299.01 405.08,-299.01 405.08,-285.75 405.08,-285.75 405.08,-279.75 411.08,-273.75 417.08,-273.75 417.08,-273.75 628.91,-273.75 628.91,-273.75 634.91,-273.75 640.91,-279.75 640.91,-285.75 640.91,-285.75 640.91,-299.01 640.91,-299.01 640.91,-305.01 634.91,-311.01 628.91,-311.01"/>
+<text xml:space="preserve" text-anchor="middle" x="523" y="-300.06" font-family="DejaVu Sans" font-size="8.50">Process descriptors 3/5 + s_sram (224/192 KB pico2,</text>
+<text xml:space="preserve" text-anchor="middle" x="523" y="-289.56" font-family="DejaVu Sans" font-size="8.50">224/184 KB WeAct)</text>
+<text xml:space="preserve" text-anchor="middle" x="523" y="-279.06" font-family="DejaVu Sans" font-size="8.50">+ 24 KB cache globals</text>
 </g>
 <!-- frames -->
 <g id="node6" class="node">
 <title>frames</title>
-<path fill="#bfdbfe" stroke="#5b6770" d="M591.66,-246C591.66,-246 450.33,-246 450.33,-246 444.33,-246 438.33,-240 438.33,-234 438.33,-234 438.33,-222 438.33,-222 438.33,-216 444.33,-210 450.33,-210 450.33,-210 591.66,-210 591.66,-210 597.66,-210 603.66,-216 603.66,-222 603.66,-222 603.66,-234 603.66,-234 603.66,-240 597.66,-246 591.66,-246"/>
-<text xml:space="preserve" text-anchor="middle" x="521" y="-230.43" font-family="DejaVu Sans" font-size="8.50">SRAM frames (floor 64 KB;</text>
-<text xml:space="preserve" text-anchor="middle" x="521" y="-219.93" font-family="DejaVu Sans" font-size="8.50">up to 40/32 pico2, 40/30 WeAct idle)</text>
+<path fill="#bfdbfe" stroke="#5b6770" d="M593.66,-246C593.66,-246 452.33,-246 452.33,-246 446.33,-246 440.33,-240 440.33,-234 440.33,-234 440.33,-222 440.33,-222 440.33,-216 446.33,-210 452.33,-210 452.33,-210 593.66,-210 593.66,-210 599.66,-210 605.66,-216 605.66,-222 605.66,-222 605.66,-234 605.66,-234 605.66,-240 599.66,-246 593.66,-246"/>
+<text xml:space="preserve" text-anchor="middle" x="523" y="-230.43" font-family="DejaVu Sans" font-size="8.50">SRAM frames (floor 64 KB;</text>
+<text xml:space="preserve" text-anchor="middle" x="523" y="-219.93" font-family="DejaVu Sans" font-size="8.50">up to 40/32 pico2, 40/30 WeAct idle)</text>
 </g>
 <!-- tbl&#45;&gt;frames -->
 <g id="edge5" class="edge">
 <title>tbl&#45;&gt;frames</title>
-<path fill="none" stroke="#4a5560" stroke-width="1.1" d="M521,-273.34C521,-267.1 521,-260.01 521,-253.35"/>
-<polygon fill="#4a5560" stroke="#4a5560" stroke-width="1.1" points="522.93,-253.52 521,-248.02 519.08,-253.52 522.93,-253.52"/>
-<text xml:space="preserve" text-anchor="middle" x="528.5" y="-257.62" font-family="DejaVu Sans" font-size="7.50">trap</text>
+<path fill="none" stroke="#4a5560" stroke-width="1.1" d="M523,-273.34C523,-267.1 523,-260.01 523,-253.35"/>
+<polygon fill="#4a5560" stroke="#4a5560" stroke-width="1.1" points="524.93,-253.52 523,-248.02 521.08,-253.52 524.93,-253.52"/>
+<text xml:space="preserve" text-anchor="middle" x="530.5" y="-257.62" font-family="DejaVu Sans" font-size="7.50">trap</text>
 </g>
 <!-- pswap -->
 <g id="node12" class="node">
@@ -120,9 +120,9 @@
 <!-- frames&#45;&gt;pswap -->
 <g id="edge7" class="edge">
 <title>frames&#45;&gt;pswap</title>
-<path fill="none" stroke="#4a5560" stroke-width="1.1" stroke-dasharray="5,2" d="M526.32,-209.58C530.9,-194.58 537.55,-172.78 542.64,-156.11"/>
-<polygon fill="#4a5560" stroke="#4a5560" stroke-width="1.1" points="544.46,-156.73 544.23,-150.91 540.78,-155.6 544.46,-156.73"/>
-<text xml:space="preserve" text-anchor="middle" x="551.39" y="-186.88" font-family="DejaVu Sans" font-size="7.50">upstream</text>
+<path fill="none" stroke="#4a5560" stroke-width="1.1" stroke-dasharray="5,2" d="M527.95,-209.58C532.21,-194.58 538.41,-172.78 543.15,-156.11"/>
+<polygon fill="#4a5560" stroke="#4a5560" stroke-width="1.1" points="544.97,-156.73 544.62,-150.92 541.27,-155.68 544.97,-156.73"/>
+<text xml:space="preserve" text-anchor="middle" x="552.51" y="-186.88" font-family="DejaVu Sans" font-size="7.50">upstream</text>
 </g>
 <!-- sswap -->
 <g id="node14" class="node">
@@ -133,8 +133,8 @@
 <!-- frames&#45;&gt;sswap -->
 <g id="edge9" class="edge">
 <title>frames&#45;&gt;sswap</title>
-<path fill="none" stroke="#4a5560" stroke-width="1.1" stroke-dasharray="5,2" d="M493.93,-209.71C482.41,-201.01 469.85,-189.5 462,-176.25 440.21,-139.47 434.14,-89 432.51,-59.41"/>
-<polygon fill="#4a5560" stroke="#4a5560" stroke-width="1.1" points="434.44,-59.43 432.26,-54.02 430.59,-59.61 434.44,-59.43"/>
+<path fill="none" stroke="#4a5560" stroke-width="1.1" stroke-dasharray="5,2" d="M494.69,-209.66C482.87,-201.03 470.04,-189.58 462,-176.25 439.91,-139.65 433.93,-89.12 432.41,-59.47"/>
+<polygon fill="#4a5560" stroke="#4a5560" stroke-width="1.1" points="434.34,-59.48 432.18,-54.07 430.49,-59.65 434.34,-59.48"/>
 <text xml:space="preserve" text-anchor="middle" x="480" y="-128.75" font-family="DejaVu Sans" font-size="7.50">cold swap</text>
 </g>
 <!-- mmu -->

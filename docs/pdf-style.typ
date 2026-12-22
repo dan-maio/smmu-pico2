@@ -70,7 +70,7 @@
         ..(
           ("32 MB", "VRAM virtual window", "Software-emulated via Soft-TLB and two-level page tables"),
           ("1 / 12 MB", "Flash app store", "Pico 2 / WeAct stores; relocatable apps streamed once and run XIP"),
-          ("64 KB", "SRAM code arena", "Demand-paged code with per-page CRC manifests and overlay windows"),
+          ("1 GB", "SD swap partition", "Backs VMEM beyond the SRAM frames: big data lives in VMEM, code in flash"),
           ("4 / 16 MB", "QSPI Flash", "Pico 2 (RP2350A) and WeAct RP2350B no-PSRAM profiles"),
         ).map(((head, label, desc)) => {
           block(width: 100%, height: 38mm, fill: rgb("#FFFFFF").transparentize(93%), stroke: 0.5pt + rgb("#7FD2D7").transparentize(68%), radius: 2.5mm, inset: 6mm)[

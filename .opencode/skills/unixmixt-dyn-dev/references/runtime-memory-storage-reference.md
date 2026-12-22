@@ -17,7 +17,7 @@ Verified against current `tests/rp2350-unix-lite/main.cpp`,
   **48-table × 2 KB = 96 KB SRAM pool** (`g_l2_sram`; 32 tables for the
   32 MB window plus per-space L1/VMA tables). No PSRAM tables/pool.
 - VRAM access ~2 µs hit; **code never runs from VRAM**; code runs from
-  flash XIP or fallback SRAM. SRAM blocks cannot move/compact.
+  flash XIP only. SRAM blocks cannot move/compact.
 - Shared memory is the top 1 MB of VRAM: `0x61F00000`–`0x61FFFFFF`,
   ASID 0, up to 16 named segments, names <24 chars, trailing guard page;
   `shm` output/tests use `0x61f00000`.
@@ -38,18 +38,16 @@ Verified against current `tests/rp2350-unix-lite/main.cpp`,
   - RISC-V roots: `arm_sup.bin` ~19 KB (19,140 B pico2 / 19,148 B WeAct) in
     20 KB slot `0x2007A000`; mailbox `0x2007F000`; stack top `0x20080000`.
 - `pico2` ARM: µOS++ heap 32 KB + boot stack 8 KB in linker script;
-  `__StackTop` `0x20078680`, spare 14,720 B to `0x2007C000`.
-  `weact-rp2350` ARM: `__StackTop` `0x20079020`, spare 12,256 B.
-- `pico2` RISC-V: µOS++ heap 51,264 B (`0x2006D7C0`–`0x2007A000`; link
-  requires ≥46 KB). WeAct RISC-V heap 59,296 B
-  (`0x2006B860`–`0x2007A000`).
+  `__StackTop` `0x20077aa8`, spare 17,752 B to `0x2007C000`.
+  `weact-rp2350` ARM: `__StackTop` `0x20077b40`, spare 17,600 B.
+- `pico2` RISC-V: µOS++ heap 54,096 B (`0x2006ccb0`–`0x2007A000`; link
+  requires ≥46 KB). WeAct RISC-V heap 62,160 B
+  (`0x2006ad30`–`0x2007A000`).
 - **Shared SRAM arena** `s_sram`: `(frames_kb + pool_kb) × 1024` storage
-  (pico2 224/192 KB, WeAct 224/184 KB); top `code_arena_kb` = 64 KB is the
-  executable code-VMEM arena (16 pages, Flash-backed; static descriptors +
-  4 KB staging):
-  - `pico2`: usable TLB/pool arena 160 KB ARM / 128 KB RV (40 / 32 × 4 KB frames when pool empty).
-  - `weact-rp2350`: usable TLB/pool arena 160 KB ARM / 120 KB RV (40 / 30 frames).
-  - TLB floor `frames_min_kb` = 64 KB (16 frames); configured pool 160/128 KB (effective 96/64 KB with the 64 KB code arena) `pico2`,
+  (pico2 224/192 KB, WeAct 224/184 KB):
+  - `pico2`: 224 KB ARM / 192 KB RV (56 / 48 × 4 KB frames when the pool is empty).
+  - `weact-rp2350`: 224 KB ARM / 184 KB RV (56 / 46 frames).
+  - TLB floor `frames_min_kb` = 64 KB (16 frames); configured pool 160/128 KB  `pico2`,
     160/120 KB WeAct. Pool blocks lend/evict frames under blocks down to
     floor; block free returns frames. Frame consistency/poison checks in
     `free`.
@@ -60,9 +58,6 @@ Verified against current `tests/rp2350-unix-lite/main.cpp`,
   - Active streamed flash cache: app + ordinary library code in `FK_APP`
     flash extent; initial globals/lib_hdr in 24 KB SRAM cache-globals
     region; heap + main stack in SRAM pool block.
-  - Fallback / `UNIX_CODE_IN_SRAM`: code + libraries + globals + heap +
-    main stack in one SRAM pool block (file/library scratch sits above
-    data during load, then block shrinks).
   - Second-thread stack: separate pool block at `sys_thread_create`, freed
     at join (default 2 KB `pico2` / 3 KB WeAct).
   - Small (<8 KB) blocks allocate from top of pool, big blocks first-fit
@@ -87,10 +82,10 @@ Upstream PSRAM layout in old design docs is reference only.
 ### Flash
 
 - `pico2`: 4 MB at `0x10000000`–`0x103FFFFF`. Kernel image + 58 seeds ends
-  ARM `0x100f17a8`, RISC-V `0x10103f18`; `rv_sup_xip` slot
+  ARM `0x100ea838`, RISC-V `0x100fb9a8`; `rv_sup_xip` slot
   `0x102F0000`–`0x10300000`; app store 1 MB `0x10300000`–`0x103FFFFF`.
 - `weact-rp2350`: 16 MB `0x10000000`–`0x10FFFFFF`; kernel ends ARM
-  `0x100f250c`, RISC-V `0x10104bd8`; same `rv_sup_xip` slot; app store
+  `0x100eb310`, RISC-V `0x100fc4d8`; same `rv_sup_xip` slot; app store
   12 MB `0x10400000`–`0x10FFFFFF`.
 - App store layout: two 16 KB directory copies (253 usable entries × 64 B
   + superblock, per-sector CRC32), 4 KB extents, last 4 KB sector scratch.
@@ -157,8 +152,7 @@ Upstream PSRAM layout in old design docs is reference only.
 - No-PSRAM library behavior: raw `.lib` cached as `FK_LIBFILE`; ordinary
   libraries link with app into `FK_APP` extent; `.unix_share` self-contained
   units become global `FK_LIBSHARE` (code XIP + data template, mapped CoW
-  at fixed VA, `__unix_sys` at `0x61B00000`); fallback/`UNIX_CODE_IN_SRAM`
-  links app + libraries in one pool block.
+  at fixed VA, `__unix_sys` at `0x61B00000`).
 - C++ runtime in OS/supervisors: full libsupc++ + ARM EHABI unwinder (ARM
   root/`arm_sup`), full libsupc++ + libgcc DWARF unwinder (RISC-V root,
   `rv_sup` XIP at `0x102F0000`); per-thread/task exception state/heap;
@@ -170,38 +164,6 @@ Upstream PSRAM layout in old design docs is reference only.
   `sys_thread_create` returns -1; syscalls/VRAM traps via mailbox RPC to
   Core 0 `guest-proxy`; guest supervisor runs guest constructors/destructors
   and passes `lib_hdr_t`/unwind info from task slot.
-
-### Code-VMEM and Level-2A overlays
-
-- `code_arena_kb = 64` (16 × 4 KB SRAM pages) carved from top of `s_sram`;
-  portable core `tlb_smmu/code_vmem.c` + host test `tests/code-vmem` (191
-  checks incl. `code_vmem_remap_pages`).
-- `UNIX_CODE_PAGED` apps stream page-separated `.text`/`.rodata` into a
-  persistent Flash `FK_APP` extent (`paged=1`, format
-  `dyn-share-objhdr-v5`, per-page CRC-32 manifest verified on every page-in
-  and `flash check`), reuse cached `code_base` via
-  `code_vmem_alloc_span_at`, keep fixed RO pages resident/pinned, page in
-  RX/faulted pages through 4 KB SRAM `s_code_stage` (4 KB of SRAM arena
-  reserved), with LRU eviction/refill, BUSY retry, guest
-  `RV_RPC_CODE_FAULT`, and kill/exit cleanup.
-- Level-2A overlays: `UNIX_APP_NEEDS` v2 adds `.overlay_pages`; the base
-  paged app reserves that trailing window (fixtures: 5 base + 8 window
-  pages). Overlay ELFs are marked `UNIX_CODE_OVERLAY`, export
-  `overlay_entry`, and are self-contained read-only code/rodata (no
-  `.data`/`.bss`, no `.lib` imports) linked for the same window address.
-  `sys_overlay_load(name)`/`sys->overlay_load` or guest
-  `RV_RPC_OVERLAY_LOAD = 31` caches each overlay in its own Flash `FK_APP`
-  entry (`overlay=1`, same v5 per-page CRC format), swaps window pages
-  with `code_vmem_remap_pages` (clears old resident/pinned to trap stubs,
-  `CODE_VMEM_E_BUSY` on active conflict; old overlay pointers invalid),
-  and installs fixed pages. Guest overlay Flash writes park in the
-  supervisor RPC wait loop on `sup_halt_req` while Core 0 turns XIP off.
-  Store/boot/`flash check` validate overlay entries and
-  `span_pages + overlay_pages <= CODE_ARENA_PAGES`. Fixtures:
-  `paged-overlay-{arm,riscv}.elf` + `paged-ovl-{a,b}-{arm,riscv}.elf`
-  (8 pages each) in `tests/rp2350-unix-mixt/paged/`; A/B/A is 21 logical
-  pages (> 16-page arena). Build all ten fixture ELFs with
-  `make -C tests/rp2350-unix-mixt/paged all`, seed with `--app`.
 
 ## 5. Shell commands and diagnostics
 
@@ -234,16 +196,11 @@ Upstream PSRAM layout in old design docs is reference only.
   tests. Current gate: **42 passed, 0 failed**.
 - **Board validation (WeAct RP2350B):** all four images boot; `mux.py
   --test` **19/19**, `test-shell.py` **46/46** for `weact-arm`,
-  `weact-riscv`, `pico2-arm`, `pico2-riscv` with default 58 seeds; with
-  the four paged fixtures seeded **52/52**; with all ten paged+overlay
-  fixtures seeded **54/54**. `test-shell.py` checks frames `N/N` (40/40
-  ARM, 32/32 pico2 RV, 30/30 WeAct RV idle), SHM `0x61f00000`, `shm_cpp`,
+  `weact-riscv`, `pico2-arm`, `pico2-riscv` with default 58 seeds. `test-shell.py` checks frames `N/N` (56/56
+  ARM, 48/48 pico2 RV, 46/46 WeAct RV idle), SHM `0x61f00000`, `shm_cpp`,
   `shx` + 14 shared-library test apps, concurrent `cb`+`shx`, `vtest`,
-  line editing, paged fixture runs + LRU limit + paged kill, and overlay
-  A/B/A switching/cached reload; `--mat` adds 3 long solvers; optional
-  `huge` adds 2 checks when ELFs on card. The ten paged/overlay ELFs are
-  built with `make -C tests/rp2350-unix-mixt/paged all` and seeded with
-  `--app` (not in the default 58-file set).
+  line editing; `--mat` adds 3 long solvers; optional
+  `huge` adds 2 checks when ELFs on card.
 - Optional `huge` fixture: `tests/rp2350-unix-mixt/huge/` (8,000 functions
   + 32,768-word table; loaded ~306,944 B ARM / ~363,614 B RV; files
   587,388 B / 687,192 B); not default seeded; copy both ELFs to FAT32 root
@@ -257,9 +214,8 @@ Upstream PSRAM layout in old design docs is reference only.
 
 | Resource | Value |
 |---|---|
-| `pico2` arena / pool / frames idle | usable arena 160 KB ARM (40), 128 KB RV (32) + 64 KB code arena; configured pools 160/128 KB, effective 96/64 KB; floor 64 KB (16) |
-| WeAct arena / pool / frames idle | usable arena 160 KB ARM (40), 120 KB RV (30) + 64 KB code arena; configured pools 160/120 KB, effective 96/56 KB; floor 64 KB (16) |
-| Code-VMEM arena | `code_arena_kb = 64` (16 × 4 KB SRAM pages, base `s_sram + usable_arena`) | host test `tests/code-vmem` 191 checks; `UNIX_CODE_PAGED` Flash-backed pages + per-page CRC manifests (`dyn-share-objhdr-v5`); Level-2A overlays (`UNIX_CODE_OVERLAY`, `.overlay_pages`, `sys_overlay_load`, guest `RV_RPC_OVERLAY_LOAD = 31`, `code_vmem_remap_pages`, read-only overlay `FK_APP` entries); `codetest`/`code` commands |
+| `pico2` arena / pool / frames idle | arena 224 KB ARM (56), 192 KB RV (48); pools 160/128 KB; floor 64 KB (16) |
+| WeAct arena / pool / frames idle | arena 224 KB ARM (56), 184 KB RV (46); pools 160/120 KB; floor 64 KB (16) |
 | Page tables | 48 × 2 KB = 96 KB SRAM (32 window + L1/VMA) |
 | Processes / guest tasks | 3/3 pico2; 5/5 WeAct |
 | Default needs | 8/4/2 KB pico2; 12/6/3 KB WeAct; `uos_threads_per_proc` 1/2 |
@@ -267,5 +223,5 @@ Upstream PSRAM layout in old design docs is reference only.
 | VRAM | 32 MB: 27 MB general + 4 MB fixed shared-VA + 1 MB SHM |
 | Flash app store | pico2 1 MB `0x10300000` (data off); WeAct 12 MB `0x10400000` (data on) |
 | Seed set / limits | 58 files; app ≤ app-store size (1 MB/12 MB); `.lib` ≤1 MB; push ≤128/120 KB |
-| Image ends | pico2 `0x100f17a8`/`0x10103f18`; WeAct `0x100f250c`/`0x10104bd8` |
+| Image ends | pico2 `0x100ea838`/`0x100fb9a8`; WeAct `0x100eb310`/`0x100fc4d8` |
 | Supervisors | `rv_sup` 5,788 B @`0x2007C000`, `rv_sup_xip` 33,864 B @`0x102F0000`; `arm_sup` ~19 KB @`0x2007A000` |

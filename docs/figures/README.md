@@ -11,10 +11,10 @@ date: "21 December 2026"
 
 `make-figures.py` is a standard-library Python script that draws the SVG
 memory maps, virtual-address bit split, slot layouts and SD layout used by
-the documentation. The no-PSRAM tree also contains `make-app-workflow.py` and `make-app-workflow-detailed.py` for the larger load/link/run and app-workflow diagrams. The resulting `docs/figures/*.svg` files are
+the documentation. The no-PSRAM tree also contains `make-app-workflow.py` for the larger load/link/run and app-workflow diagrams. The resulting `docs/figures/*.svg` files are
 tracked and included by the Markdown documents. The Python scripts draw deterministic SVG figures for SRAM/Flash/PSRAM layouts, virtual-address splits, slot maps and app workflows using only the standard library; the generated SVGs are consumed by the Markdown documents.
 
-The current implementation files in this folder are `make-app-workflow-detailed.py`, `make-app-workflow.py`, `make-figures.py`. These are host-side build, documentation and provisioning helpers rather than code linked into the RP2350 firmware. They run during configure/build, documentation generation or card preparation, so a change here can affect every image or rendered page even though it never appears in a symbol table.
+The current implementation files in this folder are `make-app-workflow.py`, `make-figures.py`. These are host-side build, documentation and provisioning helpers rather than code linked into the RP2350 firmware. They run during configure/build, documentation generation or card preparation, so a change here can affect every image or rendered page even though it never appears in a symbol table.
 
 ## Why it exists
 
