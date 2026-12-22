@@ -78,6 +78,13 @@ make -C tests/rp2350-unix-mixt/host test     # apps/libraries on Linux
   over SWD (ARM: `mdw` on `rp2350.cm0`; RISC-V root: the Debug Module's
   system bus through `dap create ... -adiv6`, AP 0xa000, registers at
   0xd04/0xd0c), never through the UART.
+- The boot self-test is short on these boards (`PICO2_NO_PSRAM`): it ends,
+  then the board waits in the interactive shell. `s_pass` stops at **62 on
+  the ARM root, 61 on the RISC-V root** (the `rv_sup` flash check is
+  ARM-only), with `s_fail` 0: that is a complete pass, not a hang.
+  `g_current_check` holds the name of the last check; read it over SWD
+  before calling the board stuck. The full tests are the UART ones
+  (`./shell.sh --test`: `mux.py --test`, `test-shell.py`).
 - Take the user's reported results as given.
 - The OS must not depend on a probe being attached.
 

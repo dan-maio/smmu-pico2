@@ -51,4 +51,5 @@ tree          : clean | changed: <files>
 
 Then errors and warnings verbatim. End with: board tests are the user's
 (`./shell.sh --root arm --all`, `./shell.sh --root riscv --all`, `--test`;
-`--board weact-rp2350` for the WeAct).
+`--board weact-rp2350` for the WeAct). A complete boot self-test on these
+boards is 62 pass (ARM root) / 61 pass (RISC-V root), 0 fail, then the shell.
