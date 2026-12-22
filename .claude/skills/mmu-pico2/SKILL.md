@@ -1,0 +1,93 @@
+---
+name: mmu-pico2
+description: Facts, layout, build/test commands and working rules for mmu-pico2, the no-PSRAM port of the RP2350 software MMU (libtlb_smmu) and the RP2350-UnixMixt µOS++ OS for the Raspberry Pi Pico 2 and the WeAct RP2350B (ARM and RISC-V roots). Load before building, testing, changing code or docs, or doing git work in this repository.
+---
+
+# mmu-pico2 (Pico 2 / WeAct RP2350B, no PSRAM)
+
+One repository, one project tree at the root; stages are **branches**.
+It is the no-PSRAM sibling of `~/Downloads/cortex-m33/cortex-m33-pico2`
+(Waveshare RP2350-PiZero, 8 MB PSRAM): same OS and MMU, smaller memory
+map: no PSRAM, so the VRAM L2 tables, the swap tier and the 64 KB code arena
+live in SRAM / on the SD card.
+
+## Branches (each built on the previous one)
+
+| Branch | What it adds |
+|---|---|
+| `pico2-port` | the port: Pico 2 / WeAct profiles, no PSRAM |
+| `dyn-share-stream_reloc` | fixed-VA shared libraries, SCL streamed relocation |
+| `dyn-code-share-reloc` | code paging in a 64 KB SRAM code arena |
+| `main` | the latest stage (same as the last branch) |
+
+New work: branch from `main`. Remote: `origin` =
+`/home/dan/Downloads/GIT/pico2-mmu.git` (local, bare). Never push anywhere
+else; ask before `push` unless the user just asked for it.
+
+## Two boards, one source
+
+| | Pico 2 (default) | WeAct RP2350B |
+|---|---|---|
+| Parameters | `os_config.json` | `os_config-weact-rp2350.json` |
+| Presets / build folders | `arm`, `riscv` | `weact-arm`, `weact-riscv` |
+| Flash | 4 MB | 16 MB |
+| `shell.sh` | `--board pico2` | `--board weact-rp2350` |
+
+Probe: Raspberry Pi Debug Probe (CMSIS-DAP, 2e8a:000c). microSD on SPI0
+GPIO16-19 (12 MHz by default); UART0 GPIO0/1. Details:
+`BUILD_AND_TEST_COMMANDS.md`, `README-PICO2.md`.
+
+## Layout
+
+- `tlb_smmu/` — the software MMU (Soft-TLB, VMAs, swap, MPU/PMP trap +
+  instruction emulation, ports, `code_vmem.c`).
+- `tests/rp2350-unix-lite/main.cpp` — OS kernel/shell/loader/self-test
+  (very large; search, don't read whole).
+- `tests/rp2350-unix-mixt/` — apps, libraries, guest supervisor, board
+  test scripts (`mux.py`, `test-shell.py`), host tests (`host/`).
+- `tests/code-vmem/` — host test of the code-VMEM core.
+- `cmake/os-config.cmake` turns the JSON profile into `gen/os_config.h`.
+
+## Build
+
+```sh
+export PATH="$PWD/xpacks/.bin:$PATH"
+[ -f build/xpacks/@micro-os-plus/micro-os-plus-iii/CMakeLists.txt ] || scripts/clone-deps.sh
+for p in arm riscv weact-arm weact-riscv; do cmake --preset $p && cmake --build --preset $p; done
+```
+
+Build all four after a change to shared code. SRAM is the scarce resource
+here (no PSRAM): watch `region RAM overflowed` and the pool/frame budget.
+
+## Host tests (no board)
+
+```sh
+make -C tests/code-vmem test                 # 191 checks
+make -C tests/rp2350-unix-mixt/host test     # apps/libraries on Linux
+```
+
+## Board tests: the user runs them
+
+- Never open the serial port (`/dev/ttyACM*`); the terminal is the user's.
+- Don't flash or run `shell.sh`, `mux.py`, `test-shell.py`, `xfer.py`,
+  `term.py` unless the user asks for a board test in this conversation.
+  Normally ask them to run `./shell.sh --root arm --all` /
+  `./shell.sh --root riscv --all` (and `--test`) and paste the output.
+- When asked to test on the board yourself: build as `shell.sh` does,
+  flash with OpenOCD, and read the self-test counters `s_pass`/`s_fail`
+  over SWD (ARM: `mdw` on `rp2350.cm0`; RISC-V root: the Debug Module's
+  system bus through `dap create ... -adiv6`, AP 0xa000, registers at
+  0xd04/0xd0c), never through the UART.
+- Take the user's reported results as given.
+- The OS must not depend on a probe being attached.
+
+## Tests, docs, rules
+
+- Smart tests: deterministic, faults injected in software, every case swept
+  (`check(cond, "text")` in the boot self-test). Update the check counts in
+  the docs when adding checks.
+- After changing a `.md`: `sh docs/build-pdf.sh`, then keep only the PDFs
+  whose source changed (`git checkout --` the rest, and `docs/figures`).
+- Analyse before changing; don't guess; ask when unclear. Explain plainly.
+- Commits end with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
+- Stop only processes you started; temporary files outside the tree.
