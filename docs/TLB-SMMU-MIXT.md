@@ -74,11 +74,11 @@ running:
 |---|---|---|
 | Raspberry Pi Pico 2 (RP2350A) | RP2350A (2 sockets × {Cortex-M33, Hazard3}), 520 KB SRAM, 4 MB flash, no PSRAM | The target |
 | microSD card (SPI0 adapter) | MBR partition 1 = **FAT32** (apps and files); partition 2 = **1 GB raw swap** (optional) | Apps live on partition 1; virtual memory pages out to partition 2; pins GPIO16 MISO, GPIO17 CS, GPIO18 SCK, GPIO19 MOSI |
-| CMSIS-DAP probe (Raspberry Pi Debug Probe or XV-Link `0416:5951`) | SWD debug probe **and** a USB serial bridge | OpenOCD flashes through it; **`/dev/ttyACMx` is its serial bridge**, wired to the board's UART0 (GPIO0 TX, GPIO1 RX, 115200 8N1) |
+| CMSIS-DAP probe (Raspberry Pi Debug Probe `2e8a:000c`, the one `shell.sh` uses) | SWD debug probe **and** a USB serial bridge | OpenOCD flashes through it; **`/dev/ttyACMx` is its serial bridge**, wired to the board's UART0 (GPIO0 TX, GPIO1 RX, 115200 8N1) |
 | GPIO25 LED | Lights only while the SD card is being read or written | A quick visual "swap is working" signal |
 
 **Important:** `/dev/ttyACM0` (or `/dev/ttyACM1` after replug; `shell.sh`
-auto-detects it via `/dev/serial/by-id/*CMSIS-DAP*` or `*XV-Link*`) belongs to the probe. While
+auto-detects it via `/dev/serial/by-id/*Raspberry_Pi_Debug_Probe*`) belongs to the probe. While
 OpenOCD keeps the probe busy (for example during `run.sh`, Section 6.3), a
 terminal on `/dev/ttyACMx` shows nothing, although the board is printing.
 `shell.sh` releases the probe after flashing, and `term.py`/`mux.py`/`xfer.py`
@@ -846,7 +846,7 @@ shortened boot from ~40 s to ~6 s on that board), we uncovered and fixed a subtl
 - **Immediate `FATAL:` detection** (`mux.py`): if the board prints a `FATAL:`
   boot error, `mux.py` prints it and exits immediately instead of waiting 300 s.
 - **Automatic probe device discovery** (`shell.sh`): resolves
-  `/dev/serial/by-id/*CMSIS-DAP*` or `*XV-Link*` automatically (or accepts `--dev /dev/ttyACMx` /
+  `/dev/serial/by-id/*Raspberry_Pi_Debug_Probe*` (the probe it flashes with) automatically (or accepts `--dev /dev/ttyACMx` /
   `DEV=...`), so `ttyACM0` → `ttyACM1` renumbering works seamlessly.
 
 **Tip for third-party terminals (`tio`, `minicom`, `screen`):** If an external
@@ -891,7 +891,7 @@ All commands use the CMSIS-DAP probe and the RP2350 target script:
 
 ```sh
 OCD=xpacks/.bin/openocd             # the xPack OpenOCD (package.json)
-COMMON='-f interface/cmsis-dap.cfg -c "cmsis-dap vid_pid 0x0416 0x5951"
+COMMON='-f interface/cmsis-dap.cfg -c "cmsis-dap vid_pid 0x2e8a 0x000c"
         -c "adapter speed 2000" -c "set FLASHSIZE 0x400000"
         -c "gdb port disabled" -c "telnet port disabled" -c "tcl port disabled"'
 ```
@@ -1302,7 +1302,7 @@ VMEM (SRAM frames, then the SD swap partition), worked on in blocks with
 | An app's thread call returns `-1` | it runs as a guest | threads exist only for native apps |
 | `--sdio` rejected | standard Pico 2 has external microSD on SPI0 GPIO16-19 only | use default `--spi`/SPI0; enable 1-bit SPI0 adapter wiring |
 | UART output lags by ~1 KB or stops mid-line until Enter is pressed | XV-Link (`0416:5951`) internal 1 KB CDC-ACM ring buffer overflowed while `/dev/ttyACMx` was closed (Section 6.5.8) | fixed automatically in `mux.py`, `term.py`, and `xfer.py` (`9600 -> 115200` `SET_LINE_CODING` bounce on open + 2 s startup pause in `main.cpp`); for external tools like `tio`, run `stty -F /dev/ttyACMx 9600 && stty -F /dev/ttyACMx 115200` |
-| `/dev/ttyACM0` changed to `ttyACM1`/`ttyACM2` after replug | previous terminal suspended (`Ctrl-Z`) or USB re-enumerated (Section 6.5.8) | quit terminals with `Ctrl-C`/`Ctrl-]` (never `Ctrl-Z`); `shell.sh` auto-detects both `*CMSIS-DAP*` and `*XV-Link*` |
+| `/dev/ttyACM0` changed to `ttyACM1`/`ttyACM2` after replug | previous terminal suspended (`Ctrl-Z`) or USB re-enumerated (Section 6.5.8) | quit terminals with `Ctrl-C`/`Ctrl-]` (never `Ctrl-Z`); `shell.sh` finds the new name via `/dev/serial/by-id/*Raspberry_Pi_Debug_Probe*` |
 | App prints `cpu=0` only | light app, or Core 1 is a guest right now | `arch` shows whether Core 1 is online |
 
 # 10. Where Everything Is

@@ -309,8 +309,8 @@ channels are completely decoupled from CPU count:
   `115200`. All host tools (`mux.py`, `term.py`, `xfer.py`) automatically
   bounce **`9600 → 115200`** on open to force `SET_LINE_CODING` and reset the
   probe to 0-byte lag, `main.cpp` pauses 2 s before printing in `INTERACTIVE_SHELL=ON`
-  builds, and `shell.sh` auto-detects `/dev/serial/by-id/*XV-Link*` or
-  `/dev/serial/by-id/*CMSIS-DAP*` (Raspberry Pi Debug Probe).
+  builds, and `shell.sh` auto-detects
+  `/dev/serial/by-id/*Raspberry_Pi_Debug_Probe*` (the probe it flashes with).
 
 # 5. Building, Flashing & OpenOCD Workflow
 
@@ -332,8 +332,8 @@ scripts/clone-deps.sh                # once: fetch µOS++ (Section 5.3)
 ## 5.2 How OpenOCD Safely Flashes Both ARM and RISC-V Images
 
 Switching between ARM and RISC-V firmware uses a **two-step OpenOCD sequence**
-through the XV-Link CMSIS-DAP probe (`0416:5951`, SWD 2 MHz, `FLASHSIZE
-0x400000`, executed automatically by `shell.sh`):
+through the Raspberry Pi Debug Probe (CMSIS-DAP `2e8a:000c`, SWD 2 MHz,
+`FLASHSIZE 0x400000`, `0x1000000` on WeAct, executed automatically by `shell.sh`):
 
 ```sh
 # Step 1: Hardware rescue reset (works even if board is running RISC-V)
@@ -697,7 +697,7 @@ with `PICO2_NO_PSRAM=1`.
 - **`ARCHSEL`:** RP2350 register (`0x40120158`) that chooses whether each of the two CPU sockets boots as Arm Cortex-M33 (`0`) or Hazard3 RISC-V (`1`) at its next reset; live state is read from `ARCHSEL_STATUS` (`0x4012015C`).
 - **ASID (Address Space ID):** A 16-bit tag identifying a process's private virtual address space (`0` = global kernel/SHM, `1..65535` = private app). Lets both cores keep cached TLB entries across context switches without flushing.
 - **Clock-LRU:** The page-replacement algorithm that picks which resident SRAM arena frame to evict to swap when all frames are full, scanning frames in a ring and giving recently accessed pages a "second chance."
-- **CMSIS-DAP probe (Raspberry Pi Debug Probe / XV-Link):** USB debug probe providing SWD flashing/debugging and a USB-to-UART serial bridge (`/dev/ttyACMx`). `shell.sh` auto-detects both.
+- **CMSIS-DAP probe (Raspberry Pi Debug Probe / XV-Link):** USB debug probe providing SWD flashing/debugging and a USB-to-UART serial bridge (`/dev/ttyACMx`). `shell.sh` uses only the Raspberry Pi Debug Probe (`2e8a:000c`): OpenOCD is pinned to it and the serial port is found via `/dev/serial/by-id/*Raspberry_Pi_Debug_Probe*`.
 - **DMA (Direct Memory Access):** RP2350 hardware engine (`0x50000000`); the Pico 2 port does not use PSRAM DMA for swap (no PSRAM).
 - **FAT32 (Partition 1):** Standard file-system partition on the microSD card storing the seeded `.ELF` apps, user files, and logs (`ls`, `cat`, `write`, `rm`, `--push`, `--pull`).
 - **Guest Supervisor:** A small resident monitor (`rv_sup.bin`, 5,788 B / 5.5 KB, `rv_sup_xip.bin` 33,864 B, or `arm_sup.bin`, ~19 KB (19,140 B `pico2` / 19,148 B WeAct) with the C++ runtime of ARM guests) loaded into top SRAM when Core 1 switches to the opposite ISA; it runs guest apps cooperatively and forwards their syscalls and VRAM traps through the shared `0x2007F000` mailbox.

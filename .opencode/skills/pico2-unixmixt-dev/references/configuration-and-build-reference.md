@@ -262,8 +262,8 @@ ISA flags:
   pools = 128 KB pico2 / 120 KB WeAct; board RX may return its own limit).
 - Root aliases: `arm|ARM`, `riscv|rv|RV32`; board aliases:
   `pico2|PICO2*|pico2-rp2350`, `weact-rp2350|weact|WEACT*|rp2350b`.
-- `shell.sh` auto-detects `DEV` from `/dev/serial/by-id/*XV-Link*` or
-  `*CMSIS-DAP*`, then `/dev/ttyACM*`, else `/dev/ttyACM0`; `--push FILE
+- `shell.sh` auto-detects `DEV` from `/dev/serial/by-id/*Raspberry_Pi_Debug_Probe*`
+  (OpenOCD is pinned to that probe, `2e8a:000c`), then `/dev/ttyACM*`, else `/dev/ttyACM0`; `--push FILE
   [REMOTE]` breaks into attach mode after transfer; `--pull`/`--cmd` exec
   `xfer.py`; `--app` resolves relative paths from the caller's directory.
 - Host tools in `tests/rp2350-unix-mixt/`:

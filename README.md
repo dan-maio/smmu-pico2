@@ -116,7 +116,7 @@ this folder.
 | `git` | cloning µOS++ (Section 4) |
 | `cmake` ≥ 3.25, `ninja` | building (Section 6) |
 | `python3` | `cmake/seed-apps.py`, and the host tools `mux.py`, `xfer.py`, `term.py` |
-| a CMSIS-DAP probe (Raspberry Pi Debug Probe `2e8a:000c` or XV-Link `0416:5951`) on the board's SWD and UART0 | flashing, and the serial terminal |
+| the Raspberry Pi Debug Probe (CMSIS-DAP, `2e8a:000c`: `shell.sh` uses only that one) on the board's SWD and UART0 | flashing, and the serial terminal |
 
 The compilers and OpenOCD are **not** taken from the system: xpm installs
 them (Section 3).

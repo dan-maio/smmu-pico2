@@ -546,7 +546,8 @@ globals, app store 1 MB `0x10300000` (pico2, data files off) or 12 MB
 # 6. How to run and test
 
 `shell.sh` builds/flashes/talks to the board (serial port auto-detected via
-`/dev/serial/by-id/*CMSIS-DAP*` or `*XV-Link*`; default `/dev/ttyACM0`).
+`/dev/serial/by-id/*Raspberry_Pi_Debug_Probe*`; default `/dev/ttyACM0`;
+OpenOCD pinned to that probe, `2e8a:000c`).
 Board default profile `pico2`; select WeAct with `--board weact-rp2350`.
 
 ```sh

@@ -58,7 +58,8 @@ PATH="$XP_BIN:$PATH"
 export PATH
 
 if [ -z "${DEV:-}" ]; then
-  DEV=$(ls /dev/serial/by-id/*XV-Link* /dev/serial/by-id/*CMSIS-DAP* 2>/dev/null | head -n 1 || true)
+  # The Raspberry Pi Debug Probe (2e8a:000c), the one OpenOCD uses below.
+  DEV=$(ls /dev/serial/by-id/*Raspberry_Pi_Debug_Probe* 2>/dev/null | head -n 1 || true)
   [ -n "$DEV" ] || DEV=$(ls /dev/ttyACM* 2>/dev/null | head -n 1 || true)
   [ -n "$DEV" ] || DEV=/dev/ttyACM0
 fi
@@ -253,13 +254,13 @@ if [ "$MODE" = "flash" ]; then
     # ARM or RISC-V). As there, a RISC-V image takes the Cortex-M33 debug
     # ports away after the reset and OpenOCD exits 1: success is the halt.
     "$OPENOCD" \
-      -f interface/cmsis-dap.cfg \
+      -f interface/cmsis-dap.cfg -c "cmsis-dap vid_pid 0x2e8a 0x000c" \
       -c "adapter speed 2000" -c "set FLASHSIZE ${FLASH_SIZE}" \
       -c "set RESCUE 1" -c "gdb port disabled" -c "telnet port disabled" -c "tcl port disabled" \
       -f target/rp2350.cfg -c "init; shutdown" >/dev/null 2>&1 || true
     OCD_LOG="${TMPDIR:-/tmp}/rp2350-reset.$$.log"
     "$OPENOCD" \
-      -f interface/cmsis-dap.cfg \
+      -f interface/cmsis-dap.cfg -c "cmsis-dap vid_pid 0x2e8a 0x000c" \
       -c "adapter speed 2000" -c "set FLASHSIZE ${FLASH_SIZE}" \
       -c "set USE_CORE { cm0 cm1 }" -c "set USE_SMP 0" \
       -c "gdb port disabled" -c "telnet port disabled" -c "tcl port disabled" \
@@ -281,7 +282,7 @@ if [ "$MODE" = "flash" ]; then
     # Step 1: Rescue reset brings RP2350 cleanly into ARM bootrom regardless of
     #         whether the board was previously running ARM or Hazard3 RISC-V!
     "$OPENOCD" \
-      -f interface/cmsis-dap.cfg \
+      -f interface/cmsis-dap.cfg -c "cmsis-dap vid_pid 0x2e8a 0x000c" \
       -c "adapter speed 2000" -c "set FLASHSIZE ${FLASH_SIZE}" \
       -c "set RESCUE 1" -c "gdb port disabled" -c "telnet port disabled" -c "tcl port disabled" \
       -f target/rp2350.cfg -c "init; shutdown" >/dev/null 2>&1 || true
@@ -294,7 +295,7 @@ if [ "$MODE" = "flash" ]; then
     # was flashed and is running.
     OCD_LOG="${TMPDIR:-/tmp}/rp2350-flash.$$.log"
     "$OPENOCD" \
-      -f interface/cmsis-dap.cfg \
+      -f interface/cmsis-dap.cfg -c "cmsis-dap vid_pid 0x2e8a 0x000c" \
       -c "adapter speed 2000" -c "set FLASHSIZE ${FLASH_SIZE}" \
       -c "set USE_CORE { cm0 cm1 }" -c "set USE_SMP 0" \
       -c "gdb port disabled" -c "telnet port disabled" -c "tcl port disabled" \

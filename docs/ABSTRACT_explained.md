@@ -900,8 +900,8 @@ channels are completely decoupled from CPU count:
 All host tools (`mux.py`, `term.py`, `xfer.py`) automatically
   bounce **`9600 → 115200`** on open to force `SET_LINE_CODING` and reset the
   probe to 0-byte lag, `main.cpp` pauses 2 s before printing in `INTERACTIVE_SHELL=ON`
-  builds, and `shell.sh` auto-detects `/dev/serial/by-id/*XV-Link*` or
-  `/dev/serial/by-id/*CMSIS-DAP*` (Raspberry Pi Debug Probe).
+  builds, and `shell.sh` auto-detects
+  `/dev/serial/by-id/*Raspberry_Pi_Debug_Probe*` (the probe it flashes with).
 
 *Codebase involved:*
 
@@ -943,8 +943,8 @@ scripts/clone-deps.sh                # once: fetch µOS++ (Section 5.3)
 ## 5.2 How OpenOCD Safely Flashes Both ARM and RISC-V Images
 
 Switching between ARM and RISC-V firmware uses a **two-step OpenOCD sequence**
-through the XV-Link CMSIS-DAP probe (`0416:5951`, SWD 2 MHz, `FLASHSIZE
-0x400000`, executed automatically by `shell.sh`):
+through the Raspberry Pi Debug Probe (CMSIS-DAP `2e8a:000c`, SWD 2 MHz,
+`FLASHSIZE 0x400000`, `0x1000000` on WeAct, executed automatically by `shell.sh`):
 
 *Codebase involved:*
 
@@ -1736,7 +1736,7 @@ with `PICO2_NO_PSRAM=1`.
 
 *Explanation: Pages have a referenced/accessed bit; the clock hand sweeps the resident arena frames, clearing bits and skipping recently used pages until it finds an unreferenced victim to evict.*
 
-- **CMSIS-DAP probe (Raspberry Pi Debug Probe / XV-Link):** USB debug probe providing SWD flashing/debugging and a USB-to-UART serial bridge (`/dev/ttyACMx`). `shell.sh` auto-detects both.
+- **CMSIS-DAP probe (Raspberry Pi Debug Probe / XV-Link):** USB debug probe providing SWD flashing/debugging and a USB-to-UART serial bridge (`/dev/ttyACMx`). `shell.sh` uses only the Raspberry Pi Debug Probe (`2e8a:000c`): OpenOCD is pinned to it and the serial port is found via `/dev/serial/by-id/*Raspberry_Pi_Debug_Probe*`.
 
 *Codebase involved:*
 
