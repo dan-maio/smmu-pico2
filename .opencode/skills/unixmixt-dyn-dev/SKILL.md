@@ -82,14 +82,14 @@ sections; use their *as implemented* / *Implemented* notes.
   (56/48 × 4 KB frames idle), TLB floor 64 KB (16 frames); 48 page tables
   = 96 KB; 32 MB VRAM window; fixed shared-VA data window 4 MB
   `0x61B00000`–`0x61EFFFFF`; SHM at `0x61F00000` (1 MB); image ends ARM
-  `0x100ea838`, RV `0x100fb9a8`; ARM spare 17,752 B; RV heap 54,096 B
+  `0x100f0e64`, RV `0x10102268`; ARM spare 17,680 B; RV heap 54,096 B
   (link assert ≥46 KB).
 - **weact-rp2350:** 16 MB flash; app store **12 MB at `0x10400000`**,
   `flash_app_cache=1`, `flash_data_files=1`, `flash_libfile_cache=1`,
   `flash_cache_globals_kb=24`; 5 processes / 5 guest tasks; defaults
   12/6/3 KB; `uos_threads_per_proc=2`; configured pools 160 KB ARM / 120 KB RISC-V ;
   arena 160 KB ARM / 120 KB RV (56/46 frames); same 48 tables/32 MB window;
-  image ends ARM `0x100eb310`, RV `0x100fc4d8`; ARM spare 17,600 B; RV heap
+  image ends ARM `0x100f197c`, RV `0x10102da8`; ARM spare 17,528 B; RV heap
   62,160 B.
 - **No hardware MMU:** `libtlb_smmu` traps the 32 MB window
   `0x60000000`–`0x61FFFFFF` via MPU (ARM)/PMP (RISC-V) and emulates
@@ -172,10 +172,10 @@ sections; use their *as implemented* / *Implemented* notes.
 
 - Source changes alter embedded seed arrays and can move image ends.
   Rebuild all four presets; update every current address/count doc/figure.
-- Default `APPS=all` seeds **58 files**: 14 built-in apps (7 × 2 ISAs) +
-  6 mat/smp_mat solvers + 2 `shm_cpp` apps + 14 shared-library test apps
-  (`sa`, `sb`, `sh-cppsh`, `cb`, `shx`, `myl`, `pc` × 2) + 22 `.lib`
-  fixtures (11/ISA). `README.TXT` is separate. Optional `huge` fixture is
+- Default `APPS=all` seeds **64 files**: 14 built-in apps (7 × 2 ISAs) +
+  6 mat/smp_mat solvers + 2 `shm_cpp` apps + 16 shared-library test apps
+  (`sa`, `sb`, `sh-cppsh`, `cb`, `shx`, `myl`, `pc`, `alt` × 2) + 26 `.lib`
+  fixtures (13/ISA). `README.TXT` is separate. Optional `huge` fixture is
   **not** seeded: 8,000 functions + 32,768-word table; loaded ~306,944 B
   ARM / ~363,614 B RV; files 587,388 B / 687,192 B; build with
   `make -C tests/rp2350-unix-mixt/huge`; copy both ELFs to FAT32 root with
@@ -227,7 +227,7 @@ cmake --preset riscv       && cmake --build --preset riscv -j4
 cmake --preset weact-arm   && cmake --build --preset weact-arm -j4
 cmake --preset weact-riscv && cmake --build --preset weact-riscv -j4
 
-# host-Linux portability gate (42 passed / 0 failed)
+# host-Linux portability gate (43 passed / 0 failed)
 make -C tests/rp2350-unix-mixt/host test
 
 # board tests (user runs hardware unless authorized; WeAct = default test board)

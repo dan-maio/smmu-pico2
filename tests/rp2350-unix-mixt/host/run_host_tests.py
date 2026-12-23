@@ -6,7 +6,6 @@ Exit status is 0 only when all checks pass.
 """
 
 import argparse
-import os
 import pathlib
 import shutil
 import signal
@@ -357,6 +356,7 @@ def main():
     for name in ("myl", "pc", "cyc", "eh", "sh", "sa", "sb", "cb", "shx", "nl"):
         record(run(bin_dir, run_dir, name, expect_rc=0,
                    markers=("0 check(s) failed",)))
+    record(run(bin_dir, run_dir, "alt", expect_rc=1, markers=("alt_id = 1",)))
 
     print(f"\nHost tests: {npass} passed, {nfail} failed")
     return 1 if nfail else 0

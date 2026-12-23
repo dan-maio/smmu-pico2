@@ -111,7 +111,7 @@ tests/rp2350-unix-mixt/
                                 smp_mat_clean.c, smp_mat_cpp.cpp
   libs/                         shared-library sources + test app sources
   root-rv/                      RISC-V root linker script unix_rv.ld + include/
-  calc/, oper/, tpc/, tpc-split/, cppdemo/, cppeh/, big/, fmap/, insram/, uosapi/,
+  calc/, oper/, tpc/, tpc-split/, cppdemo/, cppeh/, big/, fmap/, uosapi/,
   huge/                         standalone example apps with own Makefiles (huge
                                 is the optional streamed-relocation fixture)
   host/                         Linux portability gate (Makefile, run_host_tests.py,
@@ -188,7 +188,7 @@ the image's own flags and are placed in SRAM by the root linker script
 - `src/ports/rp2350_uos_smp.cpp` / `rp2350_uos_smp_rv.cpp`: board port hooks
   (SIO spinlock 31, per-thread `tlb_space_t` lookup from µOS++ current
   thread, Core 1 guest switching hooks, SD/PSRAM swap wiring); ARM
-  `UsageFault_Handler` calls the weak `tlb_usagefault_hook`, and
+  `UsageFault_Handler` reports the fault (`fault_report`), and
   `tlb_mpu.c` enables `SHCSR.USGFAULTENA` on every core.
 - `src/ports/flash_rp2350.cpp`: RP2350 flash writer with XIP off/park.
 
@@ -227,7 +227,7 @@ the single unwinder).
   use `unix.h` and `UNIX_APP_NEEDS`.
 - **Shared-library test suite** (`tests/rp2350-unix-mixt/libs/`): `.lib`
   fixtures (`shp`, `shq`, `shc`, `cppsh`, `cbk`, `fmif`, `myl1`, `myl2`,
-  `prov`, `cons`, `m`) and test apps (`sa`, `sb`, `sh-cppsh`, `cb`, `shx`,
+  `prov`, `cons`, `m`, `alt1`, `alt2`) and test apps (`sa`, `sb`, `sh-cppsh`, `cb`, `shx`,
   `myl`, `pc`). `.lib` files are relocatable shared libraries; libunix/libgcc
   symbols are localized by `gen-lib-loc.py` so only the library's own
   globals are exported.
@@ -430,8 +430,8 @@ Profile summary:
 | Flash app cache / data files / libfile cache | 1 / 0 / 1 | 1 / 1 / 1 |
 | SRAM cache globals | 24 KB | 24 KB |
 | Fixed shared-VA data window | 4 MB at `0x61B00000`–`0x61EFFFFF` | 4 MB at `0x61B00000`–`0x61EFFFFF` |
-| Default seeded files | 58 | 58 |
-| Image end (58 seeds) ARM / RISC-V | `0x100ea838` / `0x100fb9a8` | `0x100eb310` / `0x100fc4d8` |
+| Default seeded files | 64 | 64 |
+| Image end (64 seeds) ARM / RISC-V | `0x100f0e64` / `0x10102268` | `0x100f197c` / `0x10102da8` |
 
 The link checks in `unix.ld` / `unix_rv.ld` enforce that the kernel image
 ends below `app_store_base`, that `.rv_sup_xip` fits before the app store,

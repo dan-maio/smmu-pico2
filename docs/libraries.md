@@ -4,7 +4,7 @@ subtitle: "Build rules, symbols, loading, shared units, tests and limits for Pic
 date: "22 December 2026"
 ---
 
-> **Board profiles note:** This tree builds two no-PSRAM profiles from the same source and the selected JSON: **`pico2`** (default; standard Raspberry Pi Pico 2, RP2350A, 520 KB SRAM, 4 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config.json`) and **`weact-rp2350`** (WeAct RP2350B, 520 KB SRAM, 16 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config-weact-rp2350.json`). Both use microSD on **SPI0 GPIO16-19 (12 MHz)**; PSRAM-dependent features (PSRAM app area, PSRAM fast swap tier, PSRAM heap, PSRAM library windows) are **disabled** by `PICO2_NO_PSRAM=1`. Both profiles enable the **streamed flash app cache** (`flash_app_cache=1`, SCL patch 0007; code/exports in flash XIP, globals in the 24 KB SRAM cache-globals region) and the **FK_LIBFILE `.lib` cache**; `weact-rp2350` also enables **flash data files** (`flash put`, `sys_flash_map`/`mmap`) in its 12 MB app store at `0x10400000`, while `pico2` keeps data files disabled and uses its 1 MB app store at `0x10300000` for app/unit/libfile entries. Both have a **32 MB VRAM window** with **48 SRAM 2 KB page tables (96 KB)**, SHM at `0x61F00000` (1 MB) and the 4 MB fixed shared-library data window at `0x61B00000`–`0x61EFFFFF`. Both share one SRAM arena between TLB frames and the process pool with a 64 KB TLB floor (`frames_min_kb=64`). Unless stated otherwise, numbers below are the `pico2` profile: `max_procs = 3`, defaults 8 KB main stack / 4 KB heap / 2 KB thread stack, SRAM configured pools 160 KB ARM / 128 KB RISC-V, TLB/pool arena 224 KB ARM / 192 KB RISC-V (56 / 48 × 4 KB frames when the pool is empty), 58 seeded files (`APPS=all`; `--all` adds `bigcpp` and its libraries: 66). The `weact-rp2350` profile has `max_procs = 5`, defaults 12/6/3 KB, `uos_threads_per_proc = 2`, SRAM configured pools 160 KB ARM / 120 KB RISC-V, TLB/pool arena 224 KB ARM / 184 KB RISC-V (56 / 46 × 4 KB frames when the pool is empty), 16 MB Flash, and a 12 MB app store at `0x10400000`; 58 seeded files (`APPS=all`; `--all` adds `bigcpp` and its libraries: 66). Default 58-seed image ends: `pico2` ARM `0x100ea838`, RISC-V `0x100fb9a8`; `weact-rp2350` ARM `0x100eb310`, RISC-V `0x100fc4d8`; the workspace all-ten-fixture (68-seeded-file) build ends at `0x10138ed4` (pico2 ARM) / `0x1014b738` (pico2 RISC-V); `rv_sup_xip` is in a 64 KB slot at `0x102F0000`. See [`README-PICO2.md`](../README-PICO2.md) for the full profile summary. Build with `cmake --preset weact-arm` / `weact-riscv` or `./shell.sh --board weact-rp2350 --root arm|riscv`.
+> **Board profiles note:** This tree builds two no-PSRAM profiles from the same source and the selected JSON: **`pico2`** (default; standard Raspberry Pi Pico 2, RP2350A, 520 KB SRAM, 4 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config.json`) and **`weact-rp2350`** (WeAct RP2350B, 520 KB SRAM, 16 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config-weact-rp2350.json`). Both use microSD on **SPI0 GPIO16-19 (12 MHz)**; PSRAM-dependent features (PSRAM app area, PSRAM fast swap tier, PSRAM heap, PSRAM library windows) are **disabled** by `PICO2_NO_PSRAM=1`. Both profiles enable the **streamed flash app cache** (`flash_app_cache=1`, SCL patch 0007; code/exports in flash XIP, globals in the 24 KB SRAM cache-globals region) and the **FK_LIBFILE `.lib` cache**; `weact-rp2350` also enables **flash data files** (`flash put`, `sys_flash_map`/`mmap`) in its 12 MB app store at `0x10400000`, while `pico2` keeps data files disabled and uses its 1 MB app store at `0x10300000` for app/unit/libfile entries. Both have a **32 MB VRAM window** with **48 SRAM 2 KB page tables (96 KB)**, SHM at `0x61F00000` (1 MB) and the 4 MB fixed shared-library data window at `0x61B00000`–`0x61EFFFFF`. Both share one SRAM arena between TLB frames and the process pool with a 64 KB TLB floor (`frames_min_kb=64`). Unless stated otherwise, numbers below are the `pico2` profile: `max_procs = 3`, defaults 8 KB main stack / 4 KB heap / 2 KB thread stack, SRAM configured pools 160 KB ARM / 128 KB RISC-V, TLB/pool arena 224 KB ARM / 192 KB RISC-V (56 / 48 × 4 KB frames when the pool is empty), 64 seeded files (`APPS=all`; `--all` adds `bigcpp` and its libraries: 72). The `weact-rp2350` profile has `max_procs = 5`, defaults 12/6/3 KB, `uos_threads_per_proc = 2`, SRAM configured pools 160 KB ARM / 120 KB RISC-V, TLB/pool arena 224 KB ARM / 184 KB RISC-V (56 / 46 × 4 KB frames when the pool is empty), 16 MB Flash, and a 12 MB app store at `0x10400000`; 64 seeded files (`APPS=all`; `--all` adds `bigcpp` and its libraries: 72). Default 64-seed image ends: `pico2` ARM `0x100f0e64`, RISC-V `0x10102268`; `weact-rp2350` ARM `0x100f197c`, RISC-V `0x10102da8`; the workspace all-ten-fixture (68-seeded-file) build ends at `0x10138ed4` (pico2 ARM) / `0x1014b738` (pico2 RISC-V); `rv_sup_xip` is in a 64 KB slot at `0x102F0000`. See [`README-PICO2.md`](../README-PICO2.md) for the full profile summary. Build with `cmake --preset weact-arm` / `weact-riscv` or `./shell.sh --board weact-rp2350 --root arm|riscv`.
 
 # Libraries (.lib files)
 
@@ -401,6 +401,30 @@ looked up: a call inside a library stays inside it.
    file defines is left to the linker, which names it (`unresolved
    import: ...`).
 
+### Choosing a library at exec: `exec -l`
+
+`exec -l LIB [-l LIB2]... APP [args]` puts the named library files first:
+when two files define the same name, the one given with `-l` answers (the
+first `-l` before the second). The other imports are found as usual. For
+example, with `alt1-arm.lib` and `alt2-arm.lib` on the card (both define
+`alt_id`):
+
+```text
+exec -l alt2-arm.lib alt-arm.elf     # linked with alt2: returns 2
+exec -l alt1-arm.lib alt-arm.elf     # linked with alt1: returns 1
+exec alt-arm.elf                     # the first file on the card answers
+```
+
+- `LIB` is a library file of the app's ISA on the card; it is used from
+  its flash copy when there is one. A name that is not there (or of the
+  other ISA) refuses the exec; a file the app does not need is reported
+  (`-l 'X': 'APP' does not use it`) and the exec goes on.
+- The flash copy of the app is keyed on the `-l` list: `exec -l alt2 ...`
+  again is a hit, while `exec` without `-l` (or with another list) links
+  a new copy, which replaces the old one of that app.
+- The choice is made at exec, nothing is rebuilt: the app and the
+  libraries are the same files.
+
 ### Shared or per app
 
 The closure is a graph: library A → B when A imports a name B defines.
@@ -714,11 +738,12 @@ The shared-library tests (`libs/shared`, `libs/cbk`, this project's):
 | `shq` | both | C++, imports from `shp` (shared → shared) |
 | `shc` | both | C, a global initialised to 7 (fresh in each process); carries `.unix_share`, so one global fixed-VA entry per ISA |
 | `cbk` | both | imports `app_cb`, `app_tag` from the app and `shc_sum` from `shc`: linked with its app |
+| `alt1`, `alt2` | both | the same function `alt_id`, returning 1 and 2: `exec -l` chooses one |
 | `libc-arm.lib`, `libc-riscv.lib` | both | newlib-nano ("newlib: libc-arm.lib, libc-riscv.lib") |
 
 The Pico 2 default seeds the fixtures needed by `sa`, `sb`, `sh-cppsh`,
 `cb`, `myl-fmif-myl1-myl2` and `pc-prov-cons` (both ISAs): `shp`, `shq`,
-`shc`, `cppsh`, `cbk`, `fmif`, `myl1`, `myl2`, `prov`, `cons`, `m` — 11 `.lib`
+`shc`, `cppsh`, `cbk`, `fmif`, `myl1`, `myl2`, `prov`, `cons`, `m`, `alt1`, `alt2` — 11 `.lib`
 files per ISA (22 total), plus 12 test app `.elf` files. The full upstream
 fixture set (including `c1`, `c2`, `cpp3`, `cppeh`, `ehx`, `m`, `libc`) is
 built by the upstream Makefile and not seeded by default here.
@@ -737,6 +762,7 @@ The test apps (`check.h`: each returns its number of failed checks):
 | `cb-arm.elf`, `-riscv.elf` | `cb.c` (cbk, shc) | 4 |
 | `shx-arm.elf`, `-riscv.elf` | `shx.c` (fixed-VA shc address, per-process state) | 4 |
 | `nl-arm.elf`, `-riscv.elf` | `nl.c` (libc-ISA.lib) | 8 |
+| `alt-arm.elf`, `-riscv.elf` | `alt.c` (alt1 or alt2): returns `alt_id ()`, not a check count | 7 in the self-test ("exec -l") |
 
 The expected values come from the sources, in each app's call order: they
 were checked by building the same sources for the PC and running them. On

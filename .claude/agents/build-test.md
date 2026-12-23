@@ -50,5 +50,5 @@ tree          : clean | changed: <files>
 
 Then errors and warnings verbatim. End with: board tests are the user's
 (`./shell.sh --root arm --all`, `./shell.sh --root riscv --all`, `--test`;
-`--board weact-rp2350` for the WeAct). A complete boot self-test on the Pico 2 with `--all` is 74 / 0 (ARM
-root) / 73 / 0 (RISC-V root), then the shell.
+`--board weact-rp2350` for the WeAct). A complete boot self-test on the Pico 2 with `--all` is 87 / 0 (ARM
+root) / 86 / 0 (RISC-V root), then the shell.

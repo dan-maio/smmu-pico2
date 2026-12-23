@@ -51,10 +51,9 @@ JSON before copying).
 `psram_flash_apps_design.md` retain upstream PSRAM analysis; mark it clearly
 and never let upstream values (`0x6F000000`, 15 MB, 256 MB, 92 files,
 `max_procs=6`, `rv_sup_xip@0x103F0000`, etc.) appear as current profile
-facts. Generated doc PDFs (`docs/*.pdf`, `README.pdf`, `summary.pdf`,
-`PIC.pdf`, `example.pdf`, `execution_steps.pdf`) are not tracked in git; do
-not accidentally commit them. Only `BUILD_AND_TEST_COMMANDS.pdf` is tracked
-and must be regenerated when its Markdown changes.
+facts. Every `.md` has a tracked PDF next to it: after `sh docs/build-pdf.sh`
+commit the PDFs whose Markdown changed and restore the others
+(`git checkout -- X.pdf`).
 
 ## 2. Source of truth for numbers and addresses
 
@@ -79,26 +78,26 @@ and must be regenerated when its Markdown changes.
      (56/48 × 4 KB frames idle; floor 64 KB); 48 page tables = 96 KB;
      32 MB window, fixed shared-VA data window 4 MB
      `0x61B00000`–`0x61EFFFFF`, SHM at `0x61F00000`; image ends ARM
-     `0x100ea838`, RV `0x100fb9a8`; ARM spare 17,752 B; RV heap 54,096 B
+     `0x100f0e64`, RV `0x10102268`; ARM spare 17,680 B; RV heap 54,096 B
      (link assert ≥46 KB).
    - `weact-rp2350`: 16 MB flash, app store 12 MB at `0x10400000`,
      `flash_app_cache=1`, `flash_data_files=1`, `flash_libfile_cache=1`,
      `flash_cache_globals_kb=24`; 5 processes / 5 guest tasks; defaults
      12/6/3 KB; `uos_threads_per_proc=2`; configured pools 160/120 KB ; arena
      160 KB ARM / 120 KB RV (56/46 frames); same 48 tables/32 MB window;
-     image ends ARM `0x100eb310`, RV `0x100fc4d8`; ARM spare 17,600 B;
+     image ends ARM `0x100f197c`, RV `0x10102da8`; ARM spare 17,528 B;
      RV heap 62,160 B.
    - Both: 520 KB SRAM, no PSRAM, microSD SPI0 GPIO16–19 @12 MHz, UART0
      GPIO0/1, LED GPIO25, `PICO2_NO_PSRAM=1`; `rv_sup.bin` 5,788 B at
      `0x2007C000`, `rv_sup_xip.bin` 33,864 B at `0x102F0000` (ARM roots),
      `arm_sup.bin` ~19 KB (19,140 B `pico2` / 19,148 B WeAct) at
      `0x2007A000` (20 KB slot), mailbox `0x2007F000`, stack top `0x20080000`.
-   - Seed set (`APPS=all`, default): 58 files = 14 built-in apps (7 × 2
-     ISAs) + 6 mat/smp_mat solvers + 2 `shm_cpp` apps + 14 shared-library
-     test apps (`sa`, `sb`, `sh-cppsh`, `cb`, `shx`, `myl`, `pc` × 2 ISAs)
-     + 22 `.lib` fixtures (11 per ISA); `README.TXT` separate.
+   - Seed set (`APPS=all`, default): 64 files = 14 built-in apps (7 × 2
+     ISAs) + 6 mat/smp_mat solvers + 2 `shm_cpp` apps + 16 shared-library
+     test apps (`sa`, `sb`, `sh-cppsh`, `cb`, `shx`, `myl`, `pc`, `alt` × 2 ISAs)
+     + 26 `.lib` fixtures (13 per ISA); `README.TXT` separate.
    - Optional `huge` fixture (`tests/rp2350-unix-mixt/huge/`) is NOT in the
-     58-file seed: 8,000 functions + 32,768-word table; loaded ~306,944 B
+     64-file seed: 8,000 functions + 32,768-word table; loaded ~306,944 B
      ARM / ~363,614 B RISC-V; files 587,388 B / 687,192 B. Build with
      `make -C tests/rp2350-unix-mixt/huge`; put on board by copying both
      ELFs to FAT32 Partition 1 root with a card reader or seeding with
@@ -106,7 +105,7 @@ and must be regenerated when its Markdown changes.
      120 KB WeAct. `test-shell.py` runs both optional checks only when
      `huge-arm.elf` is present on the card; the Linux host gate always runs
      the portable host `huge` binary.
-   - Host gate: 42 passed / 0 failed (includes `huge`; includes `shm_cpp`,
+   - Host gate: 43 passed / 0 failed (includes `huge`; includes `shm_cpp`,
      solvers, library fixtures/test apps).
    - Board validation on WeAct RP2350B: all four profile/root images boot;
      `mux.py --test` 19/19 and `test-shell.py` 46/46 default
@@ -142,9 +141,8 @@ and must be regenerated when its Markdown changes.
      `execution_steps_figures/*.svg` need direct sync);
    - inspect `git diff` for generated figures/layout overflow.
 4. Regenerate PDFs using `docs/build-pdf.sh` or the same pandoc/Typst
-   options. Commit only the tracked `BUILD_AND_TEST_COMMANDS.pdf`; other
-   generated PDFs are untracked history and must not be staged accidentally.
-   Check pages/text with `pdfinfo`/`pdftotext` when updating the tracked PDF.
+   options. Commit the PDFs whose Markdown changed; restore the
+   others. Check pages/text with `pdfinfo`/`pdftotext`.
 5. Check text diff:
    `git diff --check -- '*.md' '*.sh' '*.py' '*.c' '*.cpp' '*.h' '*.cmake' '*.dot' Makefile`
    — do **not** run `git diff --check` across binary PDFs/PNGs.
@@ -155,7 +153,7 @@ and must be regenerated when its Markdown changes.
 
 ```sh
 make -C tests/rp2350-unix-mixt/host          # build apps, .so fixtures, test apps
-make -C tests/rp2350-unix-mixt/host test     # run full gate (42 passed / 0 failed)
+make -C tests/rp2350-unix-mixt/host test     # run full gate (43 passed / 0 failed)
 ```
 - `host/unix_host.h` maps libunix: guard `#ifdef __linux__` →
   `host/unix_host.h`, `#else` → `unix.h`; host shim provides pthreads,
@@ -178,7 +176,7 @@ cmake --preset weact-riscv && cmake --build --preset weact-riscv -j4
 ```
 - Optional full standalone/lib build: `make -C tests/rp2350-unix-mixt/huge`,
   `make -C tests/rp2350-unix-mixt/libs`, etc; `shell.sh --all` seeds from
-  CMake built-ins (the 58-file set).
+  CMake built-ins (the 64-file set).
 - Inspect images with `xpacks/.bin/{arm-none-eabi,riscv-none-elf}-size`,
   `readelf`, `nm`, map files; check `__flash_image_end` and `rv_sup_xip` fit
   below `app_store_base` / linker asserts.

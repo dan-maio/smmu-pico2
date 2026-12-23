@@ -327,7 +327,7 @@ set (LIBS_INCLUDES "${LIBS_DIR}" "${LIBS_DIR}/include"
     "${LIBS_DIR}/libcppsh/include")
 file (GLOB_RECURSE LIBS_DEPS "${LIBS_DIR}/*.h" "${LIBS_DIR}/*.hpp")
 set (LIB_CXX_FIXTURES shp shq cppsh)
-set (LIB_C_FIXTURES fmif myl1 myl2 prov cons shc cbk)
+set (LIB_C_FIXTURES fmif myl1 myl2 prov cons shc cbk alt1 alt2)
 set (SRC_fmif "${LIBS_DIR}/fmiface/fmiface.c")
 set (SRC_myl1 "${LIBS_DIR}/mylib1/mylib1.c")
 set (SRC_myl2 "${LIBS_DIR}/mylib2/mylib2.c")
@@ -335,6 +335,8 @@ set (SRC_prov "${LIBS_DIR}/libprov/libprov.c")
 set (SRC_cons "${LIBS_DIR}/libcons/libcons.c")
 set (SRC_shc "${LIBS_DIR}/shared/shc.c")
 set (SRC_cbk "${LIBS_DIR}/cbk/cbk.c")
+set (SRC_alt1 "${LIBS_DIR}/alt/alt1.c") # alt1, alt2: the same alt_id (), for exec -l
+set (SRC_alt2 "${LIBS_DIR}/alt/alt2.c")
 set (SRC_shp "${LIBS_DIR}/shared/shp.cpp")
 set (SRC_shq "${LIBS_DIR}/shared/shq.cpp")
 set (SRC_cppsh "${LIBS_DIR}/libcppsh/src/cppsh-api.cpp"
@@ -355,7 +357,9 @@ set (LIB_TEST_APPS
   sb_arm:sb-arm:ARM:CXX:sb.cpp
   sb_riscv:sb-riscv:RV:CXX:sb.cpp
   shx_arm:shx-arm:ARM:C:shx.c
-  shx_riscv:shx-riscv:RV:C:shx.c)
+  shx_riscv:shx-riscv:RV:C:shx.c
+  alt_arm:alt-arm:ARM:C:alt.c
+  alt_riscv:alt-riscv:RV:C:alt.c)
 
 # APPS: which of them go into the image and onto the SD card. "all" (the
 # default), "none", or names like "hello-arm mat-riscv.elf" (spaces or

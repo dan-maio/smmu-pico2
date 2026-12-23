@@ -52,12 +52,12 @@ undefined symbols.
 | SRAM pools / cache globals | 160/128 KB pico2, 160/120 KB WeAct; 24 KB SRAM cache-globals region; 32 KB swap bitmap |
 | PSRAM | **none** (`PICO2_NO_PSRAM=1`); PSRAM keys retained only for validation |
 | Flash app store | `pico2`: 1 MB at `0x10300000`–`0x103FFFFF` (streamed app cache, `.lib` cache, shared units; data files off); WeAct: 12 MB at `0x10400000`–`0x10FFFFFF` (plus data files on) |
-| Seeded files (`--all`) | **58 files**: 14 built-in apps + 6 mat/smp_mat solvers + 2 `shm_cpp` apps + 14 shared-library test apps + 22 `.lib` fixtures (11/ISA); `README.TXT` separate |
-| Kernel image ends (58 seeds) | `pico2` ARM `0x100ea838`, RV `0x100fb9a8`; WeAct ARM `0x100eb310`, RV `0x100fc4d8`; `rv_sup_xip` at `0x102F0000` (64 KB slot) |
-| Link headroom | `pico2` ARM spare 17,752 B (`__StackTop` `0x20077aa8`), RV heap 54,096 B (assert ≥46 KB); WeAct ARM 17,600 B (`0x20077b40`), RV heap 62,160 B |
+| Seeded files (`--all`) | **64 files**: 14 built-in apps + 6 mat/smp_mat solvers + 2 `shm_cpp` apps + 16 shared-library test apps + 26 `.lib` fixtures (13/ISA); `README.TXT` separate |
+| Kernel image ends (64 seeds) | `pico2` ARM `0x100f0e64`, RV `0x10102268`; WeAct ARM `0x100f197c`, RV `0x10102da8`; `rv_sup_xip` at `0x102F0000` (64 KB slot) |
+| Link headroom | `pico2` ARM spare 17,680 B (`__StackTop` `0x20077af0`), RV heap 54,096 B (assert ≥46 KB); WeAct ARM 17,528 B (`0x20077b88`), RV heap 62,160 B |
 | `rv_sup` / `arm_sup` | `rv_sup.bin` 5,788 B SRAM at `0x2007C000`; `rv_sup_xip.bin` 33,864 B at `0x102F0000`; `arm_sup.bin` ~19 KB (19,140 B pico2 / 19,148 B WeAct) at `0x2007A000` (20 KB slot) |
-| Host portability gate | 42 passed, 0 failed (includes the `huge` fixture) |
-| Board validation (WeAct) | all four profile/root images boot; `mux.py --test` 19/19, `test-shell.py` 46/46 each (`weact-arm`, `weact-riscv`, `pico2-arm`, `pico2-riscv`, default 58 seeds) |
+| Host portability gate | 43 passed, 0 failed (includes the `huge` fixture) |
+| Board validation (WeAct) | all four profile/root images boot; `mux.py --test` 19/19, `test-shell.py` 46/46 each (`weact-arm`, `weact-riscv`, `pico2-arm`, `pico2-riscv`, default 64 seeds) |
 | SCL stream patch | `patches/SCL-shared-new/0007-reloc-streamed-split-set.patch`; `MAX_SECTIONS = 64` |
 | Large-app fixture (`huge`) | `tests/rp2350-unix-mixt/huge/`: 8,000 functions + 32,768-word table; loaded ~306,944 B ARM / ~363,614 B RV; files 587,388 B / 687,192 B; **not in default seed** (build with `make`, copy both ELFs to FAT32 or seed with `--app`; `--push` cannot transfer them; `test-shell.py` runs both only if `huge-arm.elf` is on card) |
 
@@ -278,9 +278,9 @@ in its own address space and fresh `s_base = 7`.
 The `FK_APP` cache entry for an app whose shared units are all
 `FK_LIBSHARE` is global (`slot = 0`) because the library entry is not tied
 to a slot; the app's own globals live in its 24 KB SRAM cache block on
-no-PSRAM (upstream PSRAM Cache Data). As before, only one instance of the
-same cached app runs from its flash entry at a time; a second concurrent
-instance falls back to the normal loader (SRAM pool block on no-PSRAM). The shared library entry itself remains common. The
+no-PSRAM (upstream PSRAM Cache Data). Only one instance of the same cached
+app runs from its flash entry at a time; a second concurrent instance gets
+its own flash copy. The shared library entry itself remains common. The
 `FK_LIBSHARE` entry stays pinned while any live process references it, so
 `lib rm` or eviction does not remove the code/template while an app still
 maps it.
@@ -437,12 +437,12 @@ PSRAM only), `FK_LIBSHARE` (global fixed-VA).
   XIP-off sector (up to ~81 ms sector erase measured) and can lose typed
   UART input. Cached code executes XIP from flash (slower on an XIP-cache
   miss than SRAM) and cannot execute from VRAM.
-- **Validation:** host gate 42/42 (with `bigcpp`); Pico 2 (4 MB) boot
-  self-test with `--all` (66 files): ARM 74 / 0, RISC-V 73 / 0, including
+- **Validation:** host gate 43/43 (with `bigcpp`); Pico 2 (4 MB) boot
+  self-test with `--all` (72 files): ARM 87 / 0, RISC-V 86 / 0, including
   `bigcpp` native and guest (`docs/big_code_and_data.md`). Before the
   code-in-flash change: WeAct RP2350B all four profile/root
   images boot and pass `mux.py --test` 19/19 and `test-shell.py` 46/46
-  (default 58 seeds, so without `huge` on the card). Optional `huge`
+  (default 64 seeds, so without `huge` on the card). Optional `huge`
   fixture source/ELF can be built with `make -C tests/rp2350-unix-mixt/huge`;
   it is not default seeded and no board pass with `huge` is recorded in the
   default 44-check runs. `test-shell.py` runs both optional `huge` checks
@@ -454,7 +454,8 @@ PSRAM only), `FK_LIBSHARE` (global fixed-VA).
 
 ![exec and shared-library flow](docs/figures/shlib-flow.svg){width=100%}
 
-1. **`exec APP.ELF [args]`** (shell command or `spawn`): choose a free
+1. **`exec [-l LIB]... APP.ELF [args]`** (shell command or `spawn`; `-l`:
+   the library files searched first, `docs/libraries.md`): choose a free
    process slot (`max_procs` 3 `pico2` / 5 WeAct); open the `.elf` as a FAT
    stream source (no whole-file RAM copy on the cache path); read
    `.unix_needs` (`UNIX_APP_NEEDS`) for stack/heap/thread-stack/flags.
@@ -527,12 +528,11 @@ Run the host-Linux portability/logic gate (apps, libraries, shims):
 
 ```sh
 make -C tests/rp2350-unix-mixt/host test
-# expected: Host tests: 42 passed, 0 failed
+# expected: Host tests: 43 passed, 0 failed
 ```
 
 Regenerate docs figures/PDFs if docs change (`docs/build-pdf.sh`; commit
-tracked `BUILD_AND_TEST_COMMANDS.pdf` only; other generated PDFs are
-untracked).
+the PDFs whose Markdown changed, restore the others).
 
 Configuration lives in `os_config.json` (`pico2`) and
 `os_config-weact-rp2350.json` (WeAct), read by `cmake/os-config.cmake`,
@@ -563,7 +563,7 @@ Board default profile `pico2`; select WeAct with `--board weact-rp2350`.
 # Attach tests to an already-running board without reflashing
 ./shell.sh --test
 
-# Flash/run with the default 58 seeded files
+# Flash/run with the default 64 seeded files
 ./shell.sh --board weact-rp2350 --root arm --all
 ./shell.sh --board weact-rp2350 --root riscv --all
 
@@ -579,7 +579,7 @@ Board default profile `pico2`; select WeAct with `--board weact-rp2350`.
 # the largest free SRAM-pool block: cap 128 KB pico2 / 120 KB WeAct)
 ./shell.sh --push tests/rp2350-unix-mixt/libs/shx-arm.elf
 
-# Optional huge fixture (NOT in the default 58-file seed): build it, then
+# Optional huge fixture (NOT in the default 64-file seed): build it, then
 # either copy both ELFs to the FAT32 card root with a card reader or embed
 # with --app (reflash; changes image ends). --push cannot transfer them.
 make -C tests/rp2350-unix-mixt/huge
@@ -630,12 +630,12 @@ The next `exec` prints the fixed-VA link line and creates a new global
 ## Current verification status (19 December 2026)
 
 - Local builds: all four presets (`arm`, `riscv`, `weact-arm`,
-  `weact-riscv`) build; host portability gate `42 passed / 0 failed`; host
+  `weact-riscv`) build; host portability gate `43 passed / 0 failed`; host
   stream tests compare the streamed loader byte-for-byte with the RAM split
   loader on ARM/RISC-V, ARM exidx, data and `huge` fixtures.
 - WeAct RP2350B board validation: all four profile/root images boot and pass
   both suites (`mux.py --test` 19/19; `test-shell.py` 46/46 each; default
-  58 seeds, no `huge` on card). Standard 4 MB Pico 2 hardware not separately
+  64 seeds, no `huge` on card). Standard 4 MB Pico 2 hardware not separately
   re-run; `pico2` profile exercised on the same WeAct wiring.
 - Optional `huge` fixture: built by `make -C tests/rp2350-unix-mixt/huge`
   (8,000 functions / 32,768 table words; ~306,944 B ARM / ~363,614 B RV

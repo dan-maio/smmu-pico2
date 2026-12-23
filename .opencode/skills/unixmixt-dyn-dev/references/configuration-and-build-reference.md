@@ -86,8 +86,8 @@ uppercase defines in `<build>/gen/os_config.h` and decimal `CFG_<KEY>`.
   ≥4 KB when app cache is on without PSRAM.
 - Linker asserts: kernel image end ≤ `app_store_base`; ARM `.rv_sup_xip` at
   `0x102F0000` fits before app store; RISC-V µOS++ heap ≥46 KB.
-- Current image ends (default 58 seeds): `pico2` ARM `0x100ea838`, RV
-  `0x100fb9a8`; `weact-rp2350` ARM `0x100eb310`, RV `0x100fc4d8`.
+- Current image ends (default 64 seeds): `pico2` ARM `0x100f0e64`, RV
+  `0x10102268`; `weact-rp2350` ARM `0x100f197c`, RV `0x10102da8`.
   `rv_sup_xip` slot `0x102F0000`–`0x10300000`.
 
 ## 4. CMake options (`CMakeLists.txt`)
@@ -132,7 +132,7 @@ ISA flags:
 
 - `gen/os_config.h`: profile/derived defines.
 - `gen/seed_apps.h` (ARM) / `gen/seed_apps_rv.h` (RV): supervisor arrays,
-  58 seeded file arrays, `g_seed_apps[]`, `SEED_NAPPS 58u`.
+  64 seeded file arrays, `g_seed_apps[]`, `SEED_NAPPS 64u`.
 - `gen/uos_exports.S`: sorted µOS++ export table.
 - `apps/*.ELF`, `apps/*.LIB`, `apps/rv_sup.bin`, `apps/rv_sup_xip.bin`,
   `apps/arm_sup.bin`, `apps/loc-*.txt`, `apps/rv_sup_fde/`,
@@ -144,8 +144,8 @@ ISA flags:
   RV. `rv_sup.bin` 5,788 B at `0x2007C000` (8 KB slot; entry `0x2007C200`),
   `rv_sup_xip.bin` 33,864 B at `0x102F0000`; `arm_sup.bin` ~19 KB (19,140 B
   pico2 / 19,148 B WeAct) at `0x2007A000` (20 KB slot); mailbox
-  `0x2007F000`; guest stack top `0x20080000`. ARM spare 17,752 B (`pico2`,
-  `__StackTop 0x20077aa8`) / 17,600 B (WeAct, `0x20077b40`); RV µOS++ heap
+  `0x2007F000`; guest stack top `0x20080000`. ARM spare 17,680 B (`pico2`,
+  `__StackTop 0x20077af0`) / 17,528 B (WeAct, `0x20077b88`); RV µOS++ heap
   54,096 B (pico2, `0x2006ccb0`–`0x2007A000`) / 62,160 B (WeAct,
   `0x2006ad30`–`0x2007A000`), link assert ≥46 KB.
 - **SRAM arena/tables:** shared `s_sram` storage
@@ -165,17 +165,17 @@ ISA flags:
   guest heap grows via `RV_RPC_HEAP_GROW` up to 4 regions.
 - **PSRAM:** not present; all PSRAM keys/features unused/compiled out.
 
-## 6. Seeded files (`APPS=all`, 58)
+## 6. Seeded files (`APPS=all`, 64)
 
 - 14 built-ins (`hello`, `vmem`, `smp`, `prod`, `cons`, `quiet`, `case` ×
   ARM/RV).
 - 6 solvers (`mat-arm/riscv`, `smp_mat_clean_arm/rv`,
   `smp_mat_cpp_arm/rv`).
 - 2 `shm_cpp` apps (`shm_cpp_prod-arm`, `shm_cpp_cons-riscv`).
-- 14 shared-library test apps (`sa`, `sb`, `sh-cppsh`, `cb`, `shx`,
+- 16 shared-library test apps (`sa`, `sb`, `sh-cppsh`, `cb`, `shx`,
   `myl-fmif-myl1-myl2`, `pc-prov-cons` × ARM/RV).
-- 22 `.lib` fixtures (`shp`, `shq`, `shc`, `cppsh`, `cbk`, `fmif`, `myl1`,
-  `myl2`, `prov`, `cons`, `m` × ARM/RV; 11/ISA).
+- 26 `.lib` fixtures (`shp`, `shq`, `shc`, `cppsh`, `cbk`, `fmif`, `myl1`,
+  `myl2`, `prov`, `cons`, `m`, `alt1`, `alt2` × ARM/RV; 13/ISA).
 - `README.TXT` written separately at boot. Optional `huge` fixture is NOT
   seeded (8,000 functions + 32,768-word table; loaded ~306,944 B ARM /
   ~363,614 B RV; files 587,388 B / 687,192 B; build with
@@ -204,7 +204,7 @@ ISA flags:
   checked by `Verified OK`.
 - Host tools: `mux.py` split TUI/PTY/`--test` (19/19 on WeAct),
   `term.py`, `xfer.py` (CRC32 push/pull/cmd, baud bounce), `test-shell.py`
-  (46/46 default 58 seeds;
+  (46/46 default 64 seeds;
   checks help/commands/FAT32/`shm_cpp`/`shx`+14 shared-library apps/vtest/
   line editing/SHM `0x61f00000`/free frames 56 Pico 2 ARM, 48 Pico 2 RV,
   56 WeAct ARM, 46 WeAct RV; `--mat` adds solvers; optional `huge` pair if
@@ -212,13 +212,13 @@ ISA flags:
 
 ## 8. Flash/SD/persistence and source ownership
 
-- **Flash `pico2` (4 MB):** kernel ~0.94/1.02 MB ends `0x100ea838` /
-  `0x100fb9a8`; `rv_sup_xip` slot `0x102F0000`; 1 MB store
+- **Flash `pico2` (4 MB):** kernel ~0.94/1.01 MB ends `0x100f0e64` /
+  `0x10102268`; `rv_sup_xip` slot `0x102F0000`; 1 MB store
   `0x10300000`–`0x103FFFFF`: two 16 KB directory copies (253 usable entries,
   CRC superblocks), extents for streamed `FK_APP`/`FK_LIBSHARE`, raw
   `.lib` copies (`FK_LIBFILE`), last 4 KB scratch; `flash_data_files=0`.
-- **Flash `weact-rp2350` (16 MB):** kernel ends `0x100eb310` /
-  `0x100fc4d8`; same `rv_sup_xip`; 12 MB store `0x10400000`–`0x10FFFFFF`
+- **Flash `weact-rp2350` (16 MB):** kernel ends `0x100f197c` /
+  `0x10102da8`; same `rv_sup_xip`; 12 MB store `0x10400000`–`0x10FFFFFF`
   with app cache, `.lib` cache, shared units and `FK_DATA` data files.
 - Both: `flash_app_cache=1` (SCL patch 0007), cached code XIP, globals in
   24 KB SRAM cache region, `.unix_share` fixed-VA at `0x61B00000`–`0x61EFFFFF`;

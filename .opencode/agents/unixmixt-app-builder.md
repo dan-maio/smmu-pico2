@@ -84,7 +84,7 @@ Treat the portable reference implementations as the source of truth:
      docs/opencode and `docs/figures/make-figures.py` /
      `make-app-workflow*.py` / diagrams / hand-drawn SVGs, regenerate figures
      and `BUILD_AND_TEST_COMMANDS.pdf` when its Markdown changed, and update
-     seed tables/counts if applicable (optional `huge` is not in the 58-file
+     seed tables/counts if applicable (optional `huge` is not in the 64-file
      default seed; copy to card or seed with `--app`, not `--push`);
    - run `python3 -m py_compile` on edited host Python files;
    - run `git diff --check`.

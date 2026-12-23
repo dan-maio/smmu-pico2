@@ -27,9 +27,9 @@ Isolated app fixtures let loader, runtime, MMU/swap and SMP features be tested w
 ## How to use it
 
 `huge-arm.elf` / `huge-riscv.elf` are optional and not part of the default
-58-file `--all` seed; build with `make -C tests/rp2350-unix-mixt/huge` and
+64-file `--all` seed; build with `make -C tests/rp2350-unix-mixt/huge` and
 pass with `--app` or push to the card. The host portability gate includes the
 stream-relocation comparison test. Run on board with `exec huge-arm.elf` /
-`huge-riscv.elf`. Build with the folder Makefile, pass it explicitly with `--app` on board (it is not in the default 58-file seed), and run host tests after loader changes.
+`huge-riscv.elf`. Build with the folder Makefile, pass it explicitly with `--app` on board (it is not in the default 64-file seed), and run host tests after loader changes.
 
 Build with the folder Makefile or the image CMake flow, then run via `exec`/`spawn` on the relevant root (and as a guest where applicable), or through `./shell.sh --root arm|riscv --test` with the fixture seeded. After code/runtime changes, rerun the host gate and both board roots; update expected markers/counts only when behavior changes intentionally.

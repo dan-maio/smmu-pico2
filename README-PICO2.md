@@ -62,9 +62,9 @@ no RAM loader: an app that cannot be placed in flash does not run
 | SRAM cache globals | **24 KB** (`flash_cache_globals_kb=24`) | **24 KB** (`flash_cache_globals_kb=24`) |
 | Page-table pool / VRAM window | 48 × 2 KB = **96 KB SRAM** / **32 MB** (SHM at `0x61F00000`) | same 48 tables / 32 MB |
 | Fixed shared-VA data window | **4 MB** `0x61B00000`–`0x61EFFFFF` | **4 MB** `0x61B00000`–`0x61EFFFFF` |
-| Default seed set | **66 files** (`--all`: `APPS=all` + `bigcpp`) | **66 files** |
+| Default seed set | **72 files** (`--all`: `APPS=all` + `bigcpp`) | **72 files** |
 | PSRAM | none | none |
-| Image end (`--all`, 66 files) | ARM `0x10114778`, RISC-V `0x101258d8` | ARM `0x10115250`, RISC-V `0x10126418` |
+| Image end (`--all`, 72 files) | ARM `0x1011ada4`, RISC-V `0x1012c188` | ARM `0x1011b8bc`, RISC-V `0x1012ccd8` |
 
 Native app/worker threads are created with a one-shot placement hint for
 an idle online core (then immediately restored to `AFF=0+1`), so two apps
@@ -182,14 +182,14 @@ partition layout.
   pinned during linking. `flash put FILE [NAME]` streams a FAT32 file in
   4 KB chunks into the store; `sys_flash_map`, `sys_flash_mmap`,
   `sys_flash_mmap_rw` work from flash data files.
-- Default seeded files (**58**): 14 built-in apps (7 × both ISAs), both
+- Default seeded files (**64**): 14 built-in apps (7 × both ISAs), both
   1000x1000 `mat` solvers, `smp_mat_clean` and `smp_mat_cpp` (ARM/RISC-V),
-  `shm_cpp` producer/consumer, 14 shared-library test apps (`myl`, `pc`,
-  `sh`, `cb`, `sa`, `sb`, `shx` × both ISAs) and 22 `.lib` fixtures
+  `shm_cpp` producer/consumer, 16 shared-library test apps (`myl`, `pc`,
+  `sh`, `cb`, `sa`, `sb`, `shx` × both ISAs) and 26 `.lib` fixtures
   (`fmif`, `myl1`, `myl2`, `prov`, `cons`, `shc`, `cbk`, `shp`, `shq`,
   `cppsh`, `m` × both ISAs). The mat test apps declare a 16 KB stack; all
   other apps use the profile defaults. `--all` adds `bigcpp` (the app and
-  its three libraries, both ISAs: 66 files).
+  its three libraries, both ISAs: 72 files).
 
 ### microSD from `sd-card-pico2`
 
@@ -209,7 +209,7 @@ partition layout.
 
 - With `PICO2_NO_PSRAM`, the full PSRAM self-test is skipped. The boot
   initializes clocks/UART/LED, Core 1 SMP, SD card/FAT32, seeds the files
-  built into the image (`--all`: 66), prints a compact status block, runs
+  built into the image (`--all`: 72), prints a compact status block, runs
   `bigcpp` natively and as a guest (skipped without the SD swap partition or
   without `bigcpp` in the image), prints `RESULT: PASS|FAIL (pass, fail,
   skip)` and enters the interactive shell.
@@ -253,14 +253,14 @@ cmake --build --preset weact-riscv -j4
 Images:
 
 - Pico 2 ARM: `build/arm/rp2350-unix-lite.elf` — image used through
-  `0x100ea838`, with `rv_sup_xip` separately at `0x102F0000` (the `--all`
-  build with 66 seeded files ends at ARM `0x10114778` / RISC-V `0x101258d8`)
+  `0x100f0e64`, with `rv_sup_xip` separately at `0x102F0000` (the `--all`
+  build with 72 seeded files ends at ARM `0x1011ada4` / RISC-V `0x1012c188`)
 - Pico 2 RISC-V: `build/riscv/rp2350-unix-mixt-rv.elf` — image used through
-  `0x100fb9a8`
+  `0x10102268`
 - WeAct ARM: `build/weact-arm/rp2350-unix-lite.elf` — image used through
-  `0x100eb310`
+  `0x100f197c`
 - WeAct RISC-V: `build/weact-riscv/rp2350-unix-mixt-rv.elf` — image used
-  through `0x100fc4d8`
+  through `0x10102da8`
 
 ## Flash with OpenOCD
 
@@ -416,15 +416,15 @@ Then put both files on the board in one of two ways:
 When `huge-arm.elf` is on the card, `test-shell.py` detects it via `ls` and
 runs both `huge-arm.elf` and `huge-riscv.elf` (expecting `HUGE: 0 failed`);
 without it those two checks are skipped. The Linux host gate always builds
-and runs the portable `huge` fixture (42 passed / 0 failed).
+and runs the portable `huge` fixture (43 passed / 0 failed).
 
 ## Hardware validation
 
 Raspberry Pi Pico 2 (W25Q32, 4 MB flash, no PSRAM), Raspberry Pi Debug
-Probe, SPI0 microSD with a raw swap partition, `--all` (66 files), 22
+Probe, SPI0 microSD with a raw swap partition, `--all` (72 files), 22
 December 2026, first boot after flashing:
 
-- Boot self-test: ARM root 74 / 0, RISC-V root 73 / 0. It includes
+- Boot self-test: ARM root 87 / 0, RISC-V root 86 / 0. It includes
   `bigcpp` natively and as a guest, cold (flash store cleared: the app and
   its three libraries linked from the SD card into flash) and three times
   cached, 24 checks each.
@@ -489,7 +489,7 @@ RP2350B (16 MB) with both profiles: `mux.py --test` 19 pass and
   title/README/flash strings and 4 KB streamed `flash_put` data files.
 - `patches/SCL-shared-new/0007-reloc-streamed-split-set.patch` — SCL streamed
   loader patch applied by `scripts/clone-deps.sh`.
-- `cmake/guest-apps.cmake`, `cmake/gen-lib-loc.py` — build the 58 `APPS=all`
+- `cmake/guest-apps.cmake`, `cmake/gen-lib-loc.py` — build the 64 `APPS=all`
   files (built-ins, `mat`/`smp_mat_*` solvers, `shm_cpp`, shared-library
   fixtures and test apps for both ISAs), `TLB_LIB_FIXED_BASE` app define and
   `libgcc-app-RV`.

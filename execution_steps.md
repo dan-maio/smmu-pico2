@@ -4,7 +4,7 @@ subtitle: "How an app and its libraries run: from Flash to exit"
 date: "18 December 2026"
 ---
 
-> **Board profiles note:** This tree builds two no-PSRAM profiles from the same source and the selected JSON: **`pico2`** (default; standard Raspberry Pi Pico 2, RP2350A, 520 KB SRAM, 4 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config.json`) and **`weact-rp2350`** (WeAct RP2350B, 520 KB SRAM, 16 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config-weact-rp2350.json`). Both use microSD on **SPI0 GPIO16-19 (12 MHz)**; PSRAM-dependent features (PSRAM app area, PSRAM fast swap tier, PSRAM heap, PSRAM library windows) are **disabled** by `PICO2_NO_PSRAM=1`. Both profiles enable the **streamed flash app cache** (`flash_app_cache=1`, SCL patch 0007; code/exports in flash XIP, globals in the 24 KB SRAM cache-globals region) and the **FK_LIBFILE `.lib` cache**; `weact-rp2350` also enables **flash data files** (`flash put`, `sys_flash_map`/`mmap`) in its 12 MB app store at `0x10400000`, while `pico2` keeps data files disabled and uses its 1 MB app store at `0x10300000` for app/unit/libfile entries. Both have a **32 MB VRAM window** with **48 SRAM 2 KB page tables (96 KB)**, SHM at `0x61F00000` (1 MB) and the 4 MB fixed shared-library data window at `0x61B00000`–`0x61EFFFFF`. Both share one SRAM arena between TLB frames and the process pool with a 64 KB TLB floor (`frames_min_kb=64`). Unless stated otherwise, numbers below are the `pico2` profile: `max_procs = 3`, defaults 8 KB main stack / 4 KB heap / 2 KB thread stack, SRAM configured pools 160 KB ARM / 128 KB RISC-V, arena 224 KB ARM / 192 KB RISC-V (56 / 48 × 4 KB frames when the pool is empty), 58 seeded files (`APPS=all`; `--all` adds `bigcpp` and its libraries: 66). The `weact-rp2350` profile has `max_procs = 5`, defaults 12/6/3 KB, `uos_threads_per_proc = 2`, SRAM configured pools 160 KB ARM / 120 KB RISC-V, arena 224 KB ARM / 184 KB RISC-V (56 / 46 frames), 16 MB Flash, and a 12 MB app store at `0x10400000`; 58 seeded files (`APPS=all`; `--all` adds `bigcpp` and its libraries: 66). Default 58-seed image ends: `pico2` ARM `0x100ea838`, RISC-V `0x100fb9a8`; `weact-rp2350` ARM `0x100eb310`, RISC-V `0x100fc4d8`; the workspace all-ten-fixture (68-seeded-file) build ends at `0x10138ed4` (pico2 ARM) / `0x1014b738` (pico2 RISC-V); `rv_sup_xip` is in a 64 KB slot at `0x102F0000`. See [`README-PICO2.md`](README-PICO2.md) for the full profile summary. Build with `cmake --preset weact-arm` / `weact-riscv` or `./shell.sh --board weact-rp2350 --root arm|riscv`.
+> **Board profiles note:** This tree builds two no-PSRAM profiles from the same source and the selected JSON: **`pico2`** (default; standard Raspberry Pi Pico 2, RP2350A, 520 KB SRAM, 4 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config.json`) and **`weact-rp2350`** (WeAct RP2350B, 520 KB SRAM, 16 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config-weact-rp2350.json`). Both use microSD on **SPI0 GPIO16-19 (12 MHz)**; PSRAM-dependent features (PSRAM app area, PSRAM fast swap tier, PSRAM heap, PSRAM library windows) are **disabled** by `PICO2_NO_PSRAM=1`. Both profiles enable the **streamed flash app cache** (`flash_app_cache=1`, SCL patch 0007; code/exports in flash XIP, globals in the 24 KB SRAM cache-globals region) and the **FK_LIBFILE `.lib` cache**; `weact-rp2350` also enables **flash data files** (`flash put`, `sys_flash_map`/`mmap`) in its 12 MB app store at `0x10400000`, while `pico2` keeps data files disabled and uses its 1 MB app store at `0x10300000` for app/unit/libfile entries. Both have a **32 MB VRAM window** with **48 SRAM 2 KB page tables (96 KB)**, SHM at `0x61F00000` (1 MB) and the 4 MB fixed shared-library data window at `0x61B00000`–`0x61EFFFFF`. Both share one SRAM arena between TLB frames and the process pool with a 64 KB TLB floor (`frames_min_kb=64`). Unless stated otherwise, numbers below are the `pico2` profile: `max_procs = 3`, defaults 8 KB main stack / 4 KB heap / 2 KB thread stack, SRAM configured pools 160 KB ARM / 128 KB RISC-V, arena 224 KB ARM / 192 KB RISC-V (56 / 48 × 4 KB frames when the pool is empty), 64 seeded files (`APPS=all`; `--all` adds `bigcpp` and its libraries: 72). The `weact-rp2350` profile has `max_procs = 5`, defaults 12/6/3 KB, `uos_threads_per_proc = 2`, SRAM configured pools 160 KB ARM / 120 KB RISC-V, arena 224 KB ARM / 184 KB RISC-V (56 / 46 frames), 16 MB Flash, and a 12 MB app store at `0x10400000`; 64 seeded files (`APPS=all`; `--all` adds `bigcpp` and its libraries: 72). Default 64-seed image ends: `pico2` ARM `0x100f0e64`, RISC-V `0x10102268`; `weact-rp2350` ARM `0x100f197c`, RISC-V `0x10102da8`; the workspace all-ten-fixture (68-seeded-file) build ends at `0x10138ed4` (pico2 ARM) / `0x1014b738` (pico2 RISC-V); `rv_sup_xip` is in a 64 KB slot at `0x102F0000`. See [`README-PICO2.md`](README-PICO2.md) for the full profile summary. Build with `cmake --preset weact-arm` / `weact-riscv` or `./shell.sh --board weact-rp2350 --root arm|riscv`.
 
 > **Document scope on Pico 2 / WeAct:** both no-PSRAM profiles
 > (`PICO2_NO_PSRAM=1`) enable the **streamed flash app cache**
@@ -79,7 +79,7 @@ Roughly, the 4 MB Flash is used as:
 
 ```text
 0x10000000  Kernel image: vectors, IMAGE_DEF, OS code/rodata, seed arrays
-            (default 58 files end at 0x100ea838 ARM / 0x100fb9a8 RISC-V)
+            (default 64 files end at 0x100f0e64 ARM / 0x10102268 RISC-V)
 0x102F0000  64 KB slot (ARM root): rv_sup_xip C++ runtime in flash (~33.8 KB)
 0x10300000  1 MB app store (pico2): two 16 KB directory copies + extents
             for streamed app/unit code (FK_APP), FK_LIBFILE .lib copies and
@@ -168,8 +168,8 @@ On the Pico 2 / WeAct lean boot, the OS has:
   Partition 2,
 - initialized the 1 MB app-store directory and streamed flash app cache
   (data files disabled on `pico2`; `weact-rp2350`: 12 MB store with data
-  files enabled) and seeded the default 58 files (14 built-in apps, 6
-  mat/smp_mat solvers, 2 `shm_cpp` apps, 14 shared-library test apps, 22
+  files enabled) and seeded the default 64 files (14 built-in apps, 6
+  mat/smp_mat solvers, 2 `shm_cpp` apps, 16 shared-library test apps, 22
   `.lib` fixtures) plus README.TXT to FAT32,
 - initialized the shared SRAM arena (floor 64 KB; 224 KB on ARM = 56 frames, 192 KB on RISC-V = 48 frames when the pool is empty) and 48 SRAM 2 KB page tables (96 KB)
   for the 32 MB virtual window (`0x60000000`–`0x61FFFFFF`: 27 MB general,
@@ -441,14 +441,9 @@ Anything else is skipped with a message:
 - `exec: 'X' is not a library: not used` (too small);
 - `exec: 'X' is not a library of this ISA: not used` (wrong ELF type/ISA).
 
-## 3.3 Where the library bytes come from: Flash copy or PSRAM app area
+## 3.3 Where the library bytes come from: the Flash copy
 
-There are two paths depending on whether the Flash app store is usable
-(`libfile_store_ok()`):
-
-### With the Flash app store
-
-For each candidate library file, `libfile_get(name, size)`:
+Library files are used from the Flash app store. For each candidate library file, `libfile_get(name, size)`:
 
 1. computes the file's key from the card: name, size, CRC32;
 2. searches the Flash app store's directory for an `FK_LIBFILE` entry
@@ -473,7 +468,9 @@ Starting from the app's missing imports, `lib_scan()` builds a **closure**
 graph:
 
 1. For each missing symbol name, search the candidate library files in
-   the **order they appear in the SD directory**.
+   the **order they appear in the SD directory**, after the files named
+   with `exec -l LIB` (in the order given; the flash copy of the app is
+   keyed on that list, `docs/libraries.md`).
 2. The first library file that defines the symbol is selected:
    - add it to the ordered list `order[]` if not already taken;
    - record an edge `dep[importer][dependency] = true` when the importer
@@ -600,7 +597,7 @@ The next decisions are:
 ## Codebase / docs involved
 
 - `lib_scan()`, `lib_os_has()`, `lib_list_cb()`, `libfile_get()`,
-  `elf_defines()`, `elf_exidx_bytes()`, `lib_ctor_order()`:
+  `elf_defines()`, `lib_ctor_order()`:
   `tests/rp2350-unix-lite/main.cpp`.
 - Library file format and symbol rules: `docs/libraries.md` (“What a
   library is”, “Who exports what”, “Finding the libraries”, “Shared or per
@@ -612,7 +609,7 @@ The next decisions are:
   `docs/elf_combinations.md` §3.1.
 - Store entry kinds and pinning: `docs/libraries.md` (“The store”),
   `docs/psram_flash_apps_design.md` §6, `tests/rp2350-unix-lite/main.cpp`
-  (`libfile_store_ok`, `libfile_get`, `pin_extent`).
+  (`libfile_get`, `pin_extent`).
 - Build rules for libraries (`-r`, strip/localize exports):
   `tests/rp2350-unix-mixt/elf-app.mk`, `tests/rp2350-unix-mixt/libs/`.
 
@@ -796,8 +793,8 @@ fetches now go through the RP2350 XIP cache from Flash.
 ## 4.4 Cache miss — `cache_build` links for Flash and writes the store
 
 If `cache_build` returns 0, the app runs from Flash. If it returns 1 (cannot
-cache), `proc_spawn` falls back to the SRAM pool block loader (no-PSRAM
-profiles) or PSRAM loader (upstream).
+cache), `exec` refuses the app with the reason
+(`exec: cannot run 'X' from flash: ...`): there is no RAM loader.
 
 ### 4.4.1 Scan libraries and link shared units (global fixed-VA; per-slot upstream)
 
@@ -946,9 +943,8 @@ frees what it took. There is no RAM loader.
   library file copies, then units (and apps linked against dropped units).
 - **Slot library window full (upstream PSRAM only):** evict the slot's oldest
   non-running unit and what was linked against it.
-- **Concurrent same app:** only one instance can run from a cached entry
-  (single globals block); a second exec falls back to the normal loader
-  (SRAM pool on no-PSRAM, PSRAM on upstream).
+- **Concurrent same app:** one instance runs from a cached entry (single
+  globals block); a second exec links its own flash copy (another entry).
 - **Flash writes (active on both profiles):** `flash_txn_begin` / SRAM Flash
   writer `/ `flash_op` parks Core 1, disables interrupts on Core 0,
   erases/programs sectors, then restores QMI/XIP state; the directory entry
@@ -960,7 +956,7 @@ frees what it took. There is no RAM loader.
 
 - Cache lookup/start/build:
   `tests/rp2350-unix-lite/main.cpp` (`cache_lookup`, `cache_start`,
-  `cache_setup`, `cache_build`, `unit_get`, `app_link`, `elf_load`,
+  `cache_setup`, `cache_build`, `unit_get`, `app_link_stream`,
   `flash_store_init`, `build_id_compute`, `cache_evict_one`,
   `store_drop_cascade`).
 - Flash store entries and writing: `tests/rp2350-unix-lite/main.cpp`
@@ -1069,7 +1065,7 @@ When µOS++ schedules the app thread on either core:
    - `app_entry` comes from libunix `crt0`; it calls
      `main (argc, argv)` with the arguments from `p->arg`;
    - `__unix_sys` was already set to `&g_unix_api` in the app's globals
-     (during `elf_load` or `cache_setup`), so libunix functions
+     (during `cache_setup`), so libunix functions
      (`printf`, `mmap`, `sys_*`) work even inside constructors.
 6. On return from `main`/`app_entry`:
    - `elf_run_fini(p)` — run the app's `atexit` list and `.fini_array`
@@ -1729,7 +1725,7 @@ strip with `--localize-symbols=loc-riscv.txt --localize-symbol=__dso_handle`.
   - active streamed cache: app files are limited by the selected app store
     (1 MB `pico2` / 12 MB `weact-rp2350`); globals need a block in the 24 KB
     SRAM cache-globals region and heap + stack in the SRAM pool
-    (160/128 KB `pico2`, 160/120 KB WeAct); the 58-file default seed fits;
+    (160/128 KB `pico2`, 160/120 KB WeAct); the 64-file default seed fits;
 
   - library file size built into image (`--app`/`--all`) up to **1 MB**;
     `--push` limited to **128 KB** `pico2` / **120 KB** `weact-rp2350` (the
@@ -1926,9 +1922,9 @@ constructor calls `__register_frame_info`, crtend places the zero terminator.
 
 Suppose:
 
-- `cb-arm.elf` exports `app_cb` / `app_tag` and imports `shc_value`;
+- `cb-arm.elf` exports `app_cb` / `app_tag`;
 - library `cbk-arm.lib` imports `app_cb` / `app_tag` (defined by the app) and
-  `shc_value` (defined by `shc`);
+  `shc_sum` (defined by `shc`);
 - library `shc-arm.lib` is imported by both `cb` and `cbk`.
 
 Then:
@@ -1941,7 +1937,7 @@ link-time (PC):
 
 exec-time (OS loader):
   lib_scan:
-    app imports shc_value -> finds shc-arm.lib
+    cbk imports shc_sum -> finds shc-arm.lib
     shc-arm.lib imports: none from app -> SHARED
     cbk-arm.lib: imports app_cb/app_tag -> app_dep -> PER-APP
   link groups on no-PSRAM profiles:
@@ -2003,8 +1999,7 @@ not used; if a section is absent after load, it was discarded (e.g.
   `tests/rp2350-unix-lite/libunix/unix.h`, `libunix/Makefile`,
   `libunix/crt0.c`, `libunix/sys.c`.
 - OS symbol resolution/loader limits: `tests/rp2350-unix-lite/main.cpp`
-  (`lib_scan`, `link_resolve`, `app_link`, `elf_load`, `elf_split_bytes`,
-  `cache_build`), `os_config.json`.
+  (`lib_scan`, `link_resolve`, `app_link_stream`, `cache_build`), `os_config.json`.
 - Firmware embedding/deployment: `shell.sh`, `cmake/guest-apps.cmake`,
   `cmake/seed-apps.py`.
 

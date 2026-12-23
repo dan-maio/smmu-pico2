@@ -66,7 +66,7 @@ the decisions that were open at the time.
 | The µOS++ free store is one region (`first_fit_top`, `_Heap_Begin`–`_Heap_Limit`) | a growing OS heap needs a memory resource that takes more regions (µOS++ allows replacing the default resource) | `startup.cpp`, `rp2350_uos_smp.cpp` |
 | The boot order: the port's constructor sets up the free store; `main` sets up the frames and the pool | a single SRAM manager must exist before the free store, i.e. in that first constructor | `rp2350_uos_smp.cpp` |
 
-## 2.1 SRAM today (`pico2` ARM root, `--all` 58-seed image)
+## 2.1 SRAM today (`pico2` ARM root, `--all` 64-seed image)
 
 | Part | Size | Fixed by |
 |---|---:|---|
@@ -77,14 +77,14 @@ the decisions that were open at the time.
 | `s_procs` (process table) | 64 B: 16 pointers; each descriptor (876 B) comes from the SRAM pool on admission (L1/VMA/L2 tables come from the shared 48-table SRAM pool, not PSRAM) | `max_procs` |
 | other `.bss` after `s_procs` (96 KB SRAM page-table pool `g_l2_sram`, 32 KB swap bitmap, Core 1/guest stacks, `tlb_g`, cache/store/loader state) | 155,040 B | source, 48 SRAM tables, `TLB_MAX_SWAP_SLOTS = 262144` (1 GB) |
 | µOS++ heap | 32 KB (`0x2006daa8`–`0x20075aa8`) | `unix.ld` |
-| boot stack | 8 KB (`0x20075aa8`–`0x20077aa8`) | `unix.ld` |
-| spare to `rv_sup` slot | 17,752 B (`0x20077aa8`–`0x2007C000`) | link assertion / `unix.ld` |
+| boot stack | 8 KB (`0x20075aa8`–`0x20077af0`) | `unix.ld` |
+| spare to `rv_sup` slot | 17,680 B (`0x20077af0`–`0x2007C000`) | link assertion / `unix.ld` |
 | top reserve: `rv_sup` 8 KB slot (uses 5,788 B) at `0x2007C000`, 4 KB gap, mailbox 1 KB at `0x2007F000`, guest stack 3 KB | 16 KB (to `0x20080000`) | `rv_sup.ld`, `unix.ld`, `rv_bridge.h` |
 
 The 32 KB swap bitmap (1 bit per 4 KB slot, 1 GB max) stays in SRAM on the
 no-PSRAM profiles. On `weact-rp2350` the ARM root has the same 224 KB `s_sram` storage (56 frames)
-(floor 64 KB + pool 160 KB), the same 24 KB cache globals, and 17,600 B
-spare (`__StackTop` `0x20077b40`); its ARM descriptors are 900 B because
+(floor 64 KB + pool 160 KB), the same 24 KB cache globals, and 17,528 B
+spare (`__StackTop` `0x20077b88`); its ARM descriptors are 900 B because
 `uos_threads_per_proc = 2`. The RISC-V roots have
 `s_sram` storage 192 KB on `pico2` (48 frames idle; pool 128 KB) and
 184 KB on WeAct (46 frames; pool 120 KB), the same 24 KB cache and 48 SRAM
@@ -444,12 +444,12 @@ regions from the pool. A second thread's stack is a separate pool block,
 taken at `thread_create`. Code is always in flash. Upstream PSRAM put globals + first heap + main stack in the
 pool and code in the PSRAM app area or flash.
 
-The apps of `--all` (58 seeded files), read from their files:
+The apps of `--all` (64 seeded files), read from their files:
 
 | | Value (current defaults) |
 |---|---|
 | globals | 4 to 60 B for small apps; kept in the 24 KB SRAM cache block when cached |
-| `UNIX_APP_NEEDS` declared | none for most (`insram` declares an empty record) |
+| `UNIX_APP_NEEDS` declared | none for most |
 | so each takes from the pool | `pico2` 8 KB stack + 4 KB first heap (thread stack 2 KB); WeAct 12 KB stack + 6 KB heap (thread stack 3 KB); upstream 16 KB + 8 KB = about 24 KB |
 | code (not in the pool on cached path) | 1.4 to 47 KB, XIP from the 1 MB `pico2` / 12 MB WeAct app store |
 

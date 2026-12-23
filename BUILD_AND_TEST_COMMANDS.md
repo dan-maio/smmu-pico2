@@ -179,7 +179,7 @@ Run the two automated UART tests (`mux.py --test` then `test-shell.py`):
 ./shell.sh --board weact-rp2350 --root riscv --test
 ```
 
-`--test` implies `--all` (66 seeded files: built-in apps, solvers,
+`--test` implies `--all` (72 seeded files: built-in apps, solvers,
 `shm_cpp`, shared-library test apps, `.lib` fixtures, and `bigcpp` with its
 three libraries per ISA).
 
@@ -388,9 +388,9 @@ set, so it is not run by default.
 streamed flash cache: 8,000 functions and a 32,768-word table; loaded code
 is about 306,944 B ARM / 363,614 B RISC-V, and the ELF files are 587,388 B
 ARM / 687,192 B RISC-V (larger than the old PSRAM app area and the SRAM
-pool). **It is not in the default 66-file seed set, so it is absent from
+pool). **It is not in the default 72-file seed set, so it is absent from
 the board after a normal flash.** `huge.c` compiles for Linux via
-`host/unix_host.h` (always exercised by the host gate, 42/42) and its
+`host/unix_host.h` (always exercised by the host gate, 43/43) and its
 target `Makefile` builds both ISAs on the PC:
 
 ```sh
@@ -409,7 +409,7 @@ or by **embedding them in a reflashed build**:
 ```
 
 (use `--board weact-rp2350` for WeAct). `--app` changes the image contents
-and image-end addresses/headroom versus the default 66-seed builds; re-check
+and image-end addresses/headroom versus the default 72-seed builds; re-check
 the link addresses if you rely on documented image ends. `./shell.sh --push`
 cannot transfer these files because the serial limit is 128 KB (`pico2`) /
 120 KB (`weact-rp2350`). On the shell:

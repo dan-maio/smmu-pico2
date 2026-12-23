@@ -92,12 +92,12 @@ There are two root ISAs and two board/resource profiles:
   flash: there is no RAM loader, no code paging and no overlays
   (`docs/big_code_and_data.md`); `exec` refuses an app it cannot place.
 - Seeded app files are embedded in the kernel image as byte arrays and
-  rewritten to FAT32 at every boot. Seeded files count is currently 58
+  rewritten to FAT32 at every boot. Seeded files count is currently 64
   (`APPS=all`); keep docs/counts/addresses consistent if you change it.
 - Kernel image ends and `.xip` slot addresses are link-time facts:
-  - `pico2`: ARM `0x100ea838`, RISC-V `0x100fb9a8`, `rv_sup_xip` at
+  - `pico2`: ARM `0x100f0e64`, RISC-V `0x10102268`, `rv_sup_xip` at
     `0x102F0000`
-  - `weact-rp2350`: ARM `0x100eb310`, RISC-V `0x100fc4d8`
+  - `weact-rp2350`: ARM `0x100f197c`, RISC-V `0x10102da8`
   - Update these addresses in docs/figures whenever the image changes.
 
 ### Scheduler and guests
@@ -169,16 +169,16 @@ There are two root ISAs and two board/resource profiles:
   `tests/rp2350-unix-mixt/huge/` fixture (`huge-arm.elf`/`huge-riscv.elf`,
   8,000 functions + 32,768-word table; ~306,944 B ARM / ~363,614 B RV
   loaded; 587,388 B / 687,192 B files, built by its Makefile or Linux host
-  gate) is **not** seeded by the default 58-file set and must run through
+  gate) is **not** seeded by the default 64-file set and must run through
   the streamed flash cache. It is absent from the board after a normal
   flash: copy both ELF files to FAT32 Partition 1 via a card reader (no
   reflash) or embed with `--app` (reflash changes image ends); `--push`
   cannot carry them (>128 KB serial limit). `test-shell.py` detects
   `huge-arm.elf` and runs both optional checks only when present.
-- `APPS=all` currently means 58 files (14 built-ins + 6 mat/smp_mat
-  solvers + 2 `shm_cpp` apps + 14 shared-library test apps + 22 `.lib`
+- `APPS=all` currently means 64 files (14 built-ins + 6 mat/smp_mat
+  solvers + 2 `shm_cpp` apps + 16 shared-library test apps + 26 `.lib`
   fixtures), plus `README.TXT` written separately.
-- `--all` seeds 66 files: those 58 plus `bigcpp-{arm,riscv}.elf` and its 3
+- `--all` seeds 72 files: those 64 plus `bigcpp-{arm,riscv}.elf` and its 3
   libraries per ISA (`tests/rp2350-unix-mixt/bigcpp/`).
 - Keep both `os_config.json` and `os_config-weact-rp2350.json` compatible
   with shared code; profile-specific behavior must key off `CFG_*` /

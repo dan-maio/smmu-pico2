@@ -30,7 +30,7 @@
 # solvers and the shared-library test apps + .lib files; fewer can be chosen:
 #   --all                              # all built-in apps + mat + shared-library tests/libs
 #                                      # (hello/vmem/smp/prod/cons/quiet/case, mat, and
-#                                      # myl/pc/sh/cb/sa/sb with their .lib fixtures, bigcpp + its 3 libs)
+#                                      # myl/pc/sh/cb/sa/sb/shx/alt with their .lib fixtures, bigcpp + its 3 libs)
 #   --apps "hello-arm mat-arm mat-riscv"  # only these built-in/test apps
 #   --app ~/x/myapp-arm.elf            # add your own prebuilt app or library (repeatable)
 #   e.g. ./shell.sh --root arm --apps "hello-arm hello-riscv" --app ../myapp-arm.elf

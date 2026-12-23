@@ -110,15 +110,15 @@ def column(svg, x, y, w, title, regions, end_addr, addr_w=88):
 # ---------------------------------------------------------------- memory maps
 def mem_sram():
     s = Svg(940, 860)
-    s.text(470, 24, "SRAM (520 KB at 0x20000000): Pico 2 no-PSRAM build (default 58-file seeds)", 14, weight="bold")
+    s.text(470, 24, "SRAM (520 KB at 0x20000000): Pico 2 no-PSRAM build (default 64-file seeds)", 14, weight="bold")
     arm = [
         ("0x20000000", 34, "os", [".data + hot tlb_smmu 25,496 B", "0x20000000-0x20006398; pad to 0x20007000"]),
         ("0x20007000", 88, "vm", ["s_sram storage 224 KB:", "TLB frames + process pool (56 x 4 KB)"]),
         ("0x2003F000", 38, "app", ["SRAM cache globals 24 KB", "cached app/library globals + lib_hdr_t"]),
-        ("0x20045000", 82, "os", ["other .bss 166,568 B:", "48 x 2 KB page tables (96 KB),", "32 KB bitmap, stacks, cache state"]),
-        ("0x2006DAA8", 30, "os", ["µOS++ heap 32 KB", "(.heap in unix.ld)"]),
-        ("0x20075AA8", 22, "os", ["boot stack 8 KB"]),
-        ("0x20077AA8", 30, "free", ["free 17,752 B", "to 0x2007C000"]),
+        ("0x20045000", 82, "os", ["other .bss 166,640 B:", "48 x 2 KB page tables (96 KB),", "32 KB bitmap, stacks, cache state"]),
+        ("0x2006DAF0", 30, "os", ["µOS++ heap 32 KB", "(.heap in unix.ld)"]),
+        ("0x20075AF0", 22, "os", ["boot stack 8 KB"]),
+        ("0x20077AF0", 30, "free", ["free 17,680 B", "to 0x2007C000"]),
         ("0x2007C000", 29, "guest", ["rv_sup.bin 8 KB slot", "uses 5,788 B; 4 KB gap"]),
         ("0x2007F000", 27, "guest", ["mailbox 1 KB + rv_sup stack 3 KB", "top 0x20080000"]),
         ("0x20080000", 18, "free", ["last 8 KB unused"]),
@@ -172,10 +172,10 @@ def mem_psram():
 
 def mem_flash():
     s = Svg(820, 560)
-    s.text(410, 24, "Flash (4 MB at 0x10000000): Pico 2 profile (default 58-file seed set)", 14, weight="bold")
+    s.text(410, 24, "Flash (4 MB at 0x10000000): Pico 2 profile (default 64-file seed set)", 14, weight="bold")
     flash = [
-        ("0x10000000", 70, "os", ["kernel image (XIP): OS, export table,", "seed arrays — ends 0x100ea838 ARM", "/ 0x100fb9a8 RISC-V"]),
-        ("0x100ea838", 45, "free", ["free gap (~2.0 MB)", "below 0x102F0000"]),
+        ("0x10000000", 70, "os", ["kernel image (XIP): OS, export table,", "seed arrays — ends 0x100f0e64 ARM", "/ 0x10102268 RISC-V"]),
+        ("0x100f0e64", 45, "free", ["free gap (~2.0 MB)", "below 0x102F0000"]),
         ("0x102F0000", 55, "app", ["rv_sup_xip 64 KB slot (ARM root)", "33,864 B C++ runtime; app store at 0x10300000"]),
         ("0x10300000", 170, "store", ["1 MB app store: streamed app cache", "(FK_APP/FK_LIBSHARE), FK_LIBFILE .lib", "cache, directory copies + extents", "flash data files disabled on Pico 2"]),
     ]

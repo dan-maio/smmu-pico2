@@ -73,14 +73,14 @@ Read the docs relevant to the change, remembering which are historical:
   `uos_threads_per_proc=1`; configured pools 160/128 KB ; arena 160 KB ARM / 128 KB RV
   (56/48 frames idle; floor 64 KB); 48 page tables = 96 KB; 32 MB window,
   fixed shared-VA 4 MB `0x61B00000`–`0x61EFFFFF`, SHM `0x61F00000`;
-  image ends ARM `0x100ea838`, RV `0x100fb9a8`; ARM spare 17,752 B; RV heap
+  image ends ARM `0x100f0e64`, RV `0x10102268`; ARM spare 17,680 B; RV heap
   54,096 B (assert ≥46 KB).
 - **weact-rp2350:** 16 MB flash, app store 12 MB `0x10400000`,
   `flash_app_cache=1`, `flash_data_files=1`, `flash_libfile_cache=1`,
   `flash_cache_globals_kb=24`; 5/5 slots; defaults 12/6/3 KB;
   `uos_threads_per_proc=2`; configured pools 160/120 KB ; arena 160 KB ARM / 120 KB RV
-  (56/46 frames); image ends ARM `0x100eb310`, RV `0x100fc4d8`; ARM spare
-  17,600 B; RV heap 62,160 B.
+  (56/46 frames); image ends ARM `0x100f197c`, RV `0x10102da8`; ARM spare
+  17,528 B; RV heap 62,160 B.
 - **No hardware MMU:** `libtlb_smmu` traps 32 MB window
   `0x60000000`–`0x61FFFFFF` via MPU(ARM)/PMP(RV), emulates loads/stores/
   atomics/FPU (~2 µs hit); soft TLB 32 entries 2-way `(ASID,VPN)`; code
@@ -146,8 +146,8 @@ Read the docs relevant to the change, remembering which are historical:
 - **`os_config*.json`:** edit both if schema/key changes; validation rules
   in `cmake/os-config.cmake`; rebuild all presets; update README-PICO2,
   README, docs tables/figures/`.opencode` references with actual maps.
-- **Apps/seeds/libs:** default `APPS=all` = **58 files** (14 built-in apps
-  + 6 mat/smp_mat solvers + 2 `shm_cpp` + 14 shared-library test apps + 22
+- **Apps/seeds/libs:** default `APPS=all` = **64 files** (14 built-in apps
+  + 6 mat/smp_mat solvers + 2 `shm_cpp` + 16 shared-library test apps + 22
   `.lib` fixtures; `README.TXT` separate). Optional `huge` fixture (8,000
   functions + 32,768-word table; loaded ~306,944 B ARM / ~363,614 B RV;
   files 587,388 B / 687,192 B) is NOT seeded; build
@@ -168,7 +168,7 @@ Read the docs relevant to the change, remembering which are historical:
   regenerate tracked `BUILD_AND_TEST_COMMANDS.pdf` when its Markdown
   changes; do not commit other generated PDFs.
 - **Verification:** host gate
-  `make -C tests/rp2350-unix-mixt/host test` (42 passed / 0 failed) for
+  `make -C tests/rp2350-unix-mixt/host test` (43 passed / 0 failed) for
   app/lib/host changes; `python3 -m py_compile` edited scripts;
   `git diff --check` text files only; board tests user-run:
   `./shell.sh --board weact-rp2350 --root arm|riscv --test` (WeAct 19/19

@@ -26,7 +26,7 @@ Verified against current `tests/rp2350-unix-lite/main.cpp`,
   `__unix_sys`, data allocations start `0x61B01000`; only `TLB_MAP_LIB`
   mappings may map there; auto `mmap` skips it.
 
-## 2. Memory map (default profiles, 58-file seed)
+## 2. Memory map (default profiles, 64-file seed)
 
 ### SRAM (`0x20000000`, 520 KB)
 
@@ -38,8 +38,8 @@ Verified against current `tests/rp2350-unix-lite/main.cpp`,
   - RISC-V roots: `arm_sup.bin` ~19 KB (19,140 B pico2 / 19,148 B WeAct) in
     20 KB slot `0x2007A000`; mailbox `0x2007F000`; stack top `0x20080000`.
 - `pico2` ARM: µOS++ heap 32 KB + boot stack 8 KB in linker script;
-  `__StackTop` `0x20077aa8`, spare 17,752 B to `0x2007C000`.
-  `weact-rp2350` ARM: `__StackTop` `0x20077b40`, spare 17,600 B.
+  `__StackTop` `0x20077af0`, spare 17,680 B to `0x2007C000`.
+  `weact-rp2350` ARM: `__StackTop` `0x20077b88`, spare 17,528 B.
 - `pico2` RISC-V: µOS++ heap 54,096 B (`0x2006ccb0`–`0x2007A000`; link
   requires ≥46 KB). WeAct RISC-V heap 62,160 B
   (`0x2006ad30`–`0x2007A000`).
@@ -81,11 +81,11 @@ Upstream PSRAM layout in old design docs is reference only.
 
 ### Flash
 
-- `pico2`: 4 MB at `0x10000000`–`0x103FFFFF`. Kernel image + 58 seeds ends
-  ARM `0x100ea838`, RISC-V `0x100fb9a8`; `rv_sup_xip` slot
+- `pico2`: 4 MB at `0x10000000`–`0x103FFFFF`. Kernel image + 64 seeds ends
+  ARM `0x100f0e64`, RISC-V `0x10102268`; `rv_sup_xip` slot
   `0x102F0000`–`0x10300000`; app store 1 MB `0x10300000`–`0x103FFFFF`.
 - `weact-rp2350`: 16 MB `0x10000000`–`0x10FFFFFF`; kernel ends ARM
-  `0x100eb310`, RISC-V `0x100fc4d8`; same `rv_sup_xip` slot; app store
+  `0x100f197c`, RISC-V `0x10102da8`; same `rv_sup_xip` slot; app store
   12 MB `0x10400000`–`0x10FFFFFF`.
 - App store layout: two 16 KB directory copies (253 usable entries × 64 B
   + superblock, per-sector CRC32), 4 KB extents, last 4 KB sector scratch.
@@ -169,7 +169,7 @@ Upstream PSRAM layout in old design docs is reference only.
 
 `help`: `uname`, `arch`, `ls`, `cat <f>`, `write <f> <txt>`,
 `rm <f|*.LOG>`, `echo <txt>`, `rx <f> <sz>`, `tx <f>`, `free`, `ps`,
-`shm [rm <n>|clear]`, `exec <bin>`, `spawn <b1> [b2..]`,
+`shm [rm <n>|clear]`, `exec [-l lib]... <bin>` (`-l`: that library file first, flash copy keyed on the list), `spawn <b1> [b2..]`,
 `kill <pid|name|all> [...]`, `wait`, `mux [on|off]`, `vtest`, `sdbench`,
 `exit`, `flash [ls|test|check|put <f> [name]|rm <name>|clear|evtest|pctest]`,
 `bench <app> [runs]`, `lib [ls|rm <name.lib>]`, `memstat`.
@@ -193,12 +193,12 @@ Upstream PSRAM layout in old design docs is reference only.
   apps/fixtures/test apps as Linux binaries/shared objects using
   `host/unix_host.h`; finite apps incl. `huge`, signal apps, SHM pairs,
   `shm_cpp` loop/timeout/'x', solvers (1000×1000 C/C++), library fixtures/
-  tests. Current gate: **42 passed, 0 failed**.
+  tests. Current gate: **43 passed, 0 failed**.
 - **Board validation (WeAct RP2350B):** all four images boot; `mux.py
   --test` **19/19**, `test-shell.py` **46/46** for `weact-arm`,
-  `weact-riscv`, `pico2-arm`, `pico2-riscv` with default 58 seeds. `test-shell.py` checks frames `N/N` (56/56
+  `weact-riscv`, `pico2-arm`, `pico2-riscv` with default 64 seeds. `test-shell.py` checks frames `N/N` (56/56
   ARM, 48/48 pico2 RV, 46/46 WeAct RV idle), SHM `0x61f00000`, `shm_cpp`,
-  `shx` + 14 shared-library test apps, concurrent `cb`+`shx`, `vtest`,
+  `shx` + 16 shared-library test apps, concurrent `cb`+`shx`, `vtest`,
   line editing; `--mat` adds 3 long solvers; optional
   `huge` adds 2 checks when ELFs on card.
 - Optional `huge` fixture: `tests/rp2350-unix-mixt/huge/` (8,000 functions
@@ -207,7 +207,7 @@ Upstream PSRAM layout in old design docs is reference only.
   with card reader or seed with `--app` (changes image ends); `--push`
   cannot transfer them (>128 KB pico2 / 120 KB WeAct).
 - Standalone app/library Makefiles (`calc/oper/tpc/tpc-split/cppdemo/cppeh/
-  uosapi/fmap/insram/big/libs/huge`) produce ignored `*.elf`/`*.lib`/
+  uosapi/fmap/big/libs/huge`) produce ignored `*.elf`/`*.lib`/
   `*.full`/`loc-*.txt` in their folders.
 
 ## 7. Quick memory budget facts
@@ -222,6 +222,6 @@ Upstream PSRAM layout in old design docs is reference only.
 | Cache-globals region | 24 KB SRAM (both) |
 | VRAM | 32 MB: 27 MB general + 4 MB fixed shared-VA + 1 MB SHM |
 | Flash app store | pico2 1 MB `0x10300000` (data off); WeAct 12 MB `0x10400000` (data on) |
-| Seed set / limits | 58 files; app ≤ app-store size (1 MB/12 MB); `.lib` ≤1 MB; push ≤128/120 KB |
-| Image ends | pico2 `0x100ea838`/`0x100fb9a8`; WeAct `0x100eb310`/`0x100fc4d8` |
+| Seed set / limits | 64 files; app ≤ app-store size (1 MB/12 MB); `.lib` ≤1 MB; push ≤128/120 KB |
+| Image ends | pico2 `0x100f0e64`/`0x10102268`; WeAct `0x100f197c`/`0x10102da8` |
 | Supervisors | `rv_sup` 5,788 B @`0x2007C000`, `rv_sup_xip` 33,864 B @`0x102F0000`; `arm_sup` ~19 KB @`0x2007A000` |

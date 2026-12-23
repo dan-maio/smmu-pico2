@@ -24,7 +24,7 @@ memory it costs. How to write and build an app step by step is in
 | RISC-V C apps | guests on Core 1 (`rv_sup`) | native |
 | ARM C++ apps (globals, `new`, exceptions, RTTI) | native, runtime in the OS | guests, runtime in `arm_sup` |
 | RISC-V C++ apps (globals, `new`, exceptions, RTTI) | guests, runtime in `rv_sup` (Section 7.3) | native, runtime in the OS (Section 7.3) |
-| Board | Both no-PSRAM profiles (`pico2` 4 MB, `weact-rp2350` 16 MB) use the lean boot (`PICO2_NO_PSRAM=1`): skips the full self-test, seeds 58 files, enters shell. WeAct hardware validation: `mux.py --test` 19/19 and `test-shell.py` 46/46 on ARM and RISC-V | same lean boot; RISC-V `.data.amo` AMO init fixed for no-PSRAM startup; WeAct RISC-V validated 46/46 |
+| Board | Both no-PSRAM profiles (`pico2` 4 MB, `weact-rp2350` 16 MB) use the lean boot (`PICO2_NO_PSRAM=1`): skips the full self-test, seeds 64 files, enters shell. WeAct hardware validation: `mux.py --test` 19/19 and `test-shell.py` 46/46 on ARM and RISC-V | same lean boot; RISC-V `.data.amo` AMO init fixed for no-PSRAM startup; WeAct RISC-V validated 46/46 |
 
 Numbers marked *measured* come from the code or from builds with the
 project's compilers (`xpacks/.bin`).
@@ -204,7 +204,7 @@ relocation and a local symbol, which stripping must keep. Every RISC-V app
 that prints carries libgcc's soft float (about 7 KB placed) for `printf`'s
 `%f`.
 
-# 6. Loading, step by step (`proc_spawn`, `elf_load`)
+# 6. Loading, step by step (`proc_spawn`, `cache_build`)
 
 1. **Read / cache:** on both no-PSRAM profiles the normal path opens the
    app (and needed `.lib` files) as FAT32 / cached `FK_LIBFILE` byte
@@ -378,7 +378,7 @@ See `big_code_and_data.md` and the `bigcpp` test.
   - `arm_sup/arm_exports.c` builds the table: the number of entries, then
     the addresses in that order. Word 7 of `arm_sup`'s vector table points
     at it; word 8 is `&g_arm_api`, the `sys` table of the guests;
-  - Core 0 (`main.cpp`, `arm_sup_resolve`) has the names and reads the
+  - Core 0 (`main.cpp`, `guest_sup_resolve`) has the names and reads the
     addresses from the `arm_sup` image in its own flash
     (`g_seed_arm_sup_bin`), so linking needs no running Core 1.
 - Core 0 writes word 8 into the app's `__unix_sys`.
@@ -448,13 +448,13 @@ See `big_code_and_data.md` and the `bigcpp` test.
 | RAM in linker script | 496 KB (`0x20000000`–`0x2007C000`); next 16 KB hold `rv_sup` 8 KB, mailbox and stack; last 8 KB of 520 KB unused | 488 KB (`0x20000000`–`0x2007A000`); next 24 KB hold `arm_sup` 20 KB, mailbox and stack; last 8 KB unused |
 | guest supervisor | `rv_sup.bin` in SRAM and `rv_sup_xip.bin` in flash at `0x102F0000` (libsupc++, DWARF unwinder, frame tables) | `arm_sup.bin` in SRAM: supervisor and C++ runtime of ARM guests |
 | C++ runtime in kernel | full libsupc++ and ARM EHABI unwinder (flash) | full libsupc++ and libgcc DWARF unwinder (flash), frame tables registered at boot |
-| SRAM arena / pools / defaults | floor 64 KB; arena 224 KB = 56 × 4 KB frames when the pool is empty; pool 160 KB; defaults 8 KB stack, 4 KB heap, 2 KB thread stack; `max_procs = 3`; spare 17,752 B to `0x2007C000` | floor 64 KB; arena 192 KB = 48 × 4 KB frames; pool 128 KB; same defaults; `max_procs = 3`; µOS++ heap = 54,096 B (~50 KB, link floor 46 KB) |
+| SRAM arena / pools / defaults | floor 64 KB; arena 224 KB = 56 × 4 KB frames when the pool is empty; pool 160 KB; defaults 8 KB stack, 4 KB heap, 2 KB thread stack; `max_procs = 3`; spare 17,680 B to `0x2007C000` | floor 64 KB; arena 192 KB = 48 × 4 KB frames; pool 128 KB; same defaults; `max_procs = 3`; µOS++ heap = 54,096 B (~50 KB, link floor 46 KB) |
 
 No PSRAM is present on the `pico2` (4 MB) or `weact-rp2350` (16 MB)
 profiles. `weact-rp2350` uses `max_procs = 5`, 12/6/3 KB defaults and a
-120 KB RISC-V pool (184 KB arena, 46 frames), with 17,600 B ARM spare and
+120 KB RISC-V pool (184 KB arena, 46 frames), with 17,528 B ARM spare and
 62,160 B RISC-V heap. The lean image skips the full self-test and seeds
-the 58-file set plus README.TXT. A new static SRAM buffer must leave enough
+the 64-file set plus README.TXT. A new static SRAM buffer must leave enough
 µOS++ heap for boot and scheduler stacks (the RISC-V link refuses less than
 46 KB).
 
