@@ -75,21 +75,21 @@ sections; use their *as implemented* / *Implemented* notes.
 ### Memory and storage (current defaults)
 
 - **pico2:** 4 MB flash; app store **1 MB at `0x10300000`**,
-  `flash_app_cache=1`, `flash_data_files=0`, `flash_libfile_cache=1`,
+  `flash_data_files=0`,
   `flash_cache_globals_kb=24`; 3 processes / 3 guest tasks; defaults
   8 KB stack / 4 KB heap / 2 KB thread stack; `uos_threads_per_proc=1`;
   configured pools 160 KB ARM / 128 KB RISC-V ; arena 160 KB ARM / 128 KB RV
   (56/48 × 4 KB frames idle), TLB floor 64 KB (16 frames); 48 page tables
   = 96 KB; 32 MB VRAM window; fixed shared-VA data window 4 MB
   `0x61B00000`–`0x61EFFFFF`; SHM at `0x61F00000` (1 MB); image ends ARM
-  `0x100f0e4c`, RV `0x10102248`; ARM spare 17,680 B; RV heap 54,096 B
+  `0x100f0e38`, RV `0x10102238`; ARM spare 17,680 B; RV heap 54,096 B
   (link assert ≥46 KB).
 - **weact-rp2350:** 16 MB flash; app store **12 MB at `0x10400000`**,
-  `flash_app_cache=1`, `flash_data_files=1`, `flash_libfile_cache=1`,
+  `flash_data_files=1`,
   `flash_cache_globals_kb=24`; 5 processes / 5 guest tasks; defaults
   12/6/3 KB; `uos_threads_per_proc=2`; configured pools 160 KB ARM / 120 KB RISC-V ;
   arena 160 KB ARM / 120 KB RV (56/46 frames); same 48 tables/32 MB window;
-  image ends ARM `0x100f1964`, RV `0x10102d88`; ARM spare 17,528 B; RV heap
+  image ends ARM `0x100f1950`, RV `0x10102d78`; ARM spare 17,528 B; RV heap
   62,160 B.
 - **No hardware MMU:** `libtlb_smmu` traps the 32 MB window
   `0x60000000`–`0x61FFFFFF` via MPU (ARM)/PMP (RISC-V) and emulates
@@ -183,7 +183,7 @@ sections; use their *as implemented* / *Implemented* notes.
   transfer them (>128 KB `pico2` / 120 KB WeAct). `test-shell.py` runs both
   `huge` apps only when `huge-arm.elf` is present; host gate always runs
   host `huge`.
-- With `flash_app_cache=1` seeded app files are limited by the app store
+- Seeded app files are limited by the app store
   (`app_store_mb × 1 MiB`: 1 MB `pico2`, 12 MB WeAct; checked by
   `seed-apps.py --max`).
   `.lib` ≤1 MB. FAT names ≤63 chars, letters/digits/`-`/`_`, one dot, no

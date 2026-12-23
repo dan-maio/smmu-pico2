@@ -129,17 +129,9 @@
       "value": 12,
       "doc": "app store size for the flash app cache and data files"
     },
-    "flash_app_cache": {
-      "value": 1,
-      "doc": "1: cache linked apps in the flash app store (code runs from flash, globals in SRAM cache area)"
-    },
     "flash_data_files": {
       "value": 1,
       "doc": "1: enable flash put / data files in the app store"
-    },
-    "flash_libfile_cache": {
-      "value": 1,
-      "doc": "1: cache raw .lib files in the app store as FK_LIBFILE (keeps library files out of the SRAM pool)"
     },
     "flash_cache_globals_kb": {
       "value": 24,

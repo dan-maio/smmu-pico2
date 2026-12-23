@@ -58,13 +58,13 @@ no RAM loader: an app that cannot be placed in flash does not run
 | App defaults (stack / heap / thread stack) | **8 / 4 / 2 KB** | **12 / 6 / 3 KB** |
 | µOS++ API threads per process | 1 | 2 |
 | SRAM process pool | **160 KB ARM / 128 KB RISC-V** | **160 KB ARM / 120 KB RISC-V** |
-| Flash app cache / data files / `.lib` cache | app cache **enabled**, data files **disabled**, library-file cache **enabled** | all three enabled (`flash_app_cache=1`, `flash_data_files=1`, `flash_libfile_cache=1`) |
+| Flash app cache / data files / `.lib` cache | app cache **enabled**, data files **disabled**, library-file cache **enabled** | all three enabled (`flash_data_files=1`) |
 | SRAM cache globals | **24 KB** (`flash_cache_globals_kb=24`) | **24 KB** (`flash_cache_globals_kb=24`) |
 | Page-table pool / VRAM window | 48 × 2 KB = **96 KB SRAM** / **32 MB** (SHM at `0x61F00000`) | same 48 tables / 32 MB |
 | Fixed shared-VA data window | **4 MB** `0x61B00000`–`0x61EFFFFF` | **4 MB** `0x61B00000`–`0x61EFFFFF` |
 | Default seed set | **72 files** (`--all`: `APPS=all` + `bigcpp`) | **72 files** |
 | PSRAM | none | none |
-| Image end (`--all`, 72 files) | ARM `0x1011ad8c`, RISC-V `0x1012c178` | ARM `0x1011b8a4`, RISC-V `0x1012ccb8` |
+| Image end (`--all`, 72 files) | ARM `0x1011ad78`, RISC-V `0x1012c168` | ARM `0x1011b890`, RISC-V `0x1012cca8` |
 
 Native app/worker threads are created with a one-shot placement hint for
 an idle online core (then immediately restored to `AFF=0+1`), so two apps
@@ -73,7 +73,7 @@ unpinned afterwards.
 
 Shared libraries (`.lib`) work without PSRAM on both profiles. Raw `.lib`
 files are cached in the app store (`FK_LIBFILE`). On the flash-cache path
-(both profiles now have `flash_app_cache=1`), SCL patch 0007 streams the
+SCL patch 0007 streams the
 app and its per-app libraries into a flash extent and the code runs XIP;
 the `.data`/`.bss` globals live in a block reserved in the 24 KB SRAM
 cache-globals region (`flash_cache_globals_kb=24`). A library marked
@@ -253,14 +253,14 @@ cmake --build --preset weact-riscv -j4
 Images:
 
 - Pico 2 ARM: `build/arm/rp2350-unix-lite.elf` — image used through
-  `0x100f0e4c`, with `rv_sup_xip` separately at `0x102F0000` (the `--all`
-  build with 72 seeded files ends at ARM `0x1011ad8c` / RISC-V `0x1012c178`)
+  `0x100f0e38`, with `rv_sup_xip` separately at `0x102F0000` (the `--all`
+  build with 72 seeded files ends at ARM `0x1011ad78` / RISC-V `0x1012c168`)
 - Pico 2 RISC-V: `build/riscv/rp2350-unix-mixt-rv.elf` — image used through
-  `0x10102248`
+  `0x10102238`
 - WeAct ARM: `build/weact-arm/rp2350-unix-lite.elf` — image used through
-  `0x100f1964`
+  `0x100f1950`
 - WeAct RISC-V: `build/weact-riscv/rp2350-unix-mixt-rv.elf` — image used
-  through `0x10102d88`
+  through `0x10102d78`
 
 ## Flash with OpenOCD
 

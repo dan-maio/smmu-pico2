@@ -63,9 +63,7 @@ uppercase defines in `<build>/gen/os_config.h` and decimal `CFG_<KEY>`.
 | `flash.flash_mb` | 4 | 16 | flash size MB |
 | `flash.app_store_base` | `"0x10300000"` | `"0x10400000"` | app store base, 4 KB aligned |
 | `flash.app_store_mb` | 1 | 12 | app store size |
-| `flash.flash_app_cache` | 1 | 1 | streamed linked-app cache, XIP code |
 | `flash.flash_data_files` | 0 | 1 | `flash put` / `sys_flash_map*` data files |
-| `flash.flash_libfile_cache` | 1 | 1 | raw `.lib` cache as `FK_LIBFILE` |
 | `flash.flash_cache_globals_kb` | 24 | 24 | SRAM cache-globals region (multiple of 4 KB) |
 
 ### Derived values, validation, image ends
@@ -86,8 +84,8 @@ uppercase defines in `<build>/gen/os_config.h` and decimal `CFG_<KEY>`.
   ≥4 KB when app cache is on without PSRAM.
 - Linker asserts: kernel image end ≤ `app_store_base`; ARM `.rv_sup_xip` at
   `0x102F0000` fits before app store; RISC-V µOS++ heap ≥46 KB.
-- Current image ends (default 64 seeds): `pico2` ARM `0x100f0e4c`, RV
-  `0x10102248`; `weact-rp2350` ARM `0x100f1964`, RV `0x10102d88`.
+- Current image ends (default 64 seeds): `pico2` ARM `0x100f0e38`, RV
+  `0x10102238`; `weact-rp2350` ARM `0x100f1950`, RV `0x10102d78`.
   `rv_sup_xip` slot `0x102F0000`–`0x10300000`.
 
 ## 4. CMake options (`CMakeLists.txt`)
@@ -212,15 +210,15 @@ ISA flags:
 
 ## 8. Flash/SD/persistence and source ownership
 
-- **Flash `pico2` (4 MB):** kernel ~0.94/1.01 MB ends `0x100f0e4c` /
-  `0x10102248`; `rv_sup_xip` slot `0x102F0000`; 1 MB store
+- **Flash `pico2` (4 MB):** kernel ~0.94/1.01 MB ends `0x100f0e38` /
+  `0x10102238`; `rv_sup_xip` slot `0x102F0000`; 1 MB store
   `0x10300000`–`0x103FFFFF`: two 16 KB directory copies (253 usable entries,
   CRC superblocks), extents for streamed `FK_APP`/`FK_LIBSHARE`, raw
   `.lib` copies (`FK_LIBFILE`), last 4 KB scratch; `flash_data_files=0`.
-- **Flash `weact-rp2350` (16 MB):** kernel ends `0x100f1964` /
-  `0x10102d88`; same `rv_sup_xip`; 12 MB store `0x10400000`–`0x10FFFFFF`
+- **Flash `weact-rp2350` (16 MB):** kernel ends `0x100f1950` /
+  `0x10102d78`; same `rv_sup_xip`; 12 MB store `0x10400000`–`0x10FFFFFF`
   with app cache, `.lib` cache, shared units and `FK_DATA` data files.
-- Both: `flash_app_cache=1` (SCL patch 0007), cached code XIP, globals in
+- Both: streamed flash app cache (SCL patch 0007), cached code XIP, globals in
   24 KB SRAM cache region, `.unix_share` fixed-VA at `0x61B00000`–`0x61EFFFFF`;
   no RAM loader.
 - **SD:** Partition 1 FAT32 (4 MiB aligned, type 0x0C label RP2350DATA);

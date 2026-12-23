@@ -197,7 +197,7 @@ ISA and loaded on the SD card as `name-arm.lib` / `name-riscv.lib`.
   app (not shared); dependency cycles form one unit. The loader resolves
   closure automatically from symbols; no manifest list.
 - No-PSRAM profiles (both pico2 and WeAct): raw library files are cached in
-  the flash app store as `FK_LIBFILE` (`flash_libfile_cache=1`). Ordinary
+  the flash app store as `FK_LIBFILE`. Ordinary
   libraries link with the app into its `FK_APP` flash extent (code XIP;
   globals in 24 KB SRAM cache region); `.unix_share` libraries become global
   fixed-VA `FK_LIBSHARE` units.

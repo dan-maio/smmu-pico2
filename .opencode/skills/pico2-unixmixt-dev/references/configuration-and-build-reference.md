@@ -78,9 +78,7 @@ converted to uppercase defines in `<build>/gen/os_config.h` and decimal
 | `flash.flash_mb` | `4` | `16` | Flash size MB (linker `FLASH` length, OpenOCD/`free`) |
 | `flash.app_store_base` | `"0x10300000"` | `"0x10400000"` | 4 KB aligned app store base inside flash |
 | `flash.app_store_mb` | `1` | `12` | App store size: streamed app/unit extents + `.lib` cache (+ data files on WeAct) |
-| `flash.flash_app_cache` | `1` | `1` | Streamed linked-app cache in flash app store, code runs XIP |
 | `flash.flash_data_files` | `0` | `1` | Enable `flash put` / `sys_flash_map*` data files (WeAct) |
-| `flash.flash_libfile_cache` | `1` | `1` | Cache raw `.lib` files in app store as `FK_LIBFILE` |
 | `flash.flash_cache_globals_kb` | `24` | `24` | SRAM globals region for cached apps (multiple of 4 KB, ≥4 KB) |
 
 ### Derived values and validation (`cmake/os-config.cmake`)
@@ -115,9 +113,9 @@ converted to uppercase defines in `<build>/gen/os_config.h` and decimal
   - ARM `.rv_sup_xip` at `0x102F0000` fits before `app_store_base`;
   - RISC-V µOS++ heap ≥ 46 KB.
 - Current image ends (default 64 seeds):
-  - `pico2`: ARM `0x100f0e4c`, RISC-V `0x10102248`;
+  - `pico2`: ARM `0x100f0e38`, RISC-V `0x10102238`;
     `rv_sup_xip` slot `0x102F0000`–`0x10300000`.
-  - `weact-rp2350`: ARM `0x100f1964`, RISC-V `0x10102d88`.
+  - `weact-rp2350`: ARM `0x100f1950`, RISC-V `0x10102d78`.
 
 ## 4. CMake options (`CMakeLists.txt`)
 
@@ -220,10 +218,10 @@ ISA flags:
   to 4 regions). Keep multi-KB buffers in VRAM via `mmap`/`sys_vmalloc`,
   not stack/heap.
 - **Flash:** pico2 4 MB `0x10000000`–`0x103FFFFF`, kernel image ends
-  `0x100f0e4c` (ARM) / `0x10102248` (RV), `rv_sup_xip` slot
+  `0x100f0e38` (ARM) / `0x10102238` (RV), `rv_sup_xip` slot
   `0x102F0000`–`0x10300000`, app store `0x10300000`–`0x103FFFFF` (1 MB).
-  WeAct 16 MB `0x10000000`–`0x10FFFFFF`, kernel ends `0x100f1964` /
-  `0x10102d88`, app store `0x10400000`–`0x10FFFFFF` (12 MB).
+  WeAct 16 MB `0x10000000`–`0x10FFFFFF`, kernel ends `0x100f1950` /
+  `0x10102d78`, app store `0x10400000`–`0x10FFFFFF` (12 MB).
 - **SD:** Partition 1 FAT32 (4 MiB aligned, type 0x0C label RP2350DATA),
   Partition 2 optional raw swap 1 GB type 0x82 (cleaned at boot;
   `scripts/format-sdcard.sh /dev/sdX [swap_mib=1024]`, swap 16..1024 MiB).
@@ -343,10 +341,10 @@ reconfigure. `build/.flashed` stores `<profile> <root> <sha256>`.
   with two 16 KB directory copies at its start, extents for streamed
   `FK_APP`/`FK_LIBSHARE`/`FK_LIBUNIT` entries and raw `.lib` copies
   (`FK_LIBFILE`), and the last 4 KB sector as scratch.
-  `flash_app_cache=1`, `flash_data_files=0` (`flash put`/data APIs disabled);
+  `flash_data_files=0` (`flash put`/data APIs disabled);
   cached globals live in the 24 KB SRAM cache region; the loader keeps a
   16 KB transient pool reserve while loading libraries.
-- **Flash weact (16 MB):** kernel ends `0x100f1964`/`0x10102d88`, same
+- **Flash weact (16 MB):** kernel ends `0x100f1950`/`0x10102d78`, same
   `0x102F0000` `rv_sup_xip`, 12 MB app store `0x10400000`–`0x10FFFFFF` for
   `FK_APP`, `FK_LIBUNIT`, `FK_LIBSHARE`, `FK_LIBFILE`, `FK_DATA`; cached
   code runs XIP, globals in 24 KB SRAM cache region; `flash put` data files

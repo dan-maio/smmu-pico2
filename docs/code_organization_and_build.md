@@ -427,11 +427,11 @@ Profile summary:
 | µOS++ API threads per process | 1 | 2 |
 | SRAM pool ARM / RISC-V | 160 / 128 KB | 160 / 120 KB |
 | L2 tables / VRAM window | 48 / 32 MB (96 KB pool) | 48 / 32 MB (96 KB pool) |
-| Flash app cache / data files / libfile cache | 1 / 0 / 1 | 1 / 1 / 1 |
+| Flash data files | 0 | 1 |
 | SRAM cache globals | 24 KB | 24 KB |
 | Fixed shared-VA data window | 4 MB at `0x61B00000`–`0x61EFFFFF` | 4 MB at `0x61B00000`–`0x61EFFFFF` |
 | Default seeded files | 64 | 64 |
-| Image end (64 seeds) ARM / RISC-V | `0x100f0e4c` / `0x10102248` | `0x100f1964` / `0x10102d88` |
+| Image end (64 seeds) ARM / RISC-V | `0x100f0e38` / `0x10102238` | `0x100f1950` / `0x10102d78` |
 
 The link checks in `unix.ld` / `unix_rv.ld` enforce that the kernel image
 ends below `app_store_base`, that `.rv_sup_xip` fits before the app store,
@@ -466,11 +466,9 @@ and that the RISC-V µOS++ heap stays above the 46 KB assert.
 - **Seed header** — `seed-apps.py` generates
   `build/<preset>/gen/seed_apps.h` (ARM root) or `seed_apps_rv.h` (RISC-V
   root), containing the supervisor array(s), one `g_seed_appN[]` array per
-  seeded file, and `g_seed_apps[]`/`SEED_NAPPS`. With the streamed flash
-  app cache enabled (`flash_app_cache=1` on both profiles), seeded app
+  seeded file, and `g_seed_apps[]`/`SEED_NAPPS`. Seeded app
   files are limited by the selected app store (`app_store_mb × 1024 × 1024`:
-  1 MB `pico2`, 12 MB `weact-rp2350`); with the cache off/disabled they are
-  limited to `SRAM_POOL_KB × 1024 − 1` bytes (load into one pool block).
+  1 MB `pico2`, 12 MB `weact-rp2350`).
   `.lib` files up to 1 MB; names must be ≤63 chars and unique. `EXTRA_APPS`
   files are packed the same way. `main.cpp` includes this header, so the
   seeded files are part of the firmware image and are rewritten to FAT32 at

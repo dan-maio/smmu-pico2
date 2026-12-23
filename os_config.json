@@ -123,19 +123,11 @@
     },
     "app_store_mb": {
       "value": 1,
-      "doc": "app store size (not used for code cache without PSRAM; flash commands/data files can use it)"
-    },
-    "flash_app_cache": {
-      "value": 1,
-      "doc": "1: cache linked apps in the flash app store (streamed relocation; globals in the SRAM cache-globals region)"
+      "doc": "app store size: the apps' and libraries' flash copies, and the data files"
     },
     "flash_data_files": {
       "value": 0,
       "doc": "1: enable flash put / data files in the app store; 0: disabled (pico2 lean profile)"
-    },
-    "flash_libfile_cache": {
-      "value": 1,
-      "doc": "1: cache raw .lib files in the 1 MB app store as FK_LIBFILE (keeps library files out of the 128 KB SRAM pool)"
     },
     "flash_cache_globals_kb": {
       "value": 24,

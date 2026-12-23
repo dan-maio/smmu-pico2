@@ -285,7 +285,7 @@ execution is a cache hit.
 ## 5.4 Flash app cache (both profiles)
 
 Both `pico2` and `weact-rp2350` enable the streamed flash app cache
-(`flash_app_cache=1`, SCL patch 0007; 24 KB SRAM cache globals). `pico2`
+(SCL patch 0007; 24 KB SRAM cache globals). `pico2`
 uses its 1 MB store at `0x10300000`; WeAct uses its 12 MB store at
 `0x10400000`:
 

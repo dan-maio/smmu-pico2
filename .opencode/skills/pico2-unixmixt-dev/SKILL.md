@@ -74,7 +74,7 @@ There are two root ISAs and two board/resource profiles:
   (96 KB); shared `s_sram` storage 224/192 KB ARM/RISC-V with floor 64 KB
   (`frames_min_kb=64`): 56 / 48 × 4 KB frames when the pool is empty; pools
   160/128 KB; at most 3 processes; streamed flash app cache
-  enabled (`flash_app_cache=1`, SCL patch 0007) with a 24 KB SRAM
+  enabled (SCL patch 0007) with a 24 KB SRAM
   cache-globals region and 1 MB app store at `0x10300000`–`0x103FFFFF`;
   data files disabled; raw `.lib` files cached as `FK_LIBFILE`; `.unix_share`
   libraries are global `FK_LIBSHARE` units; fixed shared data window 4 MB at
@@ -85,7 +85,7 @@ There are two root ISAs and two board/resource profiles:
 - **weact-rp2350:** 16 MB flash; same 48-table 32 MB window and 4 MB fixed
   shared-VA window; floor 64 KB, arena 224 KB ARM / 184 KB RISC-V
   (56 / 46 × 4 KB frames); pools 160/120 KB; at most 5 processes; 12 MB app store at `0x10400000`; streamed flash
-  app cache, flash data files and libfile cache enabled; 24 KB SRAM
+  app cache, `.lib` cache and flash data files; 24 KB SRAM
   cache-globals region (`flash_cache_globals_kb=24`). Cached app/library
   code runs XIP from flash; writable globals live in the 24 KB SRAM cache
   region; heap and stacks come from the SRAM pool. Code runs only from
@@ -95,9 +95,9 @@ There are two root ISAs and two board/resource profiles:
   rewritten to FAT32 at every boot. Seeded files count is currently 64
   (`APPS=all`); keep docs/counts/addresses consistent if you change it.
 - Kernel image ends and `.xip` slot addresses are link-time facts:
-  - `pico2`: ARM `0x100f0e4c`, RISC-V `0x10102248`, `rv_sup_xip` at
+  - `pico2`: ARM `0x100f0e38`, RISC-V `0x10102238`, `rv_sup_xip` at
     `0x102F0000`
-  - `weact-rp2350`: ARM `0x100f1964`, RISC-V `0x10102d88`
+  - `weact-rp2350`: ARM `0x100f1950`, RISC-V `0x10102d78`
   - Update these addresses in docs/figures whenever the image changes.
 
 ### Scheduler and guests
@@ -162,7 +162,7 @@ There are two root ISAs and two board/resource profiles:
   `docs/libraries.md`, `docs/new_app.md`,
   `docs/psram_flash_apps_design.md`, `docs/figures/make-figures.py`;
   then run `python3 docs/figures/make-figures.py`.
-- With `flash_app_cache=1` seeded app files are limited by the app-store
+- Seeded app files are limited by the app-store
   size (`app_store_mb * 1024 * 1024`: 1 MB `pico2`, 12 MB `weact-rp2350`,
   checked by `cmake/seed-apps.py`). `.lib` files up to 1 MB. Names: letters/digits/
   `-`/`_`, one dot, ≤63 chars; no duplicates or `README.TXT`. The optional
@@ -182,7 +182,7 @@ There are two root ISAs and two board/resource profiles:
   libraries per ISA (`tests/rp2350-unix-mixt/bigcpp/`).
 - Keep both `os_config.json` and `os_config-weact-rp2350.json` compatible
   with shared code; profile-specific behavior must key off `CFG_*` /
-  `FLASH_APP_CACHE` / `FLASH_DATA_FILES` / `FLASH_CACHE_GLOBALS_KB`, not
+  `FLASH_DATA_FILES` / `FLASH_CACHE_GLOBALS_KB`, not
   board names.
 
 ### Docs and commit bookkeeping

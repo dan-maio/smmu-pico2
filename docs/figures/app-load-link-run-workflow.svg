@@ -93,7 +93,7 @@
 <text x="98.0" y="1867.7" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16.8" font-weight="normal" fill="#374151" text-anchor="start">process pool block: heap + main stack (+ thread stacks) · upstream L2 tables in PSRAM; no-PSRAM</text>
 <text x="98.0" y="1889.2" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16.8" font-weight="normal" fill="#374151" text-anchor="start">profiles keep 48 x 2 KB tables in SRAM</text>
 <rect x="1065.0" y="455.0" width="850.0" height="130.0" rx="12" fill="#dbe9f6" stroke="#4a78a8" stroke-width="2.5"/>
-<text x="1085.0" y="488.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="23" font-weight="bold" fill="#1f2937" text-anchor="start">B1 · Cache lookup (flash_app_cache = 1)</text>
+<text x="1085.0" y="488.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="23" font-weight="bold" fill="#1f2937" text-anchor="start">B1 · Cache lookup</text>
 <text x="1085.0" y="516.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="17.5" font-weight="normal" fill="#374151" text-anchor="start">Key: file name + size + CRC32 + ISA + OS build id + CRCs/sizes of the app’s .lib files.</text>
 <text x="1085.0" y="539.5" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="17.5" font-weight="normal" fill="#374151" text-anchor="start">Entry must not already be running; its block in the 24 KB SRAM cache globals region must</text>
 <text x="1085.0" y="562.9" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="17.5" font-weight="normal" fill="#374151" text-anchor="start">be reserved. First exec on a blank store is a miss.</text>
@@ -162,7 +162,7 @@
 <text x="1093.0" y="1891.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16.8" font-weight="normal" fill="#374151" text-anchor="start">24 KB cache globals: cached app/library globals + lib_hdr_t · SRAM pool 160/128 KB: heap +</text>
 <text x="1093.0" y="1912.5" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16.8" font-weight="normal" fill="#374151" text-anchor="start">main stack (+ thread stacks)</text>
 <rect x="2010.0" y="455.0" width="920.0" height="130.0" rx="12" fill="#dbe9f6" stroke="#4a78a8" stroke-width="2.5"/>
-<text x="2030.0" y="488.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="23" font-weight="bold" fill="#1f2937" text-anchor="start">C1 · Cache lookup (flash_app_cache = 1)</text>
+<text x="2030.0" y="488.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="23" font-weight="bold" fill="#1f2937" text-anchor="start">C1 · Cache lookup</text>
 <text x="2030.0" y="516.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="17.5" font-weight="normal" fill="#374151" text-anchor="start">Key: file name + size + CRC32 + ISA + OS build id + CRCs/sizes of the app’s .lib files. Entry</text>
 <text x="2030.0" y="539.5" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="17.5" font-weight="normal" fill="#374151" text-anchor="start">must not already be running; its 24 KB SRAM globals block must be reserved. On a blank store the</text>
 <text x="2030.0" y="562.9" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="17.5" font-weight="normal" fill="#374151" text-anchor="start">first exec is a miss.</text>

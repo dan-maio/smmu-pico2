@@ -171,7 +171,7 @@ s.memory(ax, 1600, aw, 320, 'Where things live — WITH PSRAM (upstream)', [
 
 # Column B: WITHOUT PSRAM Pico 2 (streamed flash cache)
 bx, bw = 1065, 850
-s.box(bx, 455, bw, 130, 'B1 · Cache lookup (flash_app_cache = 1)',
+s.box(bx, 455, bw, 130, 'B1 · Cache lookup',
       ['Key: file name + size + CRC32 + ISA + OS build id + CRCs/sizes of the app’s .lib files. Entry must not already be running; its block in the 24 KB SRAM cache globals region must be reserved. First exec on a blank store is a miss.'],
       C['blue_f'], C['blue_s'], body_size=17.5)
 # hit / miss boxes side by side
@@ -223,7 +223,7 @@ s.memory(bx, 1710, bw, 230, 'Where things live — Pico 2 streamed cache', [
 # Column C: WITHOUT PSRAM WeAct flash cache
 cx, cw = 2010, 920
 # decision
-s.box(cx, 455, cw, 130, 'C1 · Cache lookup (flash_app_cache = 1)',
+s.box(cx, 455, cw, 130, 'C1 · Cache lookup',
       ['Key: file name + size + CRC32 + ISA + OS build id + CRCs/sizes of the app’s .lib files. Entry must not already be running; its 24 KB SRAM globals block must be reserved. On a blank store the first exec is a miss.'],
       C['blue_f'], C['blue_s'], body_size=17.5)
 # hit / miss boxes

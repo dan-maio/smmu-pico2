@@ -3110,7 +3110,7 @@ app_area_ok (void)
 static bool
 cache_enabled (void)
 {
-  return FLASH_APP_CACHE != 0u && (tlb_uos_psram_ok () || kSramCacheBytes >= kAppAreaAlign);
+  return tlb_uos_psram_ok () || kSramCacheBytes >= kAppAreaAlign;
 }
 
 static blk_area_t&
@@ -11625,8 +11625,8 @@ os_main (int argc, char* argv[])
            BOARD_TITLE, BOARD_PROFILE_NAME, static_cast<unsigned> (L2_TABLES),
            static_cast<unsigned> (VRAM_WINDOW_MB), static_cast<unsigned> (kArenaFrames),
            static_cast<unsigned> (kArenaBytes >> 10), static_cast<unsigned> (kPoolBytes >> 10));
-  aprintf ("Flash store: app cache %s, data files %s; %u KB SRAM cache globals\n",
-           FLASH_APP_CACHE ? "on" : "off", FLASH_DATA_FILES ? "on" : "off",
+  aprintf ("Flash store: data files %s; %u KB SRAM cache globals\n",
+           FLASH_DATA_FILES ? "on" : "off",
            static_cast<unsigned> (FLASH_CACHE_GLOBALS_KB));
   bigcpp_selftest ();
   exec_l_selftest ();

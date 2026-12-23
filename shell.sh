@@ -90,23 +90,12 @@ while [ $# -gt 0 ]; do
       ROOT_ISA="${1#--root=}"
       ROOT_GIVEN=1
       shift ;;
-    --board)
+    --board|--profile)
       shift
       BOARD_PROFILE="${1:-pico2}"
-      export MMU_BOARD_PROFILE="$BOARD_PROFILE"
       shift ;;
-    --board=*)
-      BOARD_PROFILE="${1#--board=}"
-      export MMU_BOARD_PROFILE="$BOARD_PROFILE"
-      shift ;;
-    --profile)
-      shift
-      BOARD_PROFILE="${1:-pico2}"
-      export MMU_BOARD_PROFILE="$BOARD_PROFILE"
-      shift ;;
-    --profile=*)
-      BOARD_PROFILE="${1#--profile=}"
-      export MMU_BOARD_PROFILE="$BOARD_PROFILE"
+    --board=*|--profile=*)
+      BOARD_PROFILE="${1#*=}"
       shift ;;
     -a|--attach)
       MODE="attach"
@@ -173,7 +162,7 @@ while [ $# -gt 0 ]; do
       DEV="${1#--dev=}"
       shift ;;
     -h|--help)
-      echo "Usage: $0 [--board pico2|weact-rp2350] [--root arm|riscv] [--sdio|--spi] [--sd-mhz N] [--all | --apps "LIST"] [--app FILE]... [--flash] [--dev /dev/ttyACMx] [--attach | --mux | --pty | --test | --push <f> [R] | --pull <R> [l] | --cmd <c>]"
+      echo "Usage: $0 [--board pico2|weact-rp2350] [--root arm|riscv] [--spi] [--sd-mhz N] [--all | --apps "LIST"] [--app FILE]... [--flash] [--dev /dev/ttyACMx] [--attach | --mux | --pty | --test | --push <f> [R] | --pull <R> [l] | --cmd <c>]"
       exit 0 ;;
     *)
       echo "Unknown option: $1 (try --help)"

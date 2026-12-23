@@ -4,11 +4,11 @@ subtitle: "How an app and its libraries run: from Flash to exit"
 date: "18 December 2026"
 ---
 
-> **Board profiles note:** This tree builds two no-PSRAM profiles from the same source and the selected JSON: **`pico2`** (default; standard Raspberry Pi Pico 2, RP2350A, 520 KB SRAM, 4 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config.json`) and **`weact-rp2350`** (WeAct RP2350B, 520 KB SRAM, 16 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config-weact-rp2350.json`). Both use microSD on **SPI0 GPIO16-19 (12 MHz)**; PSRAM-dependent features (PSRAM app area, PSRAM fast swap tier, PSRAM heap, PSRAM library windows) are **disabled** by `PICO2_NO_PSRAM=1`. Both profiles enable the **streamed flash app cache** (`flash_app_cache=1`, SCL patch 0007; code/exports in flash XIP, globals in the 24 KB SRAM cache-globals region) and the **FK_LIBFILE `.lib` cache**; `weact-rp2350` also enables **flash data files** (`flash put`, `sys_flash_map`/`mmap`) in its 12 MB app store at `0x10400000`, while `pico2` keeps data files disabled and uses its 1 MB app store at `0x10300000` for app/unit/libfile entries. Both have a **32 MB VRAM window** with **48 SRAM 2 KB page tables (96 KB)**, SHM at `0x61F00000` (1 MB) and the 4 MB fixed shared-library data window at `0x61B00000`–`0x61EFFFFF`. Both share one SRAM arena between TLB frames and the process pool with a 64 KB TLB floor (`frames_min_kb=64`). Unless stated otherwise, numbers below are the `pico2` profile: `max_procs = 3`, defaults 8 KB main stack / 4 KB heap / 2 KB thread stack, SRAM configured pools 160 KB ARM / 128 KB RISC-V, arena 224 KB ARM / 192 KB RISC-V (56 / 48 × 4 KB frames when the pool is empty), 64 seeded files (`APPS=all`; `--all` adds `bigcpp` and its libraries: 72). The `weact-rp2350` profile has `max_procs = 5`, defaults 12/6/3 KB, `uos_threads_per_proc = 2`, SRAM configured pools 160 KB ARM / 120 KB RISC-V, arena 224 KB ARM / 184 KB RISC-V (56 / 46 frames), 16 MB Flash, and a 12 MB app store at `0x10400000`; 64 seeded files (`APPS=all`; `--all` adds `bigcpp` and its libraries: 72). Default 64-seed image ends: `pico2` ARM `0x100f0e4c`, RISC-V `0x10102248`; `weact-rp2350` ARM `0x100f1964`, RISC-V `0x10102d88`; the workspace all-ten-fixture (68-seeded-file) build ends at `0x10138ed4` (pico2 ARM) / `0x1014b738` (pico2 RISC-V); `rv_sup_xip` is in a 64 KB slot at `0x102F0000`. See [`README-PICO2.md`](README-PICO2.md) for the full profile summary. Build with `cmake --preset weact-arm` / `weact-riscv` or `./shell.sh --board weact-rp2350 --root arm|riscv`.
+> **Board profiles note:** This tree builds two no-PSRAM profiles from the same source and the selected JSON: **`pico2`** (default; standard Raspberry Pi Pico 2, RP2350A, 520 KB SRAM, 4 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config.json`) and **`weact-rp2350`** (WeAct RP2350B, 520 KB SRAM, 16 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config-weact-rp2350.json`). Both use microSD on **SPI0 GPIO16-19 (12 MHz)**; PSRAM-dependent features (PSRAM app area, PSRAM fast swap tier, PSRAM heap, PSRAM library windows) are **disabled** by `PICO2_NO_PSRAM=1`. Both profiles enable the **streamed flash app cache** (SCL patch 0007; code/exports in flash XIP, globals in the 24 KB SRAM cache-globals region) and the **FK_LIBFILE `.lib` cache**; `weact-rp2350` also enables **flash data files** (`flash put`, `sys_flash_map`/`mmap`) in its 12 MB app store at `0x10400000`, while `pico2` keeps data files disabled and uses its 1 MB app store at `0x10300000` for app/unit/libfile entries. Both have a **32 MB VRAM window** with **48 SRAM 2 KB page tables (96 KB)**, SHM at `0x61F00000` (1 MB) and the 4 MB fixed shared-library data window at `0x61B00000`–`0x61EFFFFF`. Both share one SRAM arena between TLB frames and the process pool with a 64 KB TLB floor (`frames_min_kb=64`). Unless stated otherwise, numbers below are the `pico2` profile: `max_procs = 3`, defaults 8 KB main stack / 4 KB heap / 2 KB thread stack, SRAM configured pools 160 KB ARM / 128 KB RISC-V, arena 224 KB ARM / 192 KB RISC-V (56 / 48 × 4 KB frames when the pool is empty), 64 seeded files (`APPS=all`; `--all` adds `bigcpp` and its libraries: 72). The `weact-rp2350` profile has `max_procs = 5`, defaults 12/6/3 KB, `uos_threads_per_proc = 2`, SRAM configured pools 160 KB ARM / 120 KB RISC-V, arena 224 KB ARM / 184 KB RISC-V (56 / 46 frames), 16 MB Flash, and a 12 MB app store at `0x10400000`; 64 seeded files (`APPS=all`; `--all` adds `bigcpp` and its libraries: 72). Default 64-seed image ends: `pico2` ARM `0x100f0e38`, RISC-V `0x10102238`; `weact-rp2350` ARM `0x100f1950`, RISC-V `0x10102d78`; the workspace all-ten-fixture (68-seeded-file) build ends at `0x10138ed4` (pico2 ARM) / `0x1014b738` (pico2 RISC-V); `rv_sup_xip` is in a 64 KB slot at `0x102F0000`. See [`README-PICO2.md`](README-PICO2.md) for the full profile summary. Build with `cmake --preset weact-arm` / `weact-riscv` or `./shell.sh --board weact-rp2350 --root arm|riscv`.
 
 > **Document scope on Pico 2 / WeAct:** both no-PSRAM profiles
 > (`PICO2_NO_PSRAM=1`) enable the **streamed flash app cache**
-> (`flash_app_cache=1`, SCL patch 0007): the active `exec` path opens the app
+> (SCL patch 0007): the active `exec` path opens the app
 > and needed `.lib` files as byte sources, measures exact sizes, allocates a
 > flash extent (`FK_APP`, with ordinary libraries inside the extent and
 > `.unix_share` libraries as `FK_LIBSHARE` global fixed-VA units), a globals
@@ -79,7 +79,7 @@ Roughly, the 4 MB Flash is used as:
 
 ```text
 0x10000000  Kernel image: vectors, IMAGE_DEF, OS code/rodata, seed arrays
-            (default 64 files end at 0x100f0e4c ARM / 0x10102248 RISC-V)
+            (default 64 files end at 0x100f0e38 ARM / 0x10102238 RISC-V)
 0x102F0000  64 KB slot (ARM root): rv_sup_xip C++ runtime in flash (~33.8 KB)
 0x10300000  1 MB app store (pico2): two 16 KB directory copies + extents
             for streamed app/unit code (FK_APP), FK_LIBFILE .lib copies and
@@ -138,7 +138,7 @@ Before the first `exec`, nothing is running yet. When an app runs, the system
 will place it depending on the situation:
 
 On both no-PSRAM profiles (`PICO2_NO_PSRAM=1`) the active placement is the
-streamed flash cache (`flash_app_cache=1`):
+streamed flash cache:
 
 - **Streamed flash extent (`FK_APP`):** the app and its ordinary libraries
   are streamed into the flash app store (`pico2` 1 MB at `0x10300000`,
@@ -672,7 +672,7 @@ Codebase / docs involved: `tests/rp2350-unix-lite/main.cpp` (`proc_spawn`,
 ![Step 4 — Cache lookup and cache build for Flash](execution_steps_figures/04_cache_flow.svg){width=100%}
 
 > **On both no-PSRAM profiles (`PICO2_NO_PSRAM=1`) the streamed Flash app
-> cache is active** (`flash_app_cache=1`, SCL patch 0007). `proc_spawn` tries
+> cache is active** (SCL patch 0007). `proc_spawn` tries
 > `cache_lookup` / `cache_build`; when the app cannot be placed in flash,
 > `exec` refuses it (§4.5). Sections 4.1–4.4 cover the cache path (with
 > PSRAM-only per-slot units marked as upstream reference); `pico2` uses the
@@ -721,7 +721,7 @@ makes the old cache entry stale.
 
 `proc_spawn` computes the app file's CRC32 by streaming its FAT source and
 calls `cache_lookup(slot, filename, flen, crc, machine, hit)` when the flash
-cache is available (`FLASH_APP_CACHE=1`, flash ready, cache not disabled,
+cache is available (flash ready, cache not disabled,
 and on no-PSRAM the 24 KB SRAM cache-globals region is large enough). It
 computes the name hash and scans the directory:
 

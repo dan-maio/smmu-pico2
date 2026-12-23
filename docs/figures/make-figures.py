@@ -174,8 +174,8 @@ def mem_flash():
     s = Svg(820, 560)
     s.text(410, 24, "Flash (4 MB at 0x10000000): Pico 2 profile (default 64-file seed set)", 14, weight="bold")
     flash = [
-        ("0x10000000", 70, "os", ["kernel image (XIP): OS, export table,", "seed arrays — ends 0x100f0e4c ARM", "/ 0x10102248 RISC-V"]),
-        ("0x100f0e4c", 45, "free", ["free gap (~2.0 MB)", "below 0x102F0000"]),
+        ("0x10000000", 70, "os", ["kernel image (XIP): OS, export table,", "seed arrays — ends 0x100f0e38 ARM", "/ 0x10102238 RISC-V"]),
+        ("0x100f0e38", 45, "free", ["free gap (~2.0 MB)", "below 0x102F0000"]),
         ("0x102F0000", 55, "app", ["rv_sup_xip 64 KB slot (ARM root)", "33,864 B C++ runtime; app store at 0x10300000"]),
         ("0x10300000", 170, "store", ["1 MB app store: streamed app cache", "(FK_APP/FK_LIBSHARE), FK_LIBFILE .lib", "cache, directory copies + extents", "flash data files disabled on Pico 2"]),
     ]
