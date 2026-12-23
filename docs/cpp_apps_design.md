@@ -241,11 +241,9 @@ that prints carries libgcc's soft float (about 7 KB placed) for `printf`'s
 5. **Record**, while the file is still there (`reloc::sym` reads its
    symbol table): `app_entry`, the `.init_array` / `.fini_array` ranges,
    the heap (from the end of what was placed to the main stack: the
-   declared or default heap), `p->code_base` (where the code runs) and `p->code_blk`
-   (on Pico 2 the pool block shrinks to linked code/libraries/globals +
-   heap + stack; on PSRAM boards the app-area gap shrinks to the code; the
-   blocks are freed and the unwind table unregistered when the process is
-   reaped).
+   declared or default heap) and `p->code_base` (where the code runs: its
+   flash copy; the pool block holds the heap and the main stack; it is
+   freed and the unwind table unregistered when the process is reaped).
    libunix's `__unix_sys` is set now (the OS's table, or the supervisor's
    for a guest), so a constructor may already call `printf`.
 6. **Run:**

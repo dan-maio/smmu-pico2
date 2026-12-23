@@ -95,9 +95,9 @@ There are two root ISAs and two board/resource profiles:
   rewritten to FAT32 at every boot. Seeded files count is currently 64
   (`APPS=all`); keep docs/counts/addresses consistent if you change it.
 - Kernel image ends and `.xip` slot addresses are link-time facts:
-  - `pico2`: ARM `0x100f0e64`, RISC-V `0x10102268`, `rv_sup_xip` at
+  - `pico2`: ARM `0x100f0e4c`, RISC-V `0x10102248`, `rv_sup_xip` at
     `0x102F0000`
-  - `weact-rp2350`: ARM `0x100f197c`, RISC-V `0x10102da8`
+  - `weact-rp2350`: ARM `0x100f1964`, RISC-V `0x10102d88`
   - Update these addresses in docs/figures whenever the image changes.
 
 ### Scheduler and guests

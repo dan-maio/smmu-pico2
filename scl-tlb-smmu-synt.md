@@ -181,7 +181,7 @@ artifacts win; the main reconciliations are listed in Section 12.
 | `.lib` file cache | enabled (`flash_libfile_cache=1`) | enabled |
 | App store | **1 MB at `0x10300000`** | **12 MB at `0x10400000`** |
 | Default seeded files (`APPS=all`) | **64** (38 apps + 26 `.lib`; + `README.TXT`) | **64** (same) |
-| Default 64-seed image end | ARM `0x100f0e64`, RISC-V `0x10102268` | ARM `0x100f197c`, RISC-V `0x10102da8` |
+| Default 64-seed image end | ARM `0x100f0e4c`, RISC-V `0x10102248` | ARM `0x100f1964`, RISC-V `0x10102d88` |
 | Link headroom | ARM 17,680 B spare (`__StackTop` `0x20077af0`); RISC-V heap 54,096 B | ARM 17,528 B (`0x20077b88`); RISC-V heap 62,160 B |
 | Standard-board validation | profile exercised on the same WeAct wiring; a standard 4 MB Pico 2 board has not been separately re-run | all four images built, flashed and booted; `mux.py --test` 19/19; `test-shell.py` 46/46 per root |
 
@@ -258,7 +258,7 @@ Flash.
 
 | Flash range | `pico2` (4 MB) | `weact-rp2350` (16 MB) |
 |---|---|---|
-| Kernel image | `0x10000000`–`0x100f0e64` ARM (963.6 KiB), `0x10102268` RISC-V (1032.6 KiB) with default 64 seeds | `0x10000000`–`0x100f197c` ARM (966.4 KiB), `0x10102da8` RISC-V (1035.4 KiB) |
+| Kernel image | `0x10000000`–`0x100f0e4c` ARM (963.6 KiB), `0x10102248` RISC-V (1032.6 KiB) with default 64 seeds | `0x10000000`–`0x100f1964` ARM (966.4 KiB), `0x10102d88` RISC-V (1035.4 KiB) |
 | `rv_sup_xip` slot | `0x102f0000`–`0x10300000`, 64 KB slot; **33,864 B used** (ARM root only) | same `0x102f0000`; same 33,864 B |
 | Gap / free flash | headroom between kernel end and `0x102f0000`, then `0x102f8448`–`0x10300000` (~30 KB before store) | much larger gap before `0x102f0000` and then to `0x10400000` |
 | App store | **1 MB** `0x10300000`–`0x103fffff` | **12 MB** `0x10400000`–`0x10ffffff` |
@@ -955,8 +955,8 @@ mailbox round trip (use `sys_vread`/`sys_vwrite` for bulk data).
 
 - The process table `s_procs` holds 16 pointers (64 B); a process's
   descriptor is taken from the SRAM pool on admission (at most
-  `max_procs` = 3 on `pico2`, 5 on WeAct). Each descriptor is **876 B ARM / 852 B RISC-V** on `pico2`, and
-  **900 B ARM / 852 B RISC-V** on WeAct (the larger ARM entry has slots
+  `max_procs` = 3 on `pico2`, 5 on WeAct). Each descriptor is **872 B ARM / 848 B RISC-V** on `pico2`, and
+  **896 B ARM / 848 B RISC-V** on WeAct (the larger ARM entry has slots
   for `uos_threads_per_proc = 2`). It is bookkeeping, not a fixed memory
   partition. `tlb_space_t` (16 B) holds only pointers; L1/VMA/L2 tables
   live in the 48-table SRAM pool when needed.
@@ -1073,7 +1073,7 @@ mailbox round trip (use `sys_vread`/`sys_vwrite` for bulk data).
 | Threads per process | ARM root native 3 / 4 (main + second + `uos_threads_per_proc` 1 / 2); RISC-V root native 2; guest 1 active |
 | TLB thread binds | 9 / 20 computed; configure cap 64 |
 | App terminals | 8 dynamic app channels + shell channel 0 |
-| Process table entry | 876 B ARM / 852 B RISC-V (`pico2`); 900 B ARM / 852 B RISC-V (WeAct) |
+| Process table entry | 872 B ARM / 848 B RISC-V (`pico2`); 896 B ARM / 848 B RISC-V (WeAct) |
 | Process table total | 64 B of pointers; descriptors from the SRAM pool |
 | Default stack / heap / thread stack | 8 / 4 / 2 KB (`pico2`); 12 / 6 / 3 KB (WeAct); stack cap 64 KB; 32 B rounding |
 | Heap growth | native up to 7 extra regions from SRAM pool; guest up to 4 regions via RPC |
@@ -1382,7 +1382,7 @@ for global sharing.
 
 | Medium | What lives there | Who uses it | Persistence / concurrency | Capacity / limit |
 |---|---|---|---|---:|
-| **Flash (4 MB pico2 / 16 MB WeAct)** | Kernel image XIP, embedded seed arrays, `rv_sup_xip`, app store (directory, cached app/lib extents, raw `.lib`, shared fixed-VA units, WeAct data files, scratch) | CPU XIP / Core 0 loader / Core 1 guest runtime | Persistent; written on cache miss, WeAct `flash put`, directory commit; Core 1 parked during write | 4/16 MB; kernel ends 0x100f0e64 / 0x10102268 (pico2), 0x100f197c / 0x10102da8 (WeAct) with 64 seeds; app stores 1 MB / 12 MB |
+| **Flash (4 MB pico2 / 16 MB WeAct)** | Kernel image XIP, embedded seed arrays, `rv_sup_xip`, app store (directory, cached app/lib extents, raw `.lib`, shared fixed-VA units, WeAct data files, scratch) | CPU XIP / Core 0 loader / Core 1 guest runtime | Persistent; written on cache miss, WeAct `flash put`, directory commit; Core 1 parked during write | 4/16 MB; kernel ends 0x100f0e4c / 0x10102248 (pico2), 0x100f1964 / 0x10102d88 (WeAct) with 64 seeds; app stores 1 MB / 12 MB |
 | **SRAM (520 KB)** | Hot MMU/TLB/emulation code, kernel `.data/.bss`, stacks, heap 32 KB / 53 KB or 61 KB, process table 64 B (descriptors from the pool), `s_sram` arena 224/192 or 160/120 KB usable (frames + pool), 96 KB page-table pool, 32 KB swap bitmap, 24 KB cache globals, supervisors + mailbox, TLB/SHM/store state | Both cores; SMMU frames; process pool; supervisors | Volatile; hot code/data copied from Flash at boot; pool/frames dynamic; cache globals reserved per cached entry | 520 KB total; lower 512 KB used; top 8 KB unused; floor 64 KB frames; pool max 160/128 or 160/120 KB |
 | **PSRAM** | **none** | — | — | no PSRAM chip; PSRAM keys in JSON unused (`PICO2_NO_PSRAM=1`) |
 | **microSD (SPI0 GPIO16–19, 12 MHz)** | Partition 1 FAT32: `.elf` apps, `.lib` libraries, user/log/data source files; Partition 2 optional raw cold swap up to 1 GB | OS FAT32 driver and SMMU SD backend, under shared TLB/SD port lock | Persistent across reboot; swap content invalid/reset at boot; FAT files persist | FAT names up to 63 chars; 1 GB max swap; 262,080 slots for 1,024 MiB partition; 32 KB bitmap in SRAM |
@@ -1565,7 +1565,7 @@ longer documents:
 | "L1 directory 253 entries / 1 KB inside process-table entry" | L1 table is **256 entries, 1.5 KB payload in a 2 KB table**, allocated on demand from the 48-table SRAM pool; only 32 L1 entries are used by the 32 MB window; `tlb_space_t` is 16 B pointers only |
 | "L2 tables in PSRAM / 512 KB pool / 256 tables" | **48 × 2 KB = 96 KB SRAM pool `g_l2_sram`**; shared by L2, L1 and VMA tables |
 | "Flash directory 253 usable entries" (253 appears in several docs) | Each 16 KB copy has **256 × 64 B slots**; slot 0 is superblock, **entries 1..255 usable = 255 entries per copy** (two copies) |
-| "Process-table entry about 3 KB" | **876 B ARM / 852 B RISC-V** (`pico2`); **900 B ARM / 852 B RISC-V** (WeAct); `s_procs` is 16 pointers (64 B); descriptors come from the pool |
+| "Process-table entry about 3 KB" | **872 B ARM / 848 B RISC-V** (`pico2`); **896 B ARM / 848 B RISC-V** (WeAct); `s_procs` is 16 pointers (64 B); descriptors come from the pool |
 | "Cached app: globals + heap + main stack in one pool block" | Cached path: globals/lib_hdr in 24 KB SRAM cache-globals region; heap (`p->blk`) and main stack (`p->stack_blk`) are **separate** SRAM pool blocks |
 | "Guest heap fixed / no guest heap / RISC-V apps have no heap" | Both ISAs have heaps; native heaps grow up to 7 extra regions from SRAM pool; guest heaps grow up to 4 extra regions via `RV_RPC_HEAP_GROW` (no PSRAM heap area on this port) |
 | "Fixed 16-entry atexit table" | Dynamic linked list whose nodes come from the process heap (`app_atexit_push`); no fixed 16-entry table |
@@ -1578,7 +1578,7 @@ longer documents:
 | "Guest heap fixed; growing heap for guests not done (in cpp_apps_design §16)" | Implemented: `RV_RPC_HEAP_GROW` up to 4 extra regions; both `rv_rt.c` and `arm_rt.c` have `RT_HEAP_RGNS = 4`; tests exercise guest OOM growth |
 | "Process memory one block with globals+heap+stack always" | No: globals in the SRAM cache region, separate heap and stack pool blocks |
 | "Huge fixture is in seed / default board pass includes huge" | Not in default 64 seed; `huge` files are optional, built/copied/embedded with `--app`; default 44-check board runs do not include them |
-| "`build/weact-arm` map is default 64-seed image" | A default 64-seed WeAct ARM build ends at `0x100f197c` (verified with a clean configure/build; `EXTRA_APPS=""`). Re-run default configure with `-DEXTRA_APPS=` after custom `--app` builds |
+| "`build/weact-arm` map is default 64-seed image" | A default 64-seed WeAct ARM build ends at `0x100f1964` (verified with a clean configure/build; `EXTRA_APPS=""`). Re-run default configure with `-DEXTRA_APPS=` after custom `--app` builds |
 
 # 13. Closing summary in ten plain sentences
 

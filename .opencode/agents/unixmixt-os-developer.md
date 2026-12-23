@@ -73,13 +73,13 @@ Read the docs relevant to the change, remembering which are historical:
   `uos_threads_per_proc=1`; configured pools 160/128 KB ; arena 160 KB ARM / 128 KB RV
   (56/48 frames idle; floor 64 KB); 48 page tables = 96 KB; 32 MB window,
   fixed shared-VA 4 MB `0x61B00000`–`0x61EFFFFF`, SHM `0x61F00000`;
-  image ends ARM `0x100f0e64`, RV `0x10102268`; ARM spare 17,680 B; RV heap
+  image ends ARM `0x100f0e4c`, RV `0x10102248`; ARM spare 17,680 B; RV heap
   54,096 B (assert ≥46 KB).
 - **weact-rp2350:** 16 MB flash, app store 12 MB `0x10400000`,
   `flash_app_cache=1`, `flash_data_files=1`, `flash_libfile_cache=1`,
   `flash_cache_globals_kb=24`; 5/5 slots; defaults 12/6/3 KB;
   `uos_threads_per_proc=2`; configured pools 160/120 KB ; arena 160 KB ARM / 120 KB RV
-  (56/46 frames); image ends ARM `0x100f197c`, RV `0x10102da8`; ARM spare
+  (56/46 frames); image ends ARM `0x100f1964`, RV `0x10102d88`; ARM spare
   17,528 B; RV heap 62,160 B.
 - **No hardware MMU:** `libtlb_smmu` traps 32 MB window
   `0x60000000`–`0x61FFFFFF` via MPU(ARM)/PMP(RV), emulates loads/stores/

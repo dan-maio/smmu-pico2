@@ -82,10 +82,10 @@ Upstream PSRAM layout in old design docs is reference only.
 ### Flash
 
 - `pico2`: 4 MB at `0x10000000`–`0x103FFFFF`. Kernel image + 64 seeds ends
-  ARM `0x100f0e64`, RISC-V `0x10102268`; `rv_sup_xip` slot
+  ARM `0x100f0e4c`, RISC-V `0x10102248`; `rv_sup_xip` slot
   `0x102F0000`–`0x10300000`; app store 1 MB `0x10300000`–`0x103FFFFF`.
 - `weact-rp2350`: 16 MB `0x10000000`–`0x10FFFFFF`; kernel ends ARM
-  `0x100f197c`, RISC-V `0x10102da8`; same `rv_sup_xip` slot; app store
+  `0x100f1964`, RISC-V `0x10102d88`; same `rv_sup_xip` slot; app store
   12 MB `0x10400000`–`0x10FFFFFF`.
 - App store layout: two 16 KB directory copies (253 usable entries × 64 B
   + superblock, per-sector CRC32), 4 KB extents, last 4 KB sector scratch.
@@ -223,5 +223,5 @@ Upstream PSRAM layout in old design docs is reference only.
 | VRAM | 32 MB: 27 MB general + 4 MB fixed shared-VA + 1 MB SHM |
 | Flash app store | pico2 1 MB `0x10300000` (data off); WeAct 12 MB `0x10400000` (data on) |
 | Seed set / limits | 64 files; app ≤ app-store size (1 MB/12 MB); `.lib` ≤1 MB; push ≤128/120 KB |
-| Image ends | pico2 `0x100f0e64`/`0x10102268`; WeAct `0x100f197c`/`0x10102da8` |
+| Image ends | pico2 `0x100f0e4c`/`0x10102248`; WeAct `0x100f1964`/`0x10102d88` |
 | Supervisors | `rv_sup` 5,788 B @`0x2007C000`, `rv_sup_xip` 33,864 B @`0x102F0000`; `arm_sup` ~19 KB @`0x2007A000` |

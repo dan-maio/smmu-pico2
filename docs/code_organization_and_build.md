@@ -431,7 +431,7 @@ Profile summary:
 | SRAM cache globals | 24 KB | 24 KB |
 | Fixed shared-VA data window | 4 MB at `0x61B00000`–`0x61EFFFFF` | 4 MB at `0x61B00000`–`0x61EFFFFF` |
 | Default seeded files | 64 | 64 |
-| Image end (64 seeds) ARM / RISC-V | `0x100f0e64` / `0x10102268` | `0x100f197c` / `0x10102da8` |
+| Image end (64 seeds) ARM / RISC-V | `0x100f0e4c` / `0x10102248` | `0x100f1964` / `0x10102d88` |
 
 The link checks in `unix.ld` / `unix_rv.ld` enforce that the kernel image
 ends below `app_store_base`, that `.rv_sup_xip` fits before the app store,

@@ -115,9 +115,9 @@ converted to uppercase defines in `<build>/gen/os_config.h` and decimal
   - ARM `.rv_sup_xip` at `0x102F0000` fits before `app_store_base`;
   - RISC-V µOS++ heap ≥ 46 KB.
 - Current image ends (default 64 seeds):
-  - `pico2`: ARM `0x100f0e64`, RISC-V `0x10102268`;
+  - `pico2`: ARM `0x100f0e4c`, RISC-V `0x10102248`;
     `rv_sup_xip` slot `0x102F0000`–`0x10300000`.
-  - `weact-rp2350`: ARM `0x100f197c`, RISC-V `0x10102da8`.
+  - `weact-rp2350`: ARM `0x100f1964`, RISC-V `0x10102d88`.
 
 ## 4. CMake options (`CMakeLists.txt`)
 
@@ -220,10 +220,10 @@ ISA flags:
   to 4 regions). Keep multi-KB buffers in VRAM via `mmap`/`sys_vmalloc`,
   not stack/heap.
 - **Flash:** pico2 4 MB `0x10000000`–`0x103FFFFF`, kernel image ends
-  `0x100f0e64` (ARM) / `0x10102268` (RV), `rv_sup_xip` slot
+  `0x100f0e4c` (ARM) / `0x10102248` (RV), `rv_sup_xip` slot
   `0x102F0000`–`0x10300000`, app store `0x10300000`–`0x103FFFFF` (1 MB).
-  WeAct 16 MB `0x10000000`–`0x10FFFFFF`, kernel ends `0x100f197c` /
-  `0x10102da8`, app store `0x10400000`–`0x10FFFFFF` (12 MB).
+  WeAct 16 MB `0x10000000`–`0x10FFFFFF`, kernel ends `0x100f1964` /
+  `0x10102d88`, app store `0x10400000`–`0x10FFFFFF` (12 MB).
 - **SD:** Partition 1 FAT32 (4 MiB aligned, type 0x0C label RP2350DATA),
   Partition 2 optional raw swap 1 GB type 0x82 (cleaned at boot;
   `scripts/format-sdcard.sh /dev/sdX [swap_mib=1024]`, swap 16..1024 MiB).
@@ -346,7 +346,7 @@ reconfigure. `build/.flashed` stores `<profile> <root> <sha256>`.
   `flash_app_cache=1`, `flash_data_files=0` (`flash put`/data APIs disabled);
   cached globals live in the 24 KB SRAM cache region; the loader keeps a
   16 KB transient pool reserve while loading libraries.
-- **Flash weact (16 MB):** kernel ends `0x100f197c`/`0x10102da8`, same
+- **Flash weact (16 MB):** kernel ends `0x100f1964`/`0x10102d88`, same
   `0x102F0000` `rv_sup_xip`, 12 MB app store `0x10400000`–`0x10FFFFFF` for
   `FK_APP`, `FK_LIBUNIT`, `FK_LIBSHARE`, `FK_LIBFILE`, `FK_DATA`; cached
   code runs XIP, globals in 24 KB SRAM cache region; `flash put` data files

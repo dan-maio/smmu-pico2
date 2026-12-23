@@ -74,7 +74,7 @@ the decisions that were open at the time.
 | `s_sram` storage (TLB/pool arena) | 224 KB = 56 × 4 KB frames when the pool is empty | `frames_min_kb = 64` + `sram_pool_kb_arm = 160` = 224 KB |
 | SRAM cache globals (`s_sram_cdata_storage`) | 24 KB (`0x2003F000`–`0x20045000`) | `flash_cache_globals_kb = 24`; active on both profiles |
 | other `.bss` before `s_procs` (shared exidx regs, guest-proxy stack 4 KB, scan tables) | 7,024 B | source |
-| `s_procs` (process table) | 64 B: 16 pointers; each descriptor (876 B) comes from the SRAM pool on admission (L1/VMA/L2 tables come from the shared 48-table SRAM pool, not PSRAM) | `max_procs` |
+| `s_procs` (process table) | 64 B: 16 pointers; each descriptor (872 B) comes from the SRAM pool on admission (L1/VMA/L2 tables come from the shared 48-table SRAM pool, not PSRAM) | `max_procs` |
 | other `.bss` after `s_procs` (96 KB SRAM page-table pool `g_l2_sram`, 32 KB swap bitmap, Core 1/guest stacks, `tlb_g`, cache/store/loader state) | 155,040 B | source, 48 SRAM tables, `TLB_MAX_SWAP_SLOTS = 262144` (1 GB) |
 | µOS++ heap | 32 KB (`0x2006daa8`–`0x20075aa8`) | `unix.ld` |
 | boot stack | 8 KB (`0x20075aa8`–`0x20077af0`) | `unix.ld` |
@@ -84,7 +84,7 @@ the decisions that were open at the time.
 The 32 KB swap bitmap (1 bit per 4 KB slot, 1 GB max) stays in SRAM on the
 no-PSRAM profiles. On `weact-rp2350` the ARM root has the same 224 KB `s_sram` storage (56 frames)
 (floor 64 KB + pool 160 KB), the same 24 KB cache globals, and 17,528 B
-spare (`__StackTop` `0x20077b88`); its ARM descriptors are 900 B because
+spare (`__StackTop` `0x20077b88`); its ARM descriptors are 896 B because
 `uos_threads_per_proc = 2`. The RISC-V roots have
 `s_sram` storage 192 KB on `pico2` (48 frames idle; pool 128 KB) and
 184 KB on WeAct (46 frames; pool 120 KB), the same 24 KB cache and 48 SRAM
@@ -234,7 +234,7 @@ windows, heaps that grow, and the swap tier.
 ## 5.3 No fixed number of processes
 
 - `s_procs[kMaxProcs]` becomes entries allocated from the SRAM manager
-  (876 B each on `pico2` ARM / 900 B on WeAct ARM / 852 B on RISC-V today;
+  (872 B each on `pico2` ARM / 896 B on WeAct ARM / 848 B on RISC-V today;
   it was 3,240 B before §5.5 moved the per-space L1/VMA tables out of the
   process entry), found by pid in a small table that grows.
 - The other caps follow:
@@ -280,8 +280,8 @@ sized by the build from `max_procs`), libraries in one app's group
 (`LIB_HDR_MAX` = `scl::reloc`'s `MAX_SET`, the guests' library header),
 heap regions (the guest runtimes' `RT_HEAP_RGNS`), the command line
 (`unix_args_t`, the app ABI). A process-table entry went from 964 to
-876 B on `pico2` ARM (900 B on WeAct ARM where `uos_threads_per_proc = 2`;
-916 to 852 B on RISC-V), the latest +132 B being the `.unix_share` process
+872 B on `pico2` ARM (896 B on WeAct ARM where `uos_threads_per_proc = 2`;
+916 to 848 B on RISC-V), the latest +132 B being the `.unix_share` process
 reference array (`shares[LIB_HDR_MAX]`) in this `-share` copy.*
 
 ## 5.5 The TLB space on demand
@@ -301,7 +301,7 @@ its first mapping: up to 85 VMAs instead of 32 (`TLB_MAX_VMAS` = what fits
 in one table), scanned only up to the highest one in use (`vma_hw`).
 `tlb_space_destroy` gives all of them back (and any L2 table left without
 a counted entry). A space costs 16 B of SRAM, not 2.3 KB: a process-table
-entry is 876 B on `pico2` ARM / 900 B on WeAct ARM / 852 B on RISC-V
+entry is 872 B on `pico2` ARM / 896 B on WeAct ARM / 848 B on RISC-V
 (descriptors come from the SRAM pool; the static `s_procs` is 64 B of
 pointers; the `.unix_share` reference array is included), and the kernel's own
 space in `tlb_g` shrank too. A page walk now reads its L1 entry from the
