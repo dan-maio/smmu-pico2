@@ -82,14 +82,14 @@ sections; use their *as implemented* / *Implemented* notes.
   (56/48 × 4 KB frames idle), TLB floor 64 KB (16 frames); 48 page tables
   = 96 KB; 32 MB VRAM window; fixed shared-VA data window 4 MB
   `0x61B00000`–`0x61EFFFFF`; SHM at `0x61F00000` (1 MB); image ends ARM
-  `0x100f0e38`, RV `0x10102238`; ARM spare 17,680 B; RV heap 54,096 B
+  `0x100f0e94`, RV `0x10102298`; ARM spare 17,680 B; RV heap 54,096 B
   (link assert ≥46 KB).
 - **weact-rp2350:** 16 MB flash; app store **12 MB at `0x10400000`**,
   `flash_data_files=1`,
   `flash_cache_globals_kb=24`; 5 processes / 5 guest tasks; defaults
   12/6/3 KB; `uos_threads_per_proc=2`; configured pools 160 KB ARM / 120 KB RISC-V ;
   arena 224 KB ARM / 184 KB RV (56/46 frames); same 48 tables/32 MB window;
-  image ends ARM `0x100f1950`, RV `0x10102d78`; ARM spare 17,528 B; RV heap
+  image ends ARM `0x100f19ac`, RV `0x10102de8`; ARM spare 17,528 B; RV heap
   62,160 B.
 - **No hardware MMU:** `libtlb_smmu` traps the 32 MB window
   `0x60000000`–`0x61FFFFFF` via MPU (ARM)/PMP (RISC-V) and emulates

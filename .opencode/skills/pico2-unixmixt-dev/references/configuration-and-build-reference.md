@@ -112,9 +112,9 @@ converted to uppercase defines in `<build>/gen/os_config.h` and decimal
   - ARM `.rv_sup_xip` at `0x102F0000` fits before `app_store_base`;
   - RISC-V µOS++ heap ≥ 46 KB.
 - Current image ends (default 64 seeds):
-  - `pico2`: ARM `0x100f0e38`, RISC-V `0x10102238`;
+  - `pico2`: ARM `0x100f0e94`, RISC-V `0x10102298`;
     `rv_sup_xip` slot `0x102F0000`–`0x10300000`.
-  - `weact-rp2350`: ARM `0x100f1950`, RISC-V `0x10102d78`.
+  - `weact-rp2350`: ARM `0x100f19ac`, RISC-V `0x10102de8`.
 
 ## 4. CMake options (`CMakeLists.txt`)
 
@@ -217,10 +217,10 @@ ISA flags:
   to 4 regions). Keep multi-KB buffers in VRAM via `mmap`/`sys_vmalloc`,
   not stack/heap.
 - **Flash:** pico2 4 MB `0x10000000`–`0x103FFFFF`, kernel image ends
-  `0x100f0e38` (ARM) / `0x10102238` (RV), `rv_sup_xip` slot
+  `0x100f0e94` (ARM) / `0x10102298` (RV), `rv_sup_xip` slot
   `0x102F0000`–`0x10300000`, app store `0x10300000`–`0x103FFFFF` (1 MB).
-  WeAct 16 MB `0x10000000`–`0x10FFFFFF`, kernel ends `0x100f1950` /
-  `0x10102d78`, app store `0x10400000`–`0x10FFFFFF` (12 MB).
+  WeAct 16 MB `0x10000000`–`0x10FFFFFF`, kernel ends `0x100f19ac` /
+  `0x10102de8`, app store `0x10400000`–`0x10FFFFFF` (12 MB).
 - **SD:** Partition 1 FAT32 (4 MiB aligned, type 0x0C label RP2350DATA),
   Partition 2 optional raw swap 1 GB type 0x82 (cleaned at boot;
   `scripts/format-sdcard.sh /dev/sdX [swap_mib=1024]`, swap 16..1024 MiB).
@@ -342,7 +342,7 @@ reconfigure. `build/.flashed` stores `<profile> <root> <sha256>`.
   (`FK_LIBFILE`), and the last 4 KB sector as scratch.
   `flash_data_files=0` (`flash put`/data APIs disabled);
   cached globals live in the 24 KB SRAM cache region.
-- **Flash weact (16 MB):** kernel ends `0x100f1950`/`0x10102d78`, same
+- **Flash weact (16 MB):** kernel ends `0x100f19ac`/`0x10102de8`, same
   `0x102F0000` `rv_sup_xip`, 12 MB app store `0x10400000`–`0x10FFFFFF` for
   `FK_APP`, `FK_LIBSHARE`, `FK_LIBFILE`, `FK_DATA`; cached
   code runs XIP, globals in 24 KB SRAM cache region; `flash put` data files

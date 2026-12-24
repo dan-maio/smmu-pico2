@@ -64,7 +64,7 @@ no RAM loader: an app that cannot be placed in flash does not run
 | Fixed shared-VA data window | **4 MB** `0x61B00000`–`0x61EFFFFF` | **4 MB** `0x61B00000`–`0x61EFFFFF` |
 | Default seed set | **64 files** (`APPS=all`; `--all` adds `bigcpp`: 72) | **64 files** (72 with `--all`) |
 | PSRAM | none | none |
-| Image end (`--all`, 72 files) | ARM `0x1011ad78`, RISC-V `0x1012c168` | ARM `0x1011b890`, RISC-V `0x1012cca8` |
+| Image end (`--all`, 72 files) | ARM `0x1011add4`, RISC-V `0x1012c1b8` | ARM `0x1011b8ec`, RISC-V `0x1012cd08` |
 
 Native app/worker threads are created with a one-shot placement hint for
 an idle online core (then immediately restored to `AFF=0+1`), so two apps
@@ -255,14 +255,14 @@ cmake --build --preset weact-riscv -j4
 Images:
 
 - Pico 2 ARM: `build/arm/rp2350-unix-lite.elf` — image used through
-  `0x100f0e38`, with `rv_sup_xip` separately at `0x102F0000` (the `--all`
-  build with 72 seeded files ends at ARM `0x1011ad78` / RISC-V `0x1012c168`)
+  `0x100f0e94`, with `rv_sup_xip` separately at `0x102F0000` (the `--all`
+  build with 72 seeded files ends at ARM `0x1011add4` / RISC-V `0x1012c1b8`)
 - Pico 2 RISC-V: `build/riscv/rp2350-unix-mixt-rv.elf` — image used through
-  `0x10102238`
+  `0x10102298`
 - WeAct ARM: `build/weact-arm/rp2350-unix-lite.elf` — image used through
-  `0x100f1950`
+  `0x100f19ac`
 - WeAct RISC-V: `build/weact-riscv/rp2350-unix-mixt-rv.elf` — image used
-  through `0x10102d78`
+  through `0x10102de8`
 
 ## Flash with OpenOCD
 

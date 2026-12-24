@@ -53,7 +53,7 @@ undefined symbols.
 | PSRAM | **none** (`PICO2_NO_PSRAM=1`); PSRAM keys retained only for validation |
 | Flash app store | `pico2`: 1 MB at `0x10300000`–`0x103FFFFF` (streamed app cache, `.lib` cache, shared units; data files off); WeAct: 12 MB at `0x10400000`–`0x10FFFFFF` (plus data files on) |
 | Seeded files (default `APPS=all`; `--all` adds `bigcpp` + 3 libraries per ISA: 72) | **64 files**: 14 built-in apps + 6 mat/smp_mat solvers + 2 `shm_cpp` apps + 16 shared-library test apps + 26 `.lib` fixtures (13/ISA); `README.TXT` separate |
-| Kernel image ends (64 seeds) | `pico2` ARM `0x100f0e38`, RV `0x10102238`; WeAct ARM `0x100f1950`, RV `0x10102d78`; `rv_sup_xip` at `0x102F0000` (64 KB slot) |
+| Kernel image ends (64 seeds) | `pico2` ARM `0x100f0e94`, RV `0x10102298`; WeAct ARM `0x100f19ac`, RV `0x10102de8`; `rv_sup_xip` at `0x102F0000` (64 KB slot) |
 | Link headroom | `pico2` ARM spare 17,680 B (`__StackTop` `0x20077af0`), RV heap 54,096 B (assert ≥46 KB); WeAct ARM 17,528 B (`0x20077b88`), RV heap 62,160 B |
 | `rv_sup` / `arm_sup` | `rv_sup.bin` 5,712 B SRAM at `0x2007C000`; `rv_sup_xip.bin` 33,864 B at `0x102F0000`; `arm_sup.bin` ~19 KB (19,064 B pico2 / 19,072 B WeAct) at `0x2007A000` (20 KB slot) |
 | Host portability gate | 43 passed, 0 failed (includes the `huge` fixture) |
