@@ -5677,7 +5677,13 @@ unit_get (unsigned slot, const char* filename, lib_scan_t& s, unsigned u, bool g
   std::optional<tmp_mem> share_extra;
   uint8_t*               dbuf = nullptr;
   const uint32_t         dbuf_cap = is_share ? share_bytes : data_b;
-  if (is_share && (win == nullptr || share_bytes > kLibWindow - kLibHdrBytes))
+  /* FK_LIBSHARE units stage their initial data template in a SRAM block
+   * (share_extra), never in the PSRAM library window: on no-PSRAM boards the
+   * window address (LIB_WINDOW_BASE = 0x11100000) does not exist, and the
+   * template is written straight to flash anyway, so PSRAM is not needed for
+   * staging it. Per-slot FK_LIBUNIT units still copy their globals into the
+   * PSRAM window. */
+  if (is_share || win == nullptr || share_bytes > kLibWindow - kLibHdrBytes)
     {
       share_extra.emplace (share_bytes);
       if (!share_extra->p)

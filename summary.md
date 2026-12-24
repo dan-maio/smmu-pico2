@@ -59,11 +59,12 @@ undefined symbols.
 | Host portability gate | 43 passed, 0 failed (includes the `huge` fixture) |
 | Board validation | Pico 2 (4 MB) boot self-test with `--all`: ARM 87 / 0, RISC-V 86 / 0;
   WeAct RP2350B (16 MB): `mux.py --test` 19/19 on both roots;
-  `test-shell.py` 36 pass / 10 fail on both roots — all 10 failures are
-  pre-existing fixed-VA (`.unix_share`) library-template issues on the
-  no-PSRAM weAct port (`sb`, `sh-cppsh`, `cb`, `shx`), documented in
-  "Current verification status"; every other shell/FAT32/app/SHM/vmem check
-  passes (default 64 seeds) |
+  `test-shell.py` 46 pass / 0 fail on both roots (the fixed-VA
+  `.unix_share` library-template bug, `sb`/`sh-cppsh`/`cb`/`shx`, was
+  fixed on this branch: `cache_build` staged the data template through a
+  non-existent PSRAM library-window address on no-PSRAM boards; it now uses
+  a SRAM block); every other shell/FAT32/app/SHM/vmem check passes
+  (default 64 seeds) |
 | SCL stream patch | `patches/SCL-shared-new/0007-reloc-streamed-split-set.patch`; `MAX_SECTIONS = 64` |
 | Large-app fixture (`huge`) | `tests/rp2350-unix-mixt/huge/`: 8,000 functions + 32,768-word table; loaded ~306,944 B ARM / ~363,614 B RV; files 587,388 B / 687,192 B; **not in default seed** (build with `make`, copy both ELFs to FAT32 or seed with `--app`; `--push` cannot transfer them; `test-shell.py` runs both only if `huge-arm.elf` is on card) |
 
@@ -646,17 +647,23 @@ The next `exec` prints the fixed-VA link line and creates a new global
   `main.cpp` (verified behavior-identical: all four ELF sizes unchanged); a
   runtime stack-overflow guard was added to `proc_reap_slot` (warns when an
   app clobbers its stack-bottom magic); the `crc32_ieee` forward declaration
-  was reviewed and kept (it is required: used before its definition).
+  was reviewed and kept (it is required: used before its definition); and
+  `cache_build` was fixed so `FK_LIBSHARE` fixed-VA library data templates
+  are staged through a SRAM block (`share_extra`) instead of the PSRAM
+  library-window address (`LIB_WINDOW_BASE = 0x11100000`, which does not
+  exist on no-PSRAM boards) — this resolved the `shc_sum` reads-0-instead-of-7
+  fixed-VA shared-library failures on the weAct port.
 - WeAct RP2350B board validation (16 MB flash, `--all` + bigcpp):
-  - ARM root: `mux.py --test` 19/19 pass; `test-shell.py` 36 pass / 10 fail.
-  - RISC-V root: `mux.py --test` 19/19 pass; `test-shell.py` 36 pass / 10 fail.
-  - All 10 `test-shell.py` failures are in fixed-VA (`.unix_share`)
-    shared-library tests (`sb`, `sh-cppsh`, `cb`, `shx`, both ISAs):
-    `shc_sum` reads 0 instead of 7, i.e. the fixed-VA library data template
-    is not applied. They are **pre-existing** on the no-PSRAM weAct port and
-    are unrelated to this branch's changes (platform.h address centralization
-    and the stack-overflow guard do not touch library loading or data
-    templates); every other shell/FAT32/app/SHM/vmem check passes.
+  - ARM root: `mux.py --test` 19/19 pass; `test-shell.py` 46 pass / 0 fail.
+  - RISC-V root: `mux.py --test` 19/19 pass; `test-shell.py` 46 pass / 0 fail.
+  - Previously all 10 `test-shell.py` failures were in fixed-VA
+    (`.unix_share`) shared-library tests (`sb`, `sh-cppsh`, `cb`, `shx`,
+    both ISAs): `shc_sum` read 0 instead of 7 because `cache_build` staged
+    the fixed-VA library data template through the PSRAM library-window
+    address (`LIB_WINDOW_BASE = 0x11100000`, which does not exist on the
+    no-PSRAM weAct port). Fixed on this branch by staging the template
+    through a SRAM block (`share_extra`) for `FK_LIBSHARE` units; the
+    boot self-test and every other shell/FAT32/app/SHM/vmem check pass.
 - Since the code-in-flash change a standard 4 MB Pico 2 runs the boot
   self-test with `--all` (72 files): ARM 87 / 0, RISC-V 86 / 0.
 - Optional `huge` fixture: built by `make -C tests/rp2350-unix-mixt/huge`
