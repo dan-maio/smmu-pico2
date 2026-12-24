@@ -26,8 +26,9 @@ Isolated app fixtures let loader, runtime, MMU/swap and SMP features be tested w
 ## How to use it
 
 Build with `make -C tests/rp2350-unix-mixt/calc`, copy with
-`./shell.sh --push build/.../calc-arm.elf` (or build target path per
-Makefile), then run `exec calc-arm.elf` from the shell. The boot/shell tests
-also exercise it when seeded. Check `/CALC.LOG` with `cat`. Build, push or seed the ELF, execute it from the shell, and inspect `/CALC.LOG` and exit status; this is also a common smoke app in the automated shell tests.
+`./shell.sh --push tests/rp2350-unix-mixt/calc/calc-arm.elf`, then run
+`exec calc-arm.elf` from the shell. It is not seeded by default; the boot
+self-test's flash-cache checks with it run only in the PSRAM build, and
+`test-shell.py` does not use it. Check `/CALC.LOG` with `cat`. Build, push or seed the ELF, execute it from the shell, and inspect `/CALC.LOG` and exit status.
 
-Build with the folder Makefile or the image CMake flow, then run via `exec`/`spawn` on the relevant root (and as a guest where applicable), or through `./shell.sh --root arm|riscv --test` with the fixture seeded. After code/runtime changes, rerun the host gate and both board roots; update expected markers/counts only when behavior changes intentionally.
+Build with the folder Makefile (CMake does not build it), put the ELF on the card (`--app`, `--push` or a card reader), then run via `exec`/`spawn` on the relevant root (and as a guest where applicable); `./shell.sh --test` does not run it. After code/runtime changes, rerun the host gate and both board roots; update expected markers/counts only when behavior changes intentionally.

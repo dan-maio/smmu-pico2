@@ -26,9 +26,9 @@ Isolated app fixtures let loader, runtime, MMU/swap and SMP features be tested w
 
 ## How to use it
 
-Build with `make -C tests/rp2350-unix-mixt/cppeh` and run `exec
-cppeh-arm.elf` / `cppeh-riscv.elf` (or via the boot/shell tests). If unwind
+Build with `make -C tests/rp2350-unix-mixt/cppeh` (ARM only) and run `exec
+cppeh-arm.elf` (the boot self-test's cppeh check is in the PSRAM build only). If unwind
 registration changes, keep `app_elf_eh.ld`, `docs/cpp_apps_design.md` and the
-guest runtime exports consistent. Build with the exception flags in the Makefile/CMake, run on both roots and as guest where supported, and keep unwind registration and runtime exports aligned with `docs/cpp_apps_design.md`.
+guest runtime exports consistent. Build with the exception flags in the Makefile, run on both roots and as guest where supported, and keep unwind registration and runtime exports aligned with `docs/cpp_apps_design.md`.
 
-Build with the folder Makefile or the image CMake flow, then run via `exec`/`spawn` on the relevant root (and as a guest where applicable), or through `./shell.sh --root arm|riscv --test` with the fixture seeded. After code/runtime changes, rerun the host gate and both board roots; update expected markers/counts only when behavior changes intentionally.
+Build with the folder Makefile (CMake does not build it), put the ELF on the card (`--app`, `--push` or a card reader), then run via `exec`/`spawn` on the relevant root (and as a guest where applicable); `./shell.sh --test` does not run it. After code/runtime changes, rerun the host gate and both board roots; update expected markers/counts only when behavior changes intentionally.

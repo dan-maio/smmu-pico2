@@ -122,6 +122,8 @@ tests/rp2350-unix-mixt/
   bigcpp/                       big code + big data test: a C++ app, 3 C++ libraries, 2 MB of data in VMEM (also host Linux)
 
 
+.claude/                        Claude Code project skill (mmu-pico2) and agent (build-test)
+
 docs/                           design notes, figures, this document
 xpacks/                         xPack tools (not in git; created by xpm install)
 build/xpacks/                   µOS++ + SCL git clones (not in git)
@@ -142,8 +144,8 @@ UnixMixt. Its main groups are:
   virtual-memory setup and process lifecycle (`proc_spawn`, `proc_launch`,
   `proc_reap_slot`).
 - **ELF loader and linker** — ELF validation, `.unix_needs` reading, library
-  scan, SCL relocation/linking into the process SRAM block or flash app
-  store, constructor/destructor registration.
+  scan, SCL relocation/linking into the flash app store (globals into the
+  SRAM cache-globals region), constructor/destructor registration.
 - **Flash app store** — 16 KB alternating directory copies, extents
   (`FK_APP`, `FK_LIBUNIT`, `FK_LIBSHARE`, `FK_LIBFILE`, `FK_DATA`),
   CRC/name checks, streamed `cache_setup` / `cache_build` (SCL patch 0007),
@@ -258,7 +260,8 @@ the single unwinder).
   override.
 - `cmake/board-rp2350-arm.cmake` — ARM board INTERFACE target from the
   µOS++ `tests/platforms/cortexm-pico2/` files (boot, vectors, clocks,
-  UART, LED, multicore, PSRAM stub, syscalls), CPU flags
+  UART, LED, multicore, PSRAM driver (compiled, never called with
+  `PICO2_NO_PSRAM`), syscalls), CPU flags
   `-mcpu=cortex-m33 -mthumb -mfloat-abi=hard -mfpu=fpv5-sp-d16`, pins and
   clock definitions.
 - `cmake/board-rp2350-riscv.cmake` — RISC-V board target from
@@ -383,8 +386,8 @@ A custom build folder works with
 | `PICO2_NO_PSRAM` | option (`ON` on both profiles) | no PSRAM paths |
 | `TLB_PSRAM_SWAP_OFF` | profile/derived | libtlb_smmu swap offset |
 | `TLB_SRAM_L2_TABLES`, `VRAM_WINDOW_MB` | profile | SRAM L2 pool / 32 MB virtual window |
-| `TLB_MAX_THREAD_BINDS` | derived `max_procs × (2 + uos_threads_per_proc)` | per-thread address-space bindings |
-| `DL_EXIDX_MAX` | derived `max(16, 4 × max_procs)` | unwinder registry size |
+| `TLB_MAX_THREAD_BINDS` | derived `MAX_PROC_SLOTS (16) × (2 + uos_threads_per_proc)` | per-thread address-space bindings |
+| `DL_EXIDX_MAX` | derived `max(16, 4 × MAX_PROC_SLOTS)` | unwinder registry size |
 | `OS_INTEGER_RTOS_MAIN_STACK_SIZE_BYTES` | fixed per root | 16 KB ARM root, 8 KB RISC-V root |
 | `EXTRA_DEFS` | option | user compile definitions |
 
@@ -402,8 +405,8 @@ and `-Wl,--no-warn-rwx-segments`; a post-build step prints `size`.
 1. selects `os_config.json` (`BOARD_PROFILE=pico2`) or
    `os_config-weact-rp2350.json` (`weact-rp2350`), and registers it as a
    configure dependency;
-2. walks sections `board`, `sram`, `guest`, `psram`, `flash`, requiring
-   `value` and `doc` for each key;
+2. walks every object section (`board`, `sram`, `guest`, `psram`,
+   `flash`), reading each key's `value` (its `doc` becomes the comment);
 3. turns decimal or `"0x..."` values into uppercase `#define`s in
    `build/<preset>/gen/os_config.h` and decimal `CFG_<KEY>` CMake variables;
 4. computes derived values: `SRAM_POOL_KB` per root, `VRAM_WINDOW_SIZE`,
@@ -413,8 +416,8 @@ and `-Wl,--no-warn-rwx-segments`; a post-build step prints `size`.
    multiple of 4 and ≤2048, `vram_window_mb ≤ l2_tables`,
    `max_procs` 0–16, `guest_max_tasks` 1–11,
    stack/heap limits, pools hold defaults, app store 4 KB aligned inside
-   flash, cache globals multiple of 4 KB when flash app cache is on without
-   PSRAM, etc.).
+   flash, cache globals a multiple of 4 KB (at least 4) without PSRAM,
+   etc.).
 
 Profile summary:
 
@@ -475,7 +478,7 @@ and that the RISC-V µOS++ heap stays above the 46 KB assert.
   every boot.
 
 Standalone example apps (`calc`, `oper`, `tpc`, `tpc-split`, `cppdemo`,
-`cppeh`, `libs`, …) use their own `Makefile`/`tests/rp2350-unix-mixt/elf-app.mk`
+`cppeh`, …) use their own `Makefile`/`tests/rp2350-unix-mixt/elf-app.mk`
 with the same SDK paths and flags; they are not part of the default
 firmware unless added with `--app FILE`.
 
@@ -492,7 +495,7 @@ build/<preset>/gen/os_config.h
         │  build/<preset>/apps/*.ELF, *.LIB, rv_sup.bin/_xip.bin, arm_sup.bin
         │        │  seed-apps.py
         │        ▼
-        │  build/<preset>/gen/seed_apps(.rv).h
+        │  build/<preset>/gen/seed_apps(_rv).h
         │        │
         ▼        ▼
 main.cpp, fat32.cpp ---> ${OS_NAME}-objs ---> gen-uos-exports.py
@@ -541,8 +544,9 @@ Ninja dependency notes:
   `--root arm|riscv` chooses the root. Both default to `pico2` / `arm`.
 - It configures with explicit cache values (`-DBOARD_PROFILE`, `-DSYS_KHZ`,
   `-DSD_SPI_MHZ`, `-DSD_PIO_SDIO`, `-DINTERACTIVE_SHELL=ON`, `-DAPPS`,
-  `-DEXTRA_APPS`) and builds with Ninja. `--test` implies `APPS=all`.
-- It compares root + SHA-256 of the ELF with `build/.flashed`; unchanged
+  `-DEXTRA_APPS`) and builds with Ninja. `--test` implies `--all`
+  (`APPS=all` plus `bigcpp`).
+- It compares board profile + root + SHA-256 of the ELF with `build/.flashed`; unchanged
   images skip flashing but still reset the board. `--flash` forces a flash.
 - OpenOCD performs a two-step rescue reset/flash using its
   `interface/cmsis-dap.cfg` and `target/rp2350.cfg` scripts (with
@@ -613,3 +617,7 @@ Project-level OpenCode skills live under `.opencode/skills/`:
 - `.opencode/agents/unixmixt-os-developer.md` — OS/kernel/TLB/profile
   development agent (note: retained upstream reference text; always defer to
   `pico2-unixmixt-dev` and the selected JSON for current profile facts).
+
+For Claude Code, `.claude/skills/mmu-pico2/SKILL.md` holds the project
+facts and rules, and `.claude/agents/build-test.md` builds the four presets
+and runs the host tests (it never touches the board).

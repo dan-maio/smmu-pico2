@@ -26,9 +26,9 @@ Isolated app fixtures let loader, runtime, MMU/swap and SMP features be tested w
 
 ## How to use it
 
-Build with `make -C tests/rp2350-unix-mixt/cppdemo`; on hardware use
-`exec cppdemo-arm.elf` (or the RISC-V variant on the corresponding root) and
-check its PASS lines. It is also seeded by `--all` and covered by the boot
-self-test and host portability gate. Build via Makefile/CMake and run `cppdemo-arm.elf` or the matching board variant; update expected output only for intentional C++ runtime changes and run the exception fixture too.
+Build with `make -C tests/rp2350-unix-mixt/cppdemo` (ARM only:
+`cppdemo-arm.elf`); on hardware use `exec cppdemo-arm.elf` and check its
+PASS lines. It is not seeded by `--all`; the host portability gate runs it,
+and the boot self-test's cppdemo check is in the PSRAM build only. Build via the Makefile and run `cppdemo-arm.elf`; update expected output only for intentional C++ runtime changes and run the exception fixture too.
 
-Build with the folder Makefile or the image CMake flow, then run via `exec`/`spawn` on the relevant root (and as a guest where applicable), or through `./shell.sh --root arm|riscv --test` with the fixture seeded. After code/runtime changes, rerun the host gate and both board roots; update expected markers/counts only when behavior changes intentionally.
+Build with the folder Makefile (CMake does not build it), put the ELF on the card (`--app`, `--push` or a card reader), then run via `exec`/`spawn` on the relevant root (and as a guest where applicable); `./shell.sh --test` does not run it. After code/runtime changes, rerun the host gate and both board roots; update expected markers/counts only when behavior changes intentionally.

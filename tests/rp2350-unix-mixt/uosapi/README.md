@@ -28,8 +28,8 @@ Isolated app fixtures let loader, runtime, MMU/swap and SMP features be tested w
 ## How to use it
 
 Build with `make -C tests/rp2350-unix-mixt/uosapi` and run `exec
-uosapi-arm.elf` on the ARM root; the boot/shell tests also run it. On Linux
+uosapi-arm.elf` on the ARM root; the boot self-test runs it in the PSRAM build only. On Linux
 the host shim checks portable portions. Update the export generator and this
-test together when adding exported symbols. Build with the Makefile/CMake and run on the ARM root; update the export generator and this test together when adding/removing exported µOS++ symbols.
+test together when adding exported symbols. Build with the Makefile and run on the ARM root; update the export generator and this test together when adding/removing exported µOS++ symbols.
 
-Build with the folder Makefile or the image CMake flow, then run via `exec`/`spawn` on the relevant root (and as a guest where applicable), or through `./shell.sh --root arm|riscv --test` with the fixture seeded. After code/runtime changes, rerun the host gate and both board roots; update expected markers/counts only when behavior changes intentionally.
+Build with the folder Makefile (CMake does not build it), put the ELF on the card (`--app`, `--push` or a card reader), then run via `exec`/`spawn` on the relevant root (and as a guest where applicable); `./shell.sh --test` does not run it. After code/runtime changes, rerun the host gate and both board roots; update expected markers/counts only when behavior changes intentionally.

@@ -4,10 +4,10 @@ subtitle: "Plain-English Technical Abstract: Virtual Memory, POSIX Shell, Multip
 date: "22 December 2026"
 ---
 
-> **Board profiles note:** This tree builds two no-PSRAM profiles from the same source and the selected JSON: **`pico2`** (default; standard Raspberry Pi Pico 2, RP2350A, 520 KB SRAM, 4 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config.json`) and **`weact-rp2350`** (WeAct RP2350B, 520 KB SRAM, 16 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config-weact-rp2350.json`). Both use microSD on **SPI0 GPIO16-19 (12 MHz)**; PSRAM-dependent features (PSRAM app area, PSRAM fast swap tier, PSRAM heap, PSRAM library windows) are **disabled** by `PICO2_NO_PSRAM=1`. Both profiles enable the **streamed flash app cache** (SCL patch 0007; code/exports in flash XIP, globals in the 24 KB SRAM cache-globals region) and the **FK_LIBFILE `.lib` cache**; `weact-rp2350` also enables **flash data files** (`flash put`, `sys_flash_map`/`mmap`) in its 12 MB app store at `0x10400000`, while `pico2` keeps data files disabled and uses its 1 MB app store at `0x10300000` for app/unit/libfile entries. Both have a **32 MB VRAM window** with **48 SRAM 2 KB page tables (96 KB)**, SHM at `0x61F00000` (1 MB) and the 4 MB fixed shared-library data window at `0x61B00000`–`0x61EFFFFF`. Both share one SRAM arena between TLB frames and the process pool with a 64 KB TLB floor (`frames_min_kb=64`). Unless stated otherwise, numbers below are the `pico2` profile: `max_procs = 3`, defaults 8 KB main stack / 4 KB heap / 2 KB thread stack, SRAM configured pools 160 KB ARM / 128 KB RISC-V, TLB/pool arena 224 KB ARM / 192 KB RISC-V (56 / 48 × 4 KB frames when the pool is empty), 64 seeded files (`APPS=all`; `--all` adds `bigcpp` and its libraries: 72). The `weact-rp2350` profile has `max_procs = 5`, defaults 12/6/3 KB, `uos_threads_per_proc = 2`, SRAM configured pools 160 KB ARM / 120 KB RISC-V, TLB/pool arena 224 KB ARM / 184 KB RISC-V (56 / 46 × 4 KB frames when the pool is empty), 16 MB Flash, and a 12 MB app store at `0x10400000`; 64 seeded files (`APPS=all`; `--all` adds `bigcpp` and its libraries: 72). Default 64-seed image ends: `pico2` ARM `0x100f0e38`, RISC-V `0x10102238`; `weact-rp2350` ARM `0x100f1950`, RISC-V `0x10102d78`; the workspace all-ten-fixture (68-seeded-file) build ends at `0x10138ed4` (pico2 ARM) / `0x1014b738` (pico2 RISC-V); `rv_sup_xip` is in a 64 KB slot at `0x102F0000`. See [`README-PICO2.md`](../README-PICO2.md) for the full profile summary. Build with `cmake --preset weact-arm` / `weact-riscv` or `./shell.sh --board weact-rp2350 --root arm|riscv`.
+> **Board profiles note:** This tree builds two no-PSRAM profiles from the same source and the selected JSON: **`pico2`** (default; standard Raspberry Pi Pico 2, RP2350A, 520 KB SRAM, 4 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config.json`) and **`weact-rp2350`** (WeAct RP2350B, 520 KB SRAM, 16 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config-weact-rp2350.json`). Both use microSD on **SPI0 GPIO16-19 (12 MHz)**; PSRAM-dependent features (PSRAM app area, PSRAM fast swap tier, PSRAM heap, PSRAM library windows) are **disabled** by `PICO2_NO_PSRAM=1`. Both profiles enable the **streamed flash app cache** (SCL patch 0007; code/exports in flash XIP, globals in the 24 KB SRAM cache-globals region) and the **FK_LIBFILE `.lib` cache**; `weact-rp2350` also enables **flash data files** (`flash put`, `sys_flash_map`/`mmap`) in its 12 MB app store at `0x10400000`, while `pico2` keeps data files disabled and uses its 1 MB app store at `0x10300000` for app/unit/libfile entries. Both have a **32 MB VRAM window** with **48 SRAM 2 KB page tables (96 KB)**, SHM at `0x61F00000` (1 MB) and the 4 MB fixed shared-library data window at `0x61B00000`–`0x61EFFFFF`. Both share one SRAM arena between TLB frames and the process pool with a 64 KB TLB floor (`frames_min_kb=64`). Unless stated otherwise, numbers below are the `pico2` profile: `max_procs = 3`, defaults 8 KB main stack / 4 KB heap / 2 KB thread stack, SRAM configured pools 160 KB ARM / 128 KB RISC-V, TLB/pool arena 224 KB ARM / 192 KB RISC-V (56 / 48 × 4 KB frames when the pool is empty), 64 seeded files (`APPS=all`; `--all` adds `bigcpp` and its libraries: 72). The `weact-rp2350` profile has `max_procs = 5`, defaults 12/6/3 KB, `uos_threads_per_proc = 2`, SRAM configured pools 160 KB ARM / 120 KB RISC-V, TLB/pool arena 224 KB ARM / 184 KB RISC-V (56 / 46 × 4 KB frames when the pool is empty), 16 MB Flash, and a 12 MB app store at `0x10400000`; 64 seeded files (`APPS=all`; `--all` adds `bigcpp` and its libraries: 72). Default 64-seed image ends: `pico2` ARM `0x100f0e38`, RISC-V `0x10102238`; `weact-rp2350` ARM `0x100f1950`, RISC-V `0x10102d78`; the `--all` (72-file) build ends at `0x1011ad78` (pico2 ARM) / `0x1012c168` (pico2 RISC-V); `rv_sup_xip` is in a 64 KB slot at `0x102F0000`. See [`README-PICO2.md`](../README-PICO2.md) for the full profile summary. Build with `cmake --preset weact-arm` / `weact-riscv` or `./shell.sh --board weact-rp2350 --root arm|riscv`.
 
 
-*This copy belongs to `micro-os-tlb-smmu-elf-opt`: paths are relative to that folder, and the OS is built with CMake on µOS++ IIIe SMP, fetched by `scripts/clone-deps.sh` (Section 5.3).*
+*This copy belongs to `mmu-pico2`: paths are relative to that folder (paths starting with `mmu/` are in the old `mmu` tree, deleted on 23 Dec 2026; its history is in `~/Downloads/GIT/cortex-m33-mmu.git`), and the OS is built with CMake on µOS++ IIIe SMP, fetched by `scripts/clone-deps.sh` (Section 5.3).*
 
 
 
@@ -22,7 +22,7 @@ transparently running apps compiled for the **other** architecture by
 hot-switching Core 1 on the fly without rebooting.
 
 Every process — whether Arm or RISC-V — sees a **27 MB private virtual
-address space** (`0x60000000`–`0x61EFFFFF`), **1 MB of global POSIX shared
+address space** (`0x60000000`–`0x61AFFFFF`), **1 MB of global POSIX shared
 memory** (`0x61F00000`–`0x61FFFFFF`), a **FAT32 filesystem**, and its own
 **interactive terminal window** over a single 115200-baud UART wire.
 
@@ -50,7 +50,7 @@ no RAM loader, no code paging and no overlays (Section 2.8,
 | 2-tier memory backing (no PSRAM) | Shared SRAM arena (TLB floor 64 KB / 16 frames; 56/48 Pico 2 ARM/RV, 56/46 WeAct ARM/RV × 4 KB frames when idle) + **1 GB microSD cold swap** (SPI0 @ 12 MHz) | SD SPI0 ~3.44 MB/s read; no PSRAM fast tier; if Partition 2 is absent only the arena's resident frames are available |
 | Dual-root SMP + cross-ISA | Unpinned µOS++ IIIe SMP; live `ARCHSEL` Core 1 switch | Lean Pico 2 boot skips the full PSRAM self-test and enters the shell; both roots boot, cross-ISA `hello` and shared-library tests are seeded |
 | Big code and big data | Code and libraries linked from the SD card into the flash app store at `exec` (XIP); big data in VMEM | `bigcpp` (a C++ app, three C++ libraries, 2 MB of data in VMEM) passes 24/24 natively and as a guest on both Pico 2 roots (`docs/big_code_and_data.md`) |
-| Real 1000×1000 float solvers | `mat-arm.elf` (6.4 MB, hw FPU) & `mat-riscv.elf` (4.0 MB, soft-float) | seeded by default; they need the raw SD swap partition on Pico 2 (no PSRAM fast tier) and run slowly, especially the soft-float solver |
+| Real 1000×1000 float solvers | `mat-arm.elf` (6.4 MB of VMEM, hw FPU) & `mat-riscv.elf` (4.0 MB of VMEM, soft-float) | seeded by default; they need the raw SD swap partition on Pico 2 (no PSRAM fast tier) and run slowly, especially the soft-float solver |
 
 # 2. Virtual Memory: Software MMU (`libtlb_smmu`) & Soft-TLB Techniques
 
@@ -78,7 +78,7 @@ A flat page table for 32 MB (`65,536 × 8 B`) would consume 512 KB of SRAM —
 almost the entire chip. Like Linux and Arm Cortex-A, `libtlb_smmu` splits the
 table into two levels:
 
-- **L1 Directory (`1 KB` per address space):** 256 pointers, each representing
+- **L1 Directory (`1.5 KB` per address space, in one 2 KB table of the L2 pool):** 256 pointers plus a 16-bit valid count each, each pointer representing
   a 1 MB chunk (the Pico 2 window uses 32 of them).
 - **L2 Page Tables (`2 KB` each, 256 PTEs):** allocated **lazily on first
   touch** from a shared pool of **48 tables (`96 KB`) in SRAM**
@@ -119,7 +119,7 @@ RISC-V) was a feature of the upstream PSRAM board and is compiled out by
 ## 2.5 Kernel C++ Virtual Memory & POSIX Virtual-Memory API
 
 - **Linker-placed globals (`TLB_VRAM_BSS` / `TLB_VRAM_DATA`):** linker scripts
-  define a `VRAM` region (`0x60000000`, `32M`, `NOLOAD` for `.vram_bss`),
+  define a `VRAM` region (`0x60000000`, `256M`, `NOLOAD` for `.vram_bss`),
   allowing multi-megabyte C/C++ arrays (e.g. `static float A[2000][2000]`)
   without overflowing Flash or SRAM.
 - **Transparent `new[]` / `delete[]`:** a hybrid µOS++ `pmr::memory_resource`
@@ -220,7 +220,7 @@ code into a flash extent, no copy of the code in RAM), writes the directory
 entry last, and runs the app from there; its globals go to the 24 KB SRAM
 cache-globals region, its heap and stack to the SRAM pool. Later runs start
 from the flash copy without reading the card (the key is the file's size,
-CRC-32, ISA and the OS build). A second instance of a running app gets its
+CRC-32, ISA, the OS build and the `exec -l` list). A second instance of a running app gets its
 own copy; copies that are not running are dropped, oldest first, when the
 store needs room. An app that cannot be placed in flash is refused with the
 reason: there is no RAM loader, no code paging and no overlays. Big data
@@ -257,7 +257,7 @@ selects `ROOT_RV = 1`):
 
 The shell provides full line editing (arrow keys, Home/End, Delete, 16-entry
 history, `Ctrl-C`, `Ctrl-L`) and non-blocking multitasking for up to **3
-concurrent processes** (`kMaxProcSlots`, `max_procs = 3` in `os_config.json`):
+concurrent processes** (`max_procs = 3` in `os_config.json`, an admission cap; the descriptor pool bound `kMaxProcSlots` is `MAX_PROC_SLOTS` = 16):
 
 | Group | Commands | Purpose |
 |---|---|---|
@@ -272,7 +272,7 @@ concurrent processes** (`kMaxProcSlots`, `max_procs = 3` in `os_config.json`):
 ## 4.1 One UART Wire, Up to 8 Dynamic App Windows
 
 The RP2350 has a single 115200 8N1 serial link (UART0 on `GPIO0`/`GPIO1`)
-bridged to Linux via a CMSIS-DAP probe (Raspberry Pi Debug Probe or XV-Link; `/dev/ttyACMx`). Terminal
+bridged to Linux via the Raspberry Pi Debug Probe (CMSIS-DAP `2e8a:000c`; `/dev/ttyACMx`). Terminal
 channels are completely decoupled from CPU count:
 
 - **Channel `0`:** always the root shell (`rp2350-arm:/# ` or
@@ -338,7 +338,7 @@ through the Raspberry Pi Debug Probe (CMSIS-DAP `2e8a:000c`, SWD 2 MHz,
 ```sh
 # Step 1: Hardware rescue reset (works even if board is running RISC-V)
 openocd \
-  -f interface/cmsis-dap.cfg \
+  -f interface/cmsis-dap.cfg -c "cmsis-dap vid_pid 0x2e8a 0x000c" \
   -c "adapter speed 2000" -c "set FLASHSIZE 0x400000" \
   -c "set RESCUE 1" \
   -c "gdb port disabled" -c "telnet port disabled" -c "tcl port disabled" \
@@ -346,7 +346,7 @@ openocd \
 
 # Step 2: Force ARCHSEL=0, pulse PROC1 reset, program + verify, run
 openocd \
-  -f interface/cmsis-dap.cfg \
+  -f interface/cmsis-dap.cfg -c "cmsis-dap vid_pid 0x2e8a 0x000c" \
   -c "adapter speed 2000" -c "set FLASHSIZE 0x400000" \
   -c "set USE_CORE { cm0 cm1 }" -c "set USE_SMP 0" \
   -c "gdb port disabled" -c "telnet port disabled" -c "tcl port disabled" \
@@ -382,9 +382,13 @@ openocd \
 Everything builds with CMake. µOS++ IIIe SMP comes from
 `scripts/clone-deps.sh`: it clones, once, only the packages the two roots use
 from `github.com/dan-maio` into `build/xpacks/@micro-os-plus/`:
-- the kernel `micro-os-plus-iii` (branch `smp-2026-11-27`), with the local
-  `cpu_online()` and wake-placement patches of `patches/micro-os-plus-iii/`;
-- `micro-os-plus-iii-cortexm`, `-riscv` and `-devices-rp2xxx` (branch `smp`).
+- the kernel `micro-os-plus-iii` (branch `smp-2026-11-27`), with the six local
+  patches of `patches/micro-os-plus-iii/` (`cpu_online()`, wake placement, PSRAM and
+  volatile fixes, no kernel lock in a mutex before the scheduler);
+- `micro-os-plus-iii-cortexm`, `-riscv` and `-devices-rp2xxx` (branch `smp`);
+- SCL (`SCL-shared-new`, branch `master`) into `build/xpacks/@dan-maio/`, with
+  `patches/SCL-shared-new/` and, for its `common-elf-reader` submodule,
+  `patches/elf32_read_parse-new/`.
 
 The compilers and OpenOCD are xPacks, pinned in `package.json`: Arm GCC
 `15.2.1-1.1.1`, RISC-V GCC `15.2.0-1.1` and OpenOCD `0.12.0-7.1`. `xpm
@@ -406,9 +410,9 @@ folder, and CMake recompiles only what the change affects:
 | `SYS_KHZ` | `250000` | RP2350 system clock (`250 MHz`); no PSRAM QMI tuning on Pico 2 |
 | `SD_PIO_SDIO` | `OFF` | rejected when `ON` on standard Pico 2: external microSD is SPI0 GPIO16-19 only |
 | `SD_SPI_MHZ` | `12` | microSD bus clock (12 MHz validated on Pico 2) |
-| `INTERACTIVE_SHELL` | `ON` (presets, `shell.sh`) | `ON` = lean Pico 2 boot enters the interactive shell; `OFF` = non-interactive exit after lean init (upstream PSRAM build runs self-test) |
+| `INTERACTIVE_SHELL` | `ON` (presets, `shell.sh`) | `ON` = lean Pico 2 boot enters the interactive shell; `OFF` = the short boot self-test, then exit (no shell) |
 | `frames_kb`, `frames_min_kb` (`os_config.json`, not `-D`) | `64`, `64` | Shared SRAM arena (floor `64 KB` = 16 × 4 KB frames; pool adds to it) |
-| `UNIX_SWAP_KIND` | `TLB_SWAP_TIERED` (falls back to SD) | On Pico 2 no PSRAM exists, so swap is the 1 GB microSD partition (or none if Partition 2 is absent) |
+| `UNIX_SWAP_KIND` (a `main.cpp` macro, set through `EXTRA_DEFS`; not a cache variable) | `TLB_SWAP_TIERED` (falls back to SD) | On Pico 2 no PSRAM exists, so swap is the 1 GB microSD partition (or none if Partition 2 is absent) |
 
 **What one root build compiles (µOS++-style INTERFACE libraries):**
 
@@ -432,7 +436,7 @@ folder, and CMake recompiles only what the change affects:
 
 4. **The apps:** `cmake/guest-apps.cmake` (`app_elf()`) builds libunix for
    both ISAs, then every app of `apps/`, `apps_rv/`, `solver/` and
-   `tests/rp2350-unix-mixt/` into a relocatable `.ELF` (at most the 12 MB app store size; the kernel image must fit below it).
+   `tests/rp2350-unix-mixt/` into a relocatable `.ELF` (a seeded app file may be at most the app store size: 1 MB on Pico 2, 12 MB on WeAct; the kernel image must fit below the store).
    Then `cmake/seed-apps.py` packs them into `build/<root>/gen/seed_apps.h`
    (`seed_apps_rv.h` for the RISC-V root), so the board seeds FAT32
    Partition 1 at boot. Only the apps chosen with `APPS` / `EXTRA_APPS` are
@@ -457,9 +461,9 @@ guest supervisor + `0x2007F000` mailbox:
 ```ld
 /* ARM root (unix.ld) — RISC-V root (unix_rv.ld) differs only in sizes */
 MEMORY {
-  FLASH (rx)  : ORIGIN = 0x10000000, LENGTH = 4M
+  FLASH (rx)  : ORIGIN = 0x10000000, LENGTH = __os_flash_len /* 4M Pico 2, 16M WeAct */
   RAM   (rwx) : ORIGIN = 0x20000000, LENGTH = 496K /* RV32 root: 488K */
-  VRAM  (rw)  : ORIGIN = 0x60000000, LENGTH = 32M /* virtual window! */
+  VRAM  (rw)  : ORIGIN = 0x60000000, LENGTH = 256M /* the 32 MB window is in it */
 }
 
 SECTIONS {
@@ -577,7 +581,7 @@ ISAs; CMake builds the built-in apps the same way. The main points:
   exceptions.
 - **libunix** calls the OS only through `sys`, so a C app imports nothing.
 
-## 6.3 The 27-Entry System-Call ABI (`unix_abi.h`)
+## 6.3 The 30-Entry System-Call ABI (`unix_abi.h`)
 
 | Category | Calls | Highlights |
 |---|---|---|
@@ -586,6 +590,7 @@ ISAs; CMake builds the built-in apps the same way. The main points:
 | Bulk VRAM copy | `vread(va, dst, len)`, `vwrite(va, src, len)` | Copies whole 4 KB tiles/rows between VRAM and stack in one call (1 page lookup per page instead of 1 trap per float) |
 | Shared memory & atomics | `shm_open`, `shm_close`, `shm_unlink`, `atomic_add` | Coherent 1 MB `0x61F00000` IPC between Arm and RISC-V apps (under SIO spinlock 31) |
 | Files, threads & control | `write_file`, `read_file`, `thread_create`/`join` (native), `getpid`/`getcpu`/`getasid`/`cycles`, `sleep_ms`, `yield`, `should_stop` | Check `should_stop()` for clean `kill`; yield/sleep in loops so guest apps share Core 1 cooperatively |
+| Flash data files | `flash_map`, `flash_mmap`, `flash_mmap_rw` | Data files in the flash app store (WeAct; disabled on Pico 2): an XIP pointer, or a private read-only / copy-on-write VRAM view |
 
 ## 6.4 Build & Deploy a Custom App
 
@@ -613,7 +618,7 @@ By default (`APPS=all`), every boot seeds these files onto FAT32 Partition 1:
   native root; 8 KB stack + 8 KB worker stack; the C and C++ versions also
   compile on Linux with threaded stdlib/pthreads);
 - 16 shared-library test apps from `tests/rp2350-unix-mixt/libs`: `sa`, `sb`,
-  `sh-cppsh`, `cb`, `myl-fmif-myl1-myl2`, `pc-prov-cons` for both ISAs;
+  `sh-cppsh`, `cb`, `shx`, `alt`, `myl-fmif-myl1-myl2`, `pc-prov-cons` for both ISAs;
 - 26 `.lib` fixtures for both ISAs: `shp`, `shq`, `shc`, `cppsh`, `cbk`,
   `fmif`, `myl1`, `myl2`, `prov`, `cons`, `m`, `alt1`, `alt2`.
 
@@ -700,9 +705,9 @@ with `PICO2_NO_PSRAM=1`.
 - **CMSIS-DAP probe (Raspberry Pi Debug Probe / XV-Link):** USB debug probe providing SWD flashing/debugging and a USB-to-UART serial bridge (`/dev/ttyACMx`). `shell.sh` uses only the Raspberry Pi Debug Probe (`2e8a:000c`): OpenOCD is pinned to it and the serial port is found via `/dev/serial/by-id/*Raspberry_Pi_Debug_Probe*`.
 - **DMA (Direct Memory Access):** RP2350 hardware engine (`0x50000000`); the Pico 2 port does not use PSRAM DMA for swap (no PSRAM).
 - **FAT32 (Partition 1):** Standard file-system partition on the microSD card storing the seeded `.ELF` apps, user files, and logs (`ls`, `cat`, `write`, `rm`, `--push`, `--pull`).
-- **Guest Supervisor:** A small resident monitor (`rv_sup.bin`, 5,788 B / 5.5 KB, `rv_sup_xip.bin` 33,864 B, or `arm_sup.bin`, ~19 KB (19,140 B `pico2` / 19,148 B WeAct) with the C++ runtime of ARM guests) loaded into top SRAM when Core 1 switches to the opposite ISA; it runs guest apps cooperatively and forwards their syscalls and VRAM traps through the shared `0x2007F000` mailbox.
+- **Guest Supervisor:** A small resident monitor (`rv_sup.bin`, 5,712 B / 5.6 KB, `rv_sup_xip.bin` 33,864 B, or `arm_sup.bin`, ~19 KB (19,064 B `pico2` / 19,072 B WeAct) with the C++ runtime of ARM guests) loaded into top SRAM when Core 1 switches to the opposite ISA; it runs guest apps cooperatively and forwards their syscalls and VRAM traps through the shared `0x2007F000` mailbox.
 - **ISA (Instruction Set Architecture):** The machine-language "vocabulary" a CPU understands (its instructions, registers, and binary encoding). The RP2350 supports two different ISAs on the same silicon: **Arm Thumb-2** (Cortex-M33) and **RISC-V RV32** (Hazard3).
-- **L1 / L2 Page Tables:** Two-level virtual-to-physical translation hierarchy: a 1 KB L1 directory per space points to 2 KB L2 tables (48 tables = 96 KB in SRAM on Pico 2, allocated lazily on first touch), each mapping 1 MB (256 × 4 KB pages).
+- **L1 / L2 Page Tables:** Two-level virtual-to-physical translation hierarchy: a 1.5 KB L1 directory per space (in one 2 KB pool table) points to 2 KB L2 tables (48 tables = 96 KB in SRAM on Pico 2, allocated lazily on first touch), each mapping 1 MB (256 × 4 KB pages).
 - **MMU / SMMU:** Memory Management Unit / Software MMU. Because RP2350 lacks a hardware MMU, `libtlb_smmu` emulates one in software by trapping accesses to `0x60000000`–`0x61FFFFFF` and translating them in software.
 - **MPU / PMP:** Hardware memory-protection units on Arm Cortex-M33 (MPU) and Hazard3 RISC-V (locked M-mode PMP), used here as an invisible "tripwire" that traps every access inside the 32 MB virtual window.
 - **`mux` / `RS` & `US`:** Framed serial multiplexing mode (`mux on`) wrapping per-app terminal traffic in ASCII Record Separator (`0x1E`) and Unit Separator (`0x1F`) bytes so up to 8 app windows plus the root shell share one 115200 UART line cleanly.

@@ -33,8 +33,9 @@ A single source tree must produce both root ISAs, guest execution on the other c
 ## How to use it
 
 Normal apps simply `#include "unix.h"` and define `main`; link the matching
-`libunix` objects (or build through CMake). CMake compiles matching host
-equivalents for the Linux portability gate. Update `unix.h` and
+`libunix` objects (or build through CMake). On Linux the host gate
+(`tests/rp2350-unix-mixt/host/Makefile`) builds the same app sources
+against `host/unix_host.h` instead of libunix. Update `unix.h` and
 `unix_abi.h` together when adding a syscall or needs field, and document the
 change in `docs/new_app.md`. Link apps against the matching ISA runtime, guard Linux-only build differences with the host shim, and change ABI/API definitions in lockstep with `unix_abi.h`, the loader, supervisors and docs.
 

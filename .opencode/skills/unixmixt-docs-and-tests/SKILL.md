@@ -13,7 +13,7 @@ description: "Keep RP2350-UnixMixt documentation, figures, PDFs, seed/app/librar
 # UnixMixt Documentation and Test Maintenance
 
 Repository: `/home/dan/Downloads/PICO2/mmu-pico2`
-(branch `dyn-code-share-reloc`). For OS/app changes also load
+(branch `code-in-flash`). For OS/app changes also load
 `unixmixt-dyn-dev` (and `unixmixt-portable-app` for apps/libraries).
 
 ## 1. Documentation map
@@ -23,7 +23,7 @@ Repository: `/home/dan/Downloads/PICO2/mmu-pico2`
 | `README-PICO2.md` | Primary no-PSRAM port summary: both profiles, memory/flash/SD, build/flash/test commands, limits, validation, optional `huge` fixture |
 | `docs/big_code_and_data.md` | Code only in flash, big data in VMEM, libraries from the SD card; the `bigcpp` test and its benchmarks |
 | `README.md` | Full upstream-derived README adapted to both profiles: build/options, `os_config*.json`, shell/test usage, app list/counts, folder layout, troubleshooting |
-| `BUILD_AND_TEST_COMMANDS.md`, `BUILD_AND_TEST_COMMANDS.pdf` | Full build/flash/test command reference for both profiles; only tracked PDF in the repo |
+| `BUILD_AND_TEST_COMMANDS.md`, `BUILD_AND_TEST_COMMANDS.pdf` | Full build/flash/test command reference for both profiles |
 | `docs/code_organization_and_build.md` | Source tree, CMake/profile JSON pipeline, generated files, app/library/supervisor build rules, `.opencode` catalog |
 | `summary.md`, `PIC.md`, `example.md`, `execution_steps.md` | Condensed/worked-reference docs (imported upstream analysis sections are explicitly marked reference; keep current-profile facts synced) |
 | `docs/ABSTRACT.md`, `docs/ABSTRACT_explained.md` | Executive/explained overview, SMMU/OS/memory tables, seeded app/library lists, glossary |
@@ -39,7 +39,7 @@ Repository: `/home/dan/Downloads/PICO2/mmu-pico2`
 | `tests/rp2350-unix-mixt/shm_cpp/README.md` | C++ SHM pair example |
 | `docs/figures/*.svg`, `docs/figures/make-figures.py`, `docs/figures/make-app-workflow*.py` | Memory maps and workflow SVGs/PNGs; regenerate when layout/addresses/labels change |
 | `diagrams/*.dot`, `diagrams/*.svg`, `execution_steps_figures/*.svg` | DOT/SVG diagrams used by `example.md`/`execution_steps.md`; keep labels in sync (no generator for hand-drawn SVGs) |
-| `docs/build-pdf.sh`, `docs/pdf-style.typ` | PDF generator (pandoc + Typst); docs loop also includes `dynamic_design`; tracked PDF is `BUILD_AND_TEST_COMMANDS.pdf` |
+| `docs/build-pdf.sh`, `docs/pdf-style.typ` | PDF generator (pandoc + Typst); docs loop also includes `dynamic_design`; every `.md` has a tracked PDF |
 
 Keep detailed references in:
 `../pico2-unixmixt-dev/references/configuration-and-build-reference.md` and
@@ -73,7 +73,7 @@ commit the PDFs whose Markdown changed and restore the others
    - `pico2`: 4 MB flash, app store 1 MB at `0x10300000`, `flash_data_files=0`,
      `flash_cache_globals_kb=24`; 3 processes / 3 guest tasks; defaults
      8 KB stack / 4 KB heap / 2 KB thread stack; `uos_threads_per_proc=1`;
-     configured pools 160 KB ARM / 128 KB RISC-V ; arena 160 KB ARM / 128 KB RV
+     configured pools 160 KB ARM / 128 KB RISC-V ; arena 224 KB ARM / 192 KB RV
      (56/48 × 4 KB frames idle; floor 64 KB); 48 page tables = 96 KB;
      32 MB window, fixed shared-VA data window 4 MB
      `0x61B00000`–`0x61EFFFFF`, SHM at `0x61F00000`; image ends ARM
@@ -83,13 +83,13 @@ commit the PDFs whose Markdown changed and restore the others
      `flash_data_files=1`,
      `flash_cache_globals_kb=24`; 5 processes / 5 guest tasks; defaults
      12/6/3 KB; `uos_threads_per_proc=2`; configured pools 160/120 KB ; arena
-     160 KB ARM / 120 KB RV (56/46 frames); same 48 tables/32 MB window;
+     224 KB ARM / 184 KB RV (56/46 frames); same 48 tables/32 MB window;
      image ends ARM `0x100f1950`, RV `0x10102d78`; ARM spare 17,528 B;
      RV heap 62,160 B.
    - Both: 520 KB SRAM, no PSRAM, microSD SPI0 GPIO16–19 @12 MHz, UART0
-     GPIO0/1, LED GPIO25, `PICO2_NO_PSRAM=1`; `rv_sup.bin` 5,788 B at
+     GPIO0/1, LED GPIO25, `PICO2_NO_PSRAM=1`; `rv_sup.bin` 5,712 B at
      `0x2007C000`, `rv_sup_xip.bin` 33,864 B at `0x102F0000` (ARM roots),
-     `arm_sup.bin` ~19 KB (19,140 B `pico2` / 19,148 B WeAct) at
+     `arm_sup.bin` ~19 KB (19,064 B `pico2` / 19,072 B WeAct) at
      `0x2007A000` (20 KB slot), mailbox `0x2007F000`, stack top `0x20080000`.
    - Seed set (`APPS=all`, default): 64 files = 14 built-in apps (7 × 2
      ISAs) + 6 mat/smp_mat solvers + 2 `shm_cpp` apps + 16 shared-library
@@ -174,8 +174,8 @@ cmake --preset weact-arm   && cmake --build --preset weact-arm -j4
 cmake --preset weact-riscv && cmake --build --preset weact-riscv -j4
 ```
 - Optional full standalone/lib build: `make -C tests/rp2350-unix-mixt/huge`,
-  `make -C tests/rp2350-unix-mixt/libs`, etc; `shell.sh --all` seeds from
-  CMake built-ins (the 64-file set).
+  `make -C tests/rp2350-unix-mixt/libs`, etc; `shell.sh --all` seeds the
+  64 CMake built-ins plus `bigcpp` and its 3 libraries per ISA (72 files).
 - Inspect images with `xpacks/.bin/{arm-none-eabi,riscv-none-elf}-size`,
   `readelf`, `nm`, map files; check `__flash_image_end` and `rv_sup_xip` fit
   below `app_store_base` / linker asserts.
@@ -183,7 +183,7 @@ cmake --preset weact-riscv && cmake --build --preset weact-riscv -j4
 ### Board tests (hardware; user-run unless explicitly authorized)
 
 - Serial port exclusive: close `mux`/`pty`/other readers; one program on
-  XV-Link/CMSIS-DAP UART. Board is WeAct RP2350B (16 MB) unless user says
+  the Raspberry Pi Debug Probe's (CMSIS-DAP) UART. Board is WeAct RP2350B (16 MB) unless user says
   otherwise; `--board pico2` exercises the 4 MB profile on the same pins.
 - Build/flash/run:
   ```sh
@@ -215,12 +215,11 @@ cmake --preset weact-riscv && cmake --build --preset weact-riscv -j4
 
 ## 5. Commit / release checks
 
-- Branch `dyn-code-share-reloc`; commit/push on `origin` when the task
+- Branch `code-in-flash`; commit/push on `origin` when the task
   changes the repo (follow user scope; do not push unrelated work).
   Current target copies `/home/dan/Downloads/PICO2/mmu-pico2`; do not modify
   the source repo `micro-os-tlb-smmu-code-reloc-dyn/`.
-- Preserve unrelated modified files; never delete stale backup dirs like
-  `tests/.../solver (copy 1)`.
+- Preserve unrelated modified files; never delete stale backup dirs.
 - Before finishing:
   - host gate + builds if applicable;
   - Python syntax checks for edited scripts (`python3 -m py_compile`);

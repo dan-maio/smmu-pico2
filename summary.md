@@ -16,7 +16,7 @@ date: "22 December 2026"
 
 # 1. What this tree is
 
-`/home/dan/Downloads/PICO2/mmu-pico2` (branch `dyn-code-share-reloc`) is
+`/home/dan/Downloads/PICO2/mmu-pico2` (branch `code-in-flash`) is
 the copy of the RP2350-UnixMixt dyn-share tree with **SMMU-aliased,
 fixed-virtual-address shared libraries** plus **streamed SCL relocation**:
 apps and libraries are measured and relocated from a `byte_source` (the FAT
@@ -52,12 +52,12 @@ undefined symbols.
 | SRAM pools / cache globals | 160/128 KB pico2, 160/120 KB WeAct; 24 KB SRAM cache-globals region; 32 KB swap bitmap |
 | PSRAM | **none** (`PICO2_NO_PSRAM=1`); PSRAM keys retained only for validation |
 | Flash app store | `pico2`: 1 MB at `0x10300000`–`0x103FFFFF` (streamed app cache, `.lib` cache, shared units; data files off); WeAct: 12 MB at `0x10400000`–`0x10FFFFFF` (plus data files on) |
-| Seeded files (`--all`) | **64 files**: 14 built-in apps + 6 mat/smp_mat solvers + 2 `shm_cpp` apps + 16 shared-library test apps + 26 `.lib` fixtures (13/ISA); `README.TXT` separate |
+| Seeded files (default `APPS=all`; `--all` adds `bigcpp` + 3 libraries per ISA: 72) | **64 files**: 14 built-in apps + 6 mat/smp_mat solvers + 2 `shm_cpp` apps + 16 shared-library test apps + 26 `.lib` fixtures (13/ISA); `README.TXT` separate |
 | Kernel image ends (64 seeds) | `pico2` ARM `0x100f0e38`, RV `0x10102238`; WeAct ARM `0x100f1950`, RV `0x10102d78`; `rv_sup_xip` at `0x102F0000` (64 KB slot) |
 | Link headroom | `pico2` ARM spare 17,680 B (`__StackTop` `0x20077af0`), RV heap 54,096 B (assert ≥46 KB); WeAct ARM 17,528 B (`0x20077b88`), RV heap 62,160 B |
-| `rv_sup` / `arm_sup` | `rv_sup.bin` 5,788 B SRAM at `0x2007C000`; `rv_sup_xip.bin` 33,864 B at `0x102F0000`; `arm_sup.bin` ~19 KB (19,140 B pico2 / 19,148 B WeAct) at `0x2007A000` (20 KB slot) |
+| `rv_sup` / `arm_sup` | `rv_sup.bin` 5,712 B SRAM at `0x2007C000`; `rv_sup_xip.bin` 33,864 B at `0x102F0000`; `arm_sup.bin` ~19 KB (19,064 B pico2 / 19,072 B WeAct) at `0x2007A000` (20 KB slot) |
 | Host portability gate | 43 passed, 0 failed (includes the `huge` fixture) |
-| Board validation (WeAct) | all four profile/root images boot; `mux.py --test` 19/19, `test-shell.py` 46/46 each (`weact-arm`, `weact-riscv`, `pico2-arm`, `pico2-riscv`, default 64 seeds) |
+| Board validation | Pico 2 (4 MB) boot self-test with `--all`: ARM 87 / 0, RISC-V 86 / 0; before the code-in-flash change, on WeAct: all four profile/root images boot; `mux.py --test` 19/19, `test-shell.py` 46/46 each (`weact-arm`, `weact-riscv`, `pico2-arm`, `pico2-riscv`, default 64 seeds) |
 | SCL stream patch | `patches/SCL-shared-new/0007-reloc-streamed-split-set.patch`; `MAX_SECTIONS = 64` |
 | Large-app fixture (`huge`) | `tests/rp2350-unix-mixt/huge/`: 8,000 functions + 32,768-word table; loaded ~306,944 B ARM / ~363,614 B RV; files 587,388 B / 687,192 B; **not in default seed** (build with `make`, copy both ELFs to FAT32 or seed with `--app`; `--push` cannot transfer them; `test-shell.py` runs both only if `huge-arm.elf` is on card) |
 
@@ -83,9 +83,9 @@ creates a software MMU by turning the 32 MB VRAM window
 2. It takes RP2350 SIO spinlock 31 and looks up `(ASID, VPN)` in the
    per-core **32-entry, 2-way set-associative Soft-TLB** in SRAM.
 3. On a Soft-TLB miss it walks the process's **2-level page tables**:
-   - L1 directory (1 KB) and VMA table are in SRAM / allocated on demand
-     from the 48-table (96 KB) SRAM page-table pool; up to 32 VMAs per
-     space are available;
+   - L1 directory (1.5 KB, one 2 KB table slot) and VMA table are allocated
+     on demand from the 48-table (96 KB) SRAM page-table pool; up to 85 VMAs
+     per space (one 2 KB table) are available;
    - L2 page tables are 2 KB each (256 × 8 B PTEs) from that shared SRAM
      pool (32 tables reserved for the 32 MB window, rest for L1/VMA
      tables), allocated lazily on first touch.
@@ -108,7 +108,7 @@ A Soft-TLB hit costs about **2.1 µs**; a full page-table walk costs about
 
 | Tier | Backing | Current size/role |
 |---|---|---|
-| 1 | SRAM arena frames | Shared with the process pool; TLB keeps at least 64 KB (16 frames), up to 40 Pico 2 ARM / 32 Pico 2 RV / 40 WeAct ARM / 30 WeAct RV frames when the pool is empty |
+| 1 | SRAM arena frames | Shared with the process pool; TLB keeps at least 64 KB (16 frames), up to 56 Pico 2 ARM / 48 Pico 2 RV / 56 WeAct ARM / 46 WeAct RV frames when the pool is empty |
 | 2 | microSD raw swap | Optional Partition 2, 1 GB (~1.16 ms read / ~2 ms write per 4 KB page) |
 
 Clock-LRU eviction picks victims; dirty pages go to SD cold swap. There is
@@ -303,7 +303,8 @@ A new concurrent test exercises this with two different apps: for each ISA
 it spawns `cb` (per-app `cbk` + global `shc`) together with `shx` (global
 `shc`), then waits for both; both must report `0 check(s) failed` while
 mapping the same fixed-VA `shc` entry in their own address spaces. This is
-checked in the boot self-test and in `test-shell.py`.
+checked in `test-shell.py` (the full self-test has it too, but the no-PSRAM
+lean boot does not run it).
 
 ### Where the `.unix_share` marker goes, and why it is opt-in
 
@@ -564,7 +565,7 @@ Board default profile `pico2`; select WeAct with `--board weact-rp2350`.
 # Attach tests to an already-running board without reflashing
 ./shell.sh --test
 
-# Flash/run with the default 64 seeded files
+# Flash/run with all seeded files (--all: the 64 defaults + bigcpp and its libraries, 72)
 ./shell.sh --board weact-rp2350 --root arm --all
 ./shell.sh --board weact-rp2350 --root riscv --all
 
@@ -628,16 +629,15 @@ rp2350-arm:/# wait
 The next `exec` prints the fixed-VA link line and creates a new global
 `FK_LIBSHARE` entry.
 
-## Current verification status (19 December 2026)
+## Current verification status (23 December 2026)
 
 - Local builds: all four presets (`arm`, `riscv`, `weact-arm`,
-  `weact-riscv`) build; host portability gate `43 passed / 0 failed`; host
-  stream tests compare the streamed loader byte-for-byte with the RAM split
-  loader on ARM/RISC-V, ARM exidx, data and `huge` fixtures.
-- WeAct RP2350B board validation: all four profile/root images boot and pass
+  `weact-riscv`) build; host portability gate `43 passed / 0 failed`.
+- WeAct RP2350B board validation (before the code-in-flash change): all four profile/root images boot and pass
   both suites (`mux.py --test` 19/19; `test-shell.py` 46/46 each; default
-  64 seeds, no `huge` on card). Standard 4 MB Pico 2 hardware not separately
-  re-run; `pico2` profile exercised on the same WeAct wiring.
+  64 seeds, no `huge` on card). Since the code-in-flash change a standard
+  4 MB Pico 2 runs the boot self-test with `--all` (72 files): ARM 87 / 0,
+  RISC-V 86 / 0.
 - Optional `huge` fixture: built by `make -C tests/rp2350-unix-mixt/huge`
   (8,000 functions / 32,768 table words; ~306,944 B ARM / ~363,614 B RV
   loaded; 587,388 B / 687,192 B files). It is not in the default seed;
@@ -653,6 +653,8 @@ The next `exec` prints the fixed-VA link line and creates a new global
 | `tests/rp2350-unix-mixt/libs/shared/shc.c`, `libs/libcppsh/src/widget.cpp`, `libs/shx.c` | `.unix_share` test libraries and fixed-VA test app |
 | `docs/libraries.md` | shared-library build rules, fixed-VA flavor, store/cache behavior, fixtures |
 | `PIC.md` | PIC/GOT/SCL analysis and §8.8 implementation notes for fixed-VA shared libraries |
+| `scl-static.md` | `scl::static` / `scl::xip-static` instead of `scl::reloc` on the no-PSRAM boards; recommends a GOT inside `scl::reloc` |
+| `patches.md` | the 14 local patches (6 µOS++, 7 SCL, 1 common-elf-reader): why each one exists, when it came, how `clone-deps.sh` applies them, which ones the OS still uses |
 | `docs/figures/app-load-link-run-workflow.svg` | one-exec load/link/run workflow diagram  |
 | `tests/rp2350-unix-mixt/huge/` | large-app fixture (>300 KB code, >500 KB file) for streamed relocation |
 | `docs/figures/shlib-flow.svg`, `shlib-layout.svg`, `shlib-graph.svg` | shared-library flow, layout and test dependency graph |

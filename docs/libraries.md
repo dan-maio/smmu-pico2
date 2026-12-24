@@ -240,9 +240,8 @@ from other such units, take this path. A library that imports from the app
 (and what depends on it), an unmarked library, or a marked library that
 imports an unshared/legacy unit stays on the ordinary app-linked path on
 no-PSRAM profiles (upstream: per-slot). Without the flash app store (or
-when a step of the cache build fails) the marker is ignored and the
-library is linked with the app in the SRAM pool (upstream: per slot as
-before).
+when a step of the cache build fails) `exec` refuses the app: code runs
+only from flash, there is no RAM loader.
 
 **Where the `.unix_share` marker goes.** Put the marker in a source file
 (one or more members) that is compiled into the library's `.lib`; it must
@@ -344,7 +343,8 @@ them from `m-arm.lib` / `m-riscv.lib` (`libs/m`): libm's `sinf`, `cosf`,
 code, RISC-V about 24 KB, soft float). It is found by symbol like any
 library; app names don't list it. `m-riscv.lib` (73,684 B) reaches the
 card with `--all` or `--app` (libraries up to 1 MB), or with
-`shell.sh --push` (up to 128 KB) when the pool has a block that big free.
+`shell.sh --push` (up to 128 KB on `pico2`, 120 KB on WeAct) when the pool
+has a block that big free.
 
 ## Shared libraries
 
@@ -378,8 +378,8 @@ Every ELF relocatable file (app or library) has global symbols. A
    process starts;
 2. what runs the app (the OS, `arm_sup`, `rv_sup`);
 3. the shared libraries the app uses (their linked export symbols/export
-   tables; in flash units on the upstream build, in the same SRAM block on
-   Pico 2);
+   tables; in flash units on the upstream build, in the app's own flash
+   extent or a global fixed-VA unit on Pico 2 / WeAct);
 4. the library group being linked, the app last.
 
 The same name defined in two libraries: the first one found is used (the
@@ -391,10 +391,8 @@ looked up: a call inside a library stays inside it.
 1. **Missing:** the app's imports that what runs it doesn't give. None:
    no library is looked at.
 2. **Files:** the card's library files of the app's ISA (`*-arm.lib` or
-   `*-riscv.lib`, at most 24). With the upstream PSRAM/app-store build each
-   is used from its flash copy ("The store", below); without the app store
-   (the Pico 2 port) it is read into the app's SRAM pool scratch below the
-   app file, so the total size of the ISA's `.lib` files must fit there.
+   `*-riscv.lib`, no fixed number). Each is used from its flash copy
+   (`FK_LIBFILE`, "The store", below), on both no-PSRAM profiles too.
 3. **Closure:** each missing name is taken from the first file that
    defines it; that file's own imports are then looked up the same way,
    until nothing more is found. At most 15 libraries per app. A name no
@@ -434,8 +432,9 @@ The closure is a graph: library A → B when A imports a name B defines.
   is linked **with the app**. So is every library that reaches one of
   those through the graph.
 - Every other library is **shared**: on the upstream PSRAM build one copy
-  per slot in flash serves every app that runs in the slot; on Pico 2 it is
-  linked once into the process's SRAM block as part of the shared group.
+  per slot in flash serves every app that runs in the slot; on Pico 2 /
+  WeAct it is linked with each app into that app's flash extent (only
+  `.unix_share` units have one global copy).
 - A **cycle** (c1 → c2 → cpp3 → c2) is one **unit**: its libraries are
   linked together and stored together. A library alone is a unit of one.
   Units are linked in dependency order: a unit after those it imports
@@ -444,7 +443,7 @@ The closure is a graph: library A → B when A imports a name B defines.
 ![The test apps' libraries](figures/shlib-graph.svg)
 
 In the tests: `shp` is used by `sa-arm.elf` and `sb-arm.elf` (upstream: one
-copy per slot; Pico 2: linked into each process's SRAM block); `shq` imports from `shp`; `cbk` imports `app_cb` and
+copy per slot; Pico 2: linked into each app's flash extent); `shq` imports from `shp`; `cbk` imports `app_cb` and
 `app_tag` from `cb-arm.elf`, so it is linked with that app; `shc`, which
 `cbk` and `cb` both import from, stays shared.
 
@@ -609,9 +608,9 @@ C++ exceptions cross libraries on both ISAs:
 |---|---|---|---|
 | `lib_window_base` | `os_config.json` | `0x11100000` | PSRAM-only key; unused on no-PSRAM profiles (ordinary libraries link with the app, `.unix_share` uses the fixed-VA window) |
 | `lib_window_kb` | `os_config.json` | 64 | PSRAM-only key (one slot's window on PSRAM boards); unused on no-PSRAM profiles |
-| `lib_area_kb` | `os_config.json` | 512 | PSRAM-only key; validation remains (`max_procs × lib_window_kb`), unused on no-PSRAM profiles |
+| `lib_area_kb` | `os_config.json` | 512 | PSRAM-only key; validation remains (a multiple of `lib_window_kb`, at most 4096), unused on no-PSRAM profiles |
 | `app_area_kb` | `os_config.json` | 512 | PSRAM-only key; unused on no-PSRAM profiles |
-| `DL_EXIDX_MAX` | `cmake/os-config.cmake` | `4 × max_procs` (at least 16) | registered unwind tables; with `max_procs = 3` it is 16 |
+| `DL_EXIDX_MAX` | `cmake/os-config.cmake` | `4 × max_proc_slots` (at least 16) | registered unwind tables; with `MAX_PROC_SLOTS` 16 it is 64 |
 | `kMaxLibs` | `main.cpp` | 16 | libraries in one group (SCL `MAX_SET`; 15 found per app) |
 | library files looked at | `main.cpp` | dynamic | Root `*-arm.lib`/`*-riscv.lib` files listed into the workspace; no fixed 24-file cap |
 | `LIB_HDR_MAX` | `guest_bridge.h` | 16 | constructor entries and unwind ranges in the header |
@@ -631,7 +630,7 @@ longer stages all code or whole files in the PSRAM app area.
 ### Limits
 
 - Units are per slot on the upstream PSRAM flash-store build: a library
-  used in 3 slots has up to 6 copies in flash, one per slot, each with its
+  used in 3 slots has up to 3 copies in flash, one per slot, each with its
   own window range. On the no-PSRAM profiles the app and its ordinary
   libraries are linked into the app's flash extent on first `exec`.
 - A library that imports from the app is linked again with each app that
@@ -743,10 +742,10 @@ The shared-library tests (`libs/shared`, `libs/cbk`, this project's):
 
 The Pico 2 default seeds the fixtures needed by `sa`, `sb`, `sh-cppsh`,
 `cb`, `myl-fmif-myl1-myl2` and `pc-prov-cons` (both ISAs): `shp`, `shq`,
-`shc`, `cppsh`, `cbk`, `fmif`, `myl1`, `myl2`, `prov`, `cons`, `m`, `alt1`, `alt2` — 11 `.lib`
-files per ISA (22 total), plus 12 test app `.elf` files. The full upstream
-fixture set (including `c1`, `c2`, `cpp3`, `cppeh`, `ehx`, `m`, `libc`) is
-built by the upstream Makefile and not seeded by default here.
+`shc`, `cppsh`, `cbk`, `fmif`, `myl1`, `myl2`, `prov`, `cons`, `m`, `alt1`, `alt2` — 13 `.lib`
+files per ISA (26 total), plus 16 test app `.elf` files (also `shx` and
+`alt`). The rest of the fixture set (`c1`, `c2`, `cpp3`, `cppeh`, `ehx`,
+`libc`) is built by `libs/Makefile` and not seeded by default here.
 
 The test apps (`check.h`: each returns its number of failed checks):
 
@@ -768,10 +767,11 @@ The expected values come from the sources, in each app's call order: they
 were checked by building the same sources for the PC and running them. On
 the upstream build the boot self-test runs every test app on both roots,
 the root's natively and the other's as guests (3 checks each: exec, its
-checks pass, the app area is as before). The Pico 2 lean boot skips the
-self-test; `test-shell.py` runs the 12 seeded shared-library apps at the
-shell prompt instead. The shared-library apps run twice each (linked, then a
-hit), and a check counts `shp`'s copies: at most one per slot.
+checks pass, the app area is as before); there the shared-library apps run
+twice each (linked, then a hit), and a check counts `shp`'s copies: at most
+one per slot. The Pico 2 lean boot runs only a short self-test (`bigcpp`,
+`exec -l`); `test-shell.py` runs 14 seeded shared-library apps (all but
+`alt`) once each at the shell prompt.
 
 On the upstream self-test, the C++ app's hard end (6 checks per ISA): `eh-cppeh-ehx-ISA.elf uncaught`
 throws from `cppeh` with no handler, `eh-cppeh-ehx-ISA.elf oom` takes
@@ -782,7 +782,7 @@ stop the system. The modules' unwind tables are still registered then
 after each one `sh-cppsh-ISA.elf` runs in the same slot, overwriting
 them, and then `eh-cppeh-ehx-ISA.elf` normally: it throws and catches
 again only if the OS (or `rv_sup`) dropped the old tables. On the RISC-V
-root one more check: no ended process keeps unwind tables. The upstream build puts all `libs/` files on the card; on Pico 2 CMake builds and seeds the selected 10-lib/6-app suite by default.
+root one more check: no ended process keeps unwind tables. The upstream build puts all `libs/` files on the card; on Pico 2 CMake builds and seeds the selected 13-lib/8-app suite (per ISA) by default.
 
 **Testing `m-riscv.lib` by hand** (ARM root, flashed with `--all`). On the
 ARM root `myl-fmif-myl1-myl2-riscv.elf` is a guest, so `log` (called by

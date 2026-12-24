@@ -13,7 +13,7 @@ This project builds two profiles from the same source code:
 | Configure/build presets | `arm`, `riscv` | `weact-arm`, `weact-riscv` |
 | Build folders | `build/arm`, `build/riscv` | `build/weact-arm`, `build/weact-riscv` |
 | Board flash | 4 MB | 16 MB |
-| App store | 1 MB reserved at `0x10300000` | 12 MB active at `0x10400000` |
+| App store | 1 MB active at `0x10300000` | 12 MB active at `0x10400000` |
 | UART0 | GPIO0 TX / GPIO1 RX | GPIO0 TX / GPIO1 RX |
 | LED | GPIO25 (`led_pin=25`) | GPIO25 (`led_pin=25`) |
 | microSD | SPI0 GPIO16–19, 12 MHz | SPI0 GPIO16–19, 12 MHz |
@@ -152,7 +152,7 @@ flashing but still resets the board.
 - `--board` is remembered in the `build/.flashed` stamp, so switching
   between Pico 2 and WeAct always flashes the matching image.
 
-## 2.1 The `bigcpp` test (big code, big data, libraries)
+## 3.1 The `bigcpp` test (big code, big data, libraries)
 
 ```sh
 make -C tests/rp2350-unix-mixt/bigcpp      # bigcpp-{arm,riscv}.elf + 3 libraries each
@@ -187,8 +187,8 @@ What is tested:
 
 | Test | Checks |
 |---|---|
-| `mux.py --test` | non-blocking `exec`/`spawn`, live `ps`/`kill`, `cpus=0+1`, dynamic PTY windows, headless app, keyboard input, SHM/IPC, `shm rm`, all SRAM arena frames free (`40/40` ARM, `32/32` Pico 2 RV, `30/30` WeAct RV), 0 SD errors |
-| `test-shell.py` | `help`, `uname`, `echo`, FAT32 `write`/`cat`/`rm`, `exec hello`, `kill`, `spawn prod/cons`, `kill all`, `shm_cpp`, 14 shared-library test apps (both ISAs, including fixed-VA `shx`), `vtest`, `ps`, `free`, `shm` at `0x61F00000`, unknown command, line editing/history |
+| `mux.py --test` | non-blocking `exec`/`spawn`, live `ps`/`kill`, `cpus=0+1`, dynamic PTY windows, headless app, keyboard input, SHM/IPC, `shm rm`, all SRAM arena frames free (`56/56` ARM, `48/48` Pico 2 RV, `46/46` WeAct RV), 0 SD errors |
+| `test-shell.py` | `help`, `uname`, `echo`, FAT32 `write`/`cat`/`rm`, `exec hello`, `kill`, `spawn prod/cons`, `kill all`, `shm_cpp`, 14 shared-library test apps (both ISAs, including fixed-VA `shx`), `vtest`, `ps`, `free`, `shm` at `0x61F00000`, unknown command, backspace line editing |
 
 ## Run the test scripts alone (running board)
 
@@ -225,8 +225,8 @@ Expected on WeAct:
 
 - banner starts `WeAct RP2350B`
 - `Flash: JEDEC ..., 16 MB`
-- `Flash store: app cache on, data files on; 24 KB SRAM cache globals`
-- `free` shows `40/40` frames on ARM or `30/30` on RISC-V when idle,
+- `Flash store: data files on; 24 KB SRAM cache globals`
+- `free` shows `56/56` frames on ARM or `46/46` on RISC-V when idle,
   `Proc Pool` 160 KB ARM / 120 KB RISC-V, `Cache Data : 24 KB`,
   `App Store : 12288 KB`
 
@@ -234,8 +234,8 @@ Expected on Pico 2:
 
 - banner starts `Pico 2`
 - `Flash: JEDEC ..., 4 MB`
-- `Flash store: app cache on; 24 KB SRAM cache globals` (data files off)
-- `free` shows `40/40` frames on ARM or `32/32` on RISC-V when idle, pool
+- `Flash store: data files off; 24 KB SRAM cache globals`
+- `free` shows `56/56` frames on ARM or `48/48` on RISC-V when idle, pool
   160 KB ARM / 128 KB RISC-V, `Cache Data : 24 KB`, `App Store : 1024 KB`
 
 ## 5.2 Cross-ISA apps, vtest, processes
@@ -388,8 +388,8 @@ set, so it is not run by default.
 streamed flash cache: 8,000 functions and a 32,768-word table; loaded code
 is about 306,944 B ARM / 363,614 B RISC-V, and the ELF files are 587,388 B
 ARM / 687,192 B RISC-V (larger than the old PSRAM app area and the SRAM
-pool). **It is not in the default 72-file seed set, so it is absent from
-the board after a normal flash.** `huge.c` compiles for Linux via
+pool). **It is not in the 64-file default or the 72-file `--all` seed set,
+so it is absent from the board after a normal flash.** `huge.c` compiles for Linux via
 `host/unix_host.h` (always exercised by the host gate, 43/43) and its
 target `Makefile` builds both ISAs on the PC:
 
@@ -409,7 +409,7 @@ or by **embedding them in a reflashed build**:
 ```
 
 (use `--board weact-rp2350` for WeAct). `--app` changes the image contents
-and image-end addresses/headroom versus the default 72-seed builds; re-check
+and image-end addresses/headroom versus the default (64) and `--all` (72) builds; re-check
 the link addresses if you rely on documented image ends. `./shell.sh --push`
 cannot transfer these files because the serial limit is 128 KB (`pico2`) /
 120 KB (`weact-rp2350`). On the shell:

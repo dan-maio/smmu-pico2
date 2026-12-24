@@ -19,7 +19,7 @@ date: "21 December 2026"
 - `posix.h` — Linux-style `mmap`/`munmap`/`mprotect`/`vmalloc` facade on top
   of `tlb_smmu`.
 - `flash_rp2350.h` — RAM-resident QSPI flash writer interface used by the
-  app store/flash cache.
+  flash app store.
 - The public headers define separate contracts for core MMU/Soft-TLB operations, platform/port hooks, µOS++ SMP integration, storage/swap backends, POSIX-style allocation and flash writing.
 
 The current implementation files in this folder are `backend.h`, `flash_rp2350.h`, `port.h`, `posix.h`, `tlb_smmu.h`, `uos_smp.h`. The files implement or expose parts of `libtlb_smmu`: page tables and Soft-TLB, VMA/SHM management, ARM/RISC-V trap emulation, MPU/PMP window programming, storage backends and flash writing. The library is compiled into the kernel as an INTERFACE target so it shares the kernel's flags and linking model.

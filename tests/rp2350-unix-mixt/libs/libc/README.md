@@ -9,7 +9,7 @@ date: "21 December 2026"
 
 ## What this folder contains
 
-`sys.c` supplies the small syscall layer newlib/libm need on the target; `calls.sh` inspects an ARM library's relocations to ensure only the syscall shim uses short calls out of the library. Host builds use the host libc directly. `sys.c` is the tiny target-side newlib syscall shim and `calls.sh` audits ARM library relocations to ensure only that shim may use out-of-library short calls.
+`sys.c` supplies the small syscall layer newlib/libm need on the target; `calls.sh` inspects an ARM library's relocations and fails if any short call (BL/B.W) leaves the library; only `sys.c`, built with `-mlong-calls`, calls out. Host builds use the host libc directly. `sys.c` is the tiny target-side newlib syscall shim and `calls.sh` audits ARM library relocations so that no short call leaves the library (the shim's calls out are long calls).
 
 The current implementation files in this folder are `calls.sh`, `sys.c`. The fixture library is built as a relocatable `.lib` for each target ISA and as a hosted `.so` for Linux tests, then discovered and linked by the OS loader through its undefined/exported symbols rather than by a fixed list. Its globals/rodata and constructor/exception metadata follow the loader's library model.
 

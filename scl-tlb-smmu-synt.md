@@ -1,13 +1,13 @@
 ---
 title: "SCL, TLB, SMMU and the Linux-like OS on Pico 2 / WeAct RP2350B (no PSRAM): a loud-and-clear synthesis"
-subtitle: "What each subsystem is for, where it lives, how it works, and its dimensions, limits and plain-English meaning in /home/dan/Downloads/PICO2/mmu-pico2 (branch dyn-code-share-reloc)"
+subtitle: "What each subsystem is for, where it lives, how it works, and its dimensions, limits and plain-English meaning in /home/dan/Downloads/PICO2/mmu-pico2 (branch code-in-flash)"
 date: "21 December 2026"
 ---
 
 # How to read this document
 
 This is a synthesis of the whole `PICO2/mmu-pico2` tree at
-`/home/dan/Downloads/PICO2/mmu-pico2` (branch `dyn-code-share-reloc`).
+`/home/dan/Downloads/PICO2/mmu-pico2` (branch `code-in-flash`).
 It pulls together the **TLB**, the **SMMU**, the **Linux-like OS layer**,
 **SCL** (the runtime ELF linker/loader), and the memory and storage system
 they all use, for the two active **no-PSRAM** board profiles:
@@ -166,9 +166,9 @@ artifacts win; the main reconciliations are listed in Section 12.
 | `max_procs` / `guest_max_tasks` | **3 / 3** | **5 / 5** |
 | Default main stack / heap / thread stack | **8 / 4 / 2 KB** | **12 / 6 / 3 KB** |
 | `uos_threads_per_proc` (ARM root only) | 1 | 2 |
-| TLB thread binds (`max_procs × (2 + uos_threads_per_proc)`) | 9 | 20 |
-| `DL_EXIDX_MAX` (`max(16, 4 × max_procs)`) | 16 | 20 |
-| SRAM arena (`frames_kb + pool_kb`) | 160 KB ARM / 128 KB RISC-V usable | 160 KB ARM / 120 KB RISC-V usable |
+| TLB thread binds (`MAX_PROC_SLOTS × (2 + uos_threads_per_proc)`, `MAX_PROC_SLOTS` = 16) | 48 | 64 |
+| `DL_EXIDX_MAX` (`max(16, 4 × MAX_PROC_SLOTS)`) | 64 | 64 |
+| SRAM arena (`frames_kb + pool_kb`) | 224 KB ARM / 192 KB RISC-V | 224 KB ARM / 184 KB RISC-V |
 | Frames when pool empty (arena / 4 KB) | 56 ARM / 48 RISC-V | 56 ARM / 46 RISC-V |
 | TLB floor `frames_min_kb` | 64 KB = 16 frames | 64 KB = 16 frames |
 | SRAM process pool maximum | **160 KB ARM / 128 KB RISC-V** | **160 KB ARM / 120 KB RISC-V** |
@@ -183,7 +183,7 @@ artifacts win; the main reconciliations are listed in Section 12.
 | Default seeded files (`APPS=all`) | **64** (38 apps + 26 `.lib`; + `README.TXT`) | **64** (same) |
 | Default 64-seed image end | ARM `0x100f0e38`, RISC-V `0x10102238` | ARM `0x100f1950`, RISC-V `0x10102d78` |
 | Link headroom | ARM 17,680 B spare (`__StackTop` `0x20077af0`); RISC-V heap 54,096 B | ARM 17,528 B (`0x20077b88`); RISC-V heap 62,160 B |
-| Standard-board validation | profile exercised on the same WeAct wiring; a standard 4 MB Pico 2 board has not been separately re-run | all four images built, flashed and booted; `mux.py --test` 19/19; `test-shell.py` 46/46 per root |
+| Board validation (boot self-test, `--all`) | 87 pass / 0 fail ARM, 86 / 0 RISC-V | 87 / 0 ARM, 86 / 0 RISC-V |
 
 > **In plain English — ARM vs RISC-V in one build.**
 > The RP2350 has two CPU “sockets”; each socket can boot as Arm Cortex-M33
@@ -205,24 +205,24 @@ guest-supervisor/mailbox area at top of the lower 512 KB.
 | Region | `pico2` ARM | `pico2` RISC-V | `weact-rp2350` ARM | `weact-rp2350` RISC-V |
 |---|---:|---:|---:|---:|
 | `.data` + hot MMU code | 25,496 B (`0x20000000`–`0x20006398`) | 25,432 B (`0x20000000`–`0x20006358`) | 25,496 B (`0x20000000`–`0x20006398`) | 25,432 B (`0x20000000`–`0x20006358`) |
-| `.bss` start / end | `0x20007000`–`0x2006daa8` (410.7 KiB) | `0x20007000`–`0x20068cb0` (391.2 KiB) | `0x20007000`–`0x2006db40` (410.8 KiB) | `0x20007000`–`0x20066d30` (383.3 KiB) |
+| `.bss` start / end | `0x20007000`–`0x2006daec` (410.7 KiB) | `0x20007000`–`0x20068cb0` (391.2 KiB) | `0x20007000`–`0x2006db84` (410.9 KiB) | `0x20007000`–`0x20066d30` (383.3 KiB) |
 | `s_sram` shared storage | 224 KB (56 frames) | 192 KB (48) | 224 KB (56) | 184 KB (46) |
 | 24 KB SRAM cache globals (`s_sram_cdata_storage`) | `0x2003f000`–`0x20045000` | `0x20008d20`–`0x2000ed20` | `0x2003f000`–`0x20045000` | `0x20008d20`–`0x2000ed20` |
-| process table `s_procs` | 16 pointers, 64 B (`0x20046b70`); each descriptor (~0.9 KB) comes from the pool | 64 B (`0x20010e34`) | 64 B (`0x20046b70`) | 64 B (`0x20010e34`) |
-| 96 KB page-table pool (`g_l2_sram`, 48 × 2 KB) | `0x200548c4`–`0x2006c8c4` | `0x200442ac`–`0x2005c2ac` | `0x2005495c`–`0x2006c95c` | `0x200422ac`–`0x2005a2ac` |
-| 32 KB swap bitmap (`g_swap_bitmap[8192]`) | `0x2004c890`–`0x20054890` | `0x2005c2ac`–`0x200642ac` | `0x2004c928`–`0x20054928` | `0x2005a2ac`–`0x200622ac` |
+| process table `s_procs` | 16 pointers, 64 B (`0x20046b70`); each descriptor (~0.9 KB) comes from the pool | 64 B (`0x20010e78`) | 64 B (`0x20046b70`) | 64 B (`0x20010e78`) |
+| 96 KB page-table pool (`g_l2_sram`, 48 × 2 KB) | `0x20054908`–`0x2006c908` | `0x200442ac`–`0x2005c2ac` | `0x200549a0`–`0x2006c9a0` | `0x200422ac`–`0x2005a2ac` |
+| 32 KB swap bitmap (`g_swap_bitmap[8192]`) | `0x2004c8d4`–`0x200548d4` | `0x2005c2ac`–`0x200642ac` | `0x2004c96c`–`0x2005496c` | `0x2005a2ac`–`0x200622ac` |
 | `tlb_g` kernel MMU state | 7,932 B (`0x20049038`) | 7,932 B (`0x20042098`) | 7,932 B (`0x200490b8`) | 7,932 B (`0x20040098`) |
-| µOS++ heap | 32 KB `0x2006daa8`–`0x20075aa8` | 54,096 B `0x2006ccb0`–`0x2007a000` | 32 KB `0x2006db40`–`0x20075b40` | 62,160 B `0x2006ad30`–`0x2007a000` |
-| boot stack / IRQ stack | 8 KB boot (`0x20075aa8`–`0x20077af0`) | 8 KB IRQ + 8 KB boot (`0x20068cb0`–`0x2006ccb0`) | 8 KB boot (`0x20075b40`–`0x20077b88`) | 8 KB IRQ + 8 KB boot (`0x20066d30`–`0x2006ad30`) |
+| µOS++ heap | 32 KB `0x2006daf0`–`0x20075af0` | 54,096 B `0x2006ccb0`–`0x2007a000` | 32 KB `0x2006db88`–`0x20075b88` | 62,160 B `0x2006ad30`–`0x2007a000` |
+| boot stack / IRQ stack | 8 KB boot (`0x20075af0`–`0x20077af0`) | 8 KB IRQ + 8 KB boot (`0x20068cb0`–`0x2006ccb0`) | 8 KB boot (`0x20075b88`–`0x20077b88`) | 8 KB IRQ + 8 KB boot (`0x20066d30`–`0x2006ad30`) |
 | spare to top reserve | 17,680 B to `0x2007c000` | none separately; heap is the remainder | 17,528 B to `0x2007c000` | none separately; heap is the remainder |
-| top reserve | 16 KB `0x2007c000`–`0x20080000`: `rv_sup` 8 KB slot (`0x2007c000`, 5,788 B), 4 KB gap, mailbox 1 KB `0x2007f000`, guest stack 3 KB | 24 KB `0x2007a000`–`0x20080000`: `arm_sup` 20 KB slot (19,140 B), mailbox 1 KB, guest stack 3 KB | same 16 KB | 24 KB: `arm_sup` 20 KB slot (19,148 B), mailbox, guest stack |
+| top reserve | 16 KB `0x2007c000`–`0x20080000`: `rv_sup` 8 KB slot (`0x2007c000`, 5,712 B), 4 KB gap, mailbox 1 KB `0x2007f000`, guest stack 3 KB | 24 KB `0x2007a000`–`0x20080000`: `arm_sup` 20 KB slot (19,064 B), mailbox 1 KB, guest stack 3 KB | same 16 KB | 24 KB: `arm_sup` 20 KB slot (19,072 B), mailbox, guest stack |
 | top 8 KB | `0x20080000`–`0x20081fff` unused | same | same | same |
 
 Other `.bss` around the large objects includes the shared exidx register
 arrays, guest-proxy stack (4 KB), scan tables, `tlb_g`, Core 1/shell
 stacks, SHM table and cache/store/loader state. The exact addresses are in
-each build's `rtp2350-*.map` / `*.map` file; the table above is from the
-current `--all` 64-seed builds.
+each build's `rp2350-unix-lite.map` / `rp2350-unix-mixt-rv.map` file; the
+table above is from the current `--all` (72-seed) builds.
 
 > **In plain English — why SRAM is split into an “arena” and a “pool”.**
 > All of these objects are in the same physical SRAM chip, but only a
@@ -275,7 +275,7 @@ The default 64-seed set is: 14 built-in apps (`hello`, `vmem`, `smp`,
 test apps (`sa`, `sb`, `sh-cppsh`, `cb`, `shx`, `myl-fmif-myl1-myl2`,
 `pc-prov-cons`, `alt` × 2 ISAs) and 26 `.lib` fixtures (13 names × 2 ISAs:
 `shp`, `shq`, `shc`, `cppsh`, `cbk`, `fmif`, `myl1`, `myl2`, `prov`,
-`cons`, `m`). `README.TXT` is written separately at boot. The optional
+`cons`, `alt1`, `alt2`, `m`). `README.TXT` is written separately at boot. The optional
 `huge` fixture (8,000 functions + 32,768-word table, 587,388 B ARM /
 687,192 B RISC-V ELF files) is **not** in the default seed; it is built
 with `make -C tests/rp2350-unix-mixt/huge` and either copied to the card
@@ -421,8 +421,8 @@ there is no hardware TLB on the RP2350.
   clear matching entries; destroying a space flushes its ASID.
 - **Thread binding:** `rp2350_uos_smp*.cpp` maps each µOS++ thread to its
   `tlb_space_t`; `TLB_MAX_THREAD_BINDS` is
-  `max_procs × (2 + uos_threads_per_proc)` = **9** (`pico2`) or **20**
-  (WeAct), configure cap 64.
+  `MAX_PROC_SLOTS × (2 + uos_threads_per_proc)` = 16 × 3 = **48** (`pico2`)
+  or 16 × 4 = **64** (WeAct), configure cap 64.
 
 > **In plain English — why a TLB needs ASIDs and shootdowns.**
 > A **TLB** is a tiny “cheat sheet” mapping `(which process, which virtual
@@ -443,7 +443,7 @@ there is no hardware TLB on the RP2350.
 | Tag width | 16-bit ASID + 16-bit VPN |
 | Maximum address-space descriptors (`TLB_MAX_SPACES`) | 16 |
 | Processes default (`max_procs`) | 3 `pico2` / 5 WeAct |
-| Thread-to-space binds (`TLB_MAX_THREAD_BINDS`) | 9 `pico2` / 20 WeAct (configure cap 64) |
+| Thread-to-space binds (`TLB_MAX_THREAD_BINDS`) | 48 `pico2` / 64 WeAct (`MAX_PROC_SLOTS` 16 × (2 + `uos_threads_per_proc`); configure cap 64) |
 | `TLB_MAX_FRAMES` compile cap | 512 metadata entries |
 | Actual arena frames at boot | 56 / 48 (pico2 ARM/RV), 56 / 46 (WeAct ARM/RV) |
 | TLB floor (`frames_min_kb`) | 64 KB = 16 frames |
@@ -581,7 +581,7 @@ L2  = VPN & 0xFF (0..255; one 4 KB page per PTE)
 - **VMA table:** another 2 KB table, holding up to **85 VMAs** per address
   space (`TLB_MAX_VMAS` = 2048 / 24 bytes per VMA). Allocated at the
   space's first mapping; lookup scans only up to the highest used index.
-- **Space descriptor:** `tlb_space_t` is 16 bytes in the process table:
+- **Space descriptor:** `tlb_space_t` is 20 bytes in the process table:
   two pointers (`l1t`, `vmas`), ASID, flags, name pointer and bump hint.
   A space that never maps VRAM holds no tables.
 - **PTE fields (8 bytes):** flags `VALID`, `PRESENT`, `READ`, `WRITE`,
@@ -808,7 +808,7 @@ multi-process OS:
 - a FAT32 filesystem on the SD card and a flash app store/cache,
 - per-app virtual terminals multiplexed over one UART,
 - POSIX-style memory, shared-memory IPC and file access through a
-  27-entry syscall table,
+  30-entry syscall table,
 - dynamic loading of apps and libraries at run time,
 - two root ISAs in one source, with transparent guest execution on Core 1.
 
@@ -820,12 +820,12 @@ ABI and no privilege isolation in SRAM.
 
 | Piece | File(s) | Role |
 |---|---|---|
-| OS core, shell, process manager, allocators, flash store, cache, runtime | `tests/rp2350-unix-lite/main.cpp` (~12,993 lines) | Everything around µOS++ and SCL |
+| OS core, shell, process manager, allocators, flash store, cache, runtime | `tests/rp2350-unix-lite/main.cpp` (~12,728 lines) | Everything around µOS++ and SCL |
 | FAT32 driver | `tests/rp2350-unix-lite/fat32.cpp` / `.h` | MBR Partition 1, long names, random access with one-sector cache, synchronous sector API |
 | App C library | `tests/rp2350-unix-lite/libunix/` (`crt0.c`, `stdio.c`, `string.c`, `sys.c`, `unix.h`) | `main(argc, argv)`, `printf`, string functions, `mmap`, `sys_*` wrappers |
-| App ABI | `tests/rp2350-unix-lite/unix_abi.h` | 27-entry `unix_api_t`, `UNIX_APP_NEEDS`, flags, `unix_args_t` |
+| App ABI | `tests/rp2350-unix-lite/unix_abi.h` | 30-entry `unix_api_t`, `UNIX_APP_NEEDS`, flags, `unix_args_t` |
 | Guest supervisors | `tests/rp2350-unix-lite/rv_sup/` and `tests/rp2350-unix-mixt/arm_sup/` | Run guest tasks on Core 1, decode traps, forward RPC, run guest constructors/C++ runtime |
-| Shared mailbox | `tests/rp2350-unix-mixt/shared/guest_bridge.h`, `tests/rp2350-unix-lite/rv_sup/rv_bridge.h` | 1 KB mailbox at `0x2007F000`, 80 B per task slot, `lib_hdr_t` 528 B |
+| Shared mailbox | `tests/rp2350-unix-mixt/shared/guest_bridge.h`, `tests/rp2350-unix-lite/rv_sup/rv_bridge.h` | 1 KB mailbox at `0x2007F000`, 80 B per task slot, `lib_hdr_t` 524 B (528 rounded to 8) |
 | Build configuration | `CMakeLists.txt`, `CMakePresets.json`, `cmake/*.cmake`, `os_config*.json` | four presets/profiles, validated constants, seed embedding, board/toolchains |
 | Host tools | `shell.sh`, `scripts/clone-deps.sh`, `scripts/format-sdcard.sh`, `tests/rp2350-unix-mixt/{mux.py,term.py,xfer.py,test-shell.py}` | build/flash/attach, dependency clone, SD format, serial mux/transfer/tests |
 | Tests | `tests/rp2350-unix-mixt/host/`, `test-shell.py`, `mux.py` | host portability gate + board test suites |
@@ -858,9 +858,11 @@ ABI and no privilege isolation in SRAM.
    are written from flash seed arrays onto the FAT32 card at every boot,
    along with `README.TXT`.
 6. In the `PICO2_NO_PSRAM` lean boot, the full upstream PSRAM/flash
-   self-test is compiled out: after printing the compact status block,
-   interactive builds (`INTERACTIVE_SHELL=ON`, the preset default) enter
-   the shell directly; non-interactive builds exit after lean init.
+   self-test is compiled out: after printing the compact status block it
+   runs a short self-test (`bigcpp_selftest`, `exec_l_selftest`) and prints
+   `RESULT:` (with `--all`: 87 pass on ARM, 86 on RISC-V); then interactive
+   builds (`INTERACTIVE_SHELL=ON`, the preset default) enter the shell;
+   non-interactive builds exit.
    The guest supervisor (`rv_sup` + `rv_sup_xip` on ARM root, or
    `arm_sup` on RISC-V root) is embedded in the image and copied into
    SRAM when needed.
@@ -885,7 +887,7 @@ differences are a small set of names and a few startup/launch details:
 | Kernel cores | 2 × Cortex-M33 | 2 × Hazard3 RV32 |
 | `ARCHSEL` normal | `0x0` (Arm + Arm) | `0x3` (RV + RV) |
 | `ARCHSEL` with guest | `0x2` (Core 1 = RISC-V) | `0x1` (Core 1 = Arm) |
-| Guest supervisor | `rv_sup.bin` **5,788 B** at `0x2007C000` (8 KB slot); its C++ runtime `rv_sup_xip.bin` **33,864 B** at `0x102F0000` (64 KB slot) | `arm_sup.bin` **19,140 B** (`pico2`) / **19,148 B** (WeAct) at `0x2007A000` (20 KB slot); includes C++ runtime |
+| Guest supervisor | `rv_sup.bin` **5,712 B** at `0x2007C000` (8 KB slot); its C++ runtime `rv_sup_xip.bin` **33,864 B** at `0x102F0000` (64 KB slot) | `arm_sup.bin` **19,064 B** (`pico2`) / **19,072 B** (WeAct) at `0x2007A000` (20 KB slot); includes C++ runtime |
 | Kernel code placement | `.text`/rodata **Flash XIP**; `.data`, hot `libtlb_smmu` code, SRAM flash writer, `.psram_ram` if any copied to SRAM | same pattern (Flash XIP; hot MMU code/data and `.data.amo` in SRAM) |
 | Native apps | `*-arm.elf` | `*-riscv.elf` |
 | Guest apps | `*-riscv.elf` | `*-arm.elf` |
@@ -958,7 +960,7 @@ mailbox round trip (use `sys_vread`/`sys_vwrite` for bulk data).
   `max_procs` = 3 on `pico2`, 5 on WeAct). Each descriptor is **872 B ARM / 848 B RISC-V** on `pico2`, and
   **896 B ARM / 848 B RISC-V** on WeAct (the larger ARM entry has slots
   for `uos_threads_per_proc = 2`). It is bookkeeping, not a fixed memory
-  partition. `tlb_space_t` (16 B) holds only pointers; L1/VMA/L2 tables
+  partition. `tlb_space_t` (20 B) holds only pointers, the ASID and hints; L1/VMA/L2 tables
   live in the 48-table SRAM pool when needed.
 - A process's memory is assembled from several places:
   - **Cached path (normal):** code and ordinary libraries live in a flash
@@ -1019,14 +1021,14 @@ mailbox round trip (use `sys_vread`/`sys_vwrite` for bulk data).
   `echo`, `rx`, `tx`, `exec`, `spawn`, `ps`, `kill`, `wait`, `shm`,
   `flash` (`ls`/`rm`/`clear`/`put`/`test`/`check`/`stress`/`pctest`/
   `evtest`; `flash put` disabled on `pico2`), `lib` (`ls`/`rm`), `free`,
-  `memstat`, `sdbench`, `vtest`, `mux on|off`, `exit`.
+  `memstat`, `bench`, `sdbench`, `vtest`, `mux on|off`, `exit`.
 - **Terminals:** one UART0 line at 115200 8N1; shell channel 0 plus up to
   8 dynamic app channels `1..8`; mux mode frames data with ASCII RS
   (`0x1E`) / US (`0x1F`), output frames up to ~300 bytes, per-process
   64-byte input rings; an app gets a channel only when it first prints or
   reads input. `mux.py` drives split-screen/PTY windows; `term.py` is the
   plain terminal; `xfer.py` handles push/pull.
-- **Syscall table:** 27 entries: output/debug, `mmap`, `munmap`,
+- **Syscall table:** 30 entries: output/debug, `mmap`, `munmap`,
   `mprotect`, `vmalloc`, `vfree`, `getpid`, `getcpu`, `getasid`, `cycles`,
   file `write_file`/`read_file`, `yield`, `thread_create`/`join`,
   `sleep_ms`, `should_stop`, `shm_open/close/unlink`, `getc`,
@@ -1071,7 +1073,7 @@ mailbox round trip (use `sys_vread`/`sys_vwrite` for bulk data).
 | Processes (`max_procs`) | 3 / 5 |
 | Guest tasks (`guest_max_tasks`) | 3 / 5; mailbox max 11 (`72 B + 80 B` per task must fit 1 KB) |
 | Threads per process | ARM root native 3 / 4 (main + second + `uos_threads_per_proc` 1 / 2); RISC-V root native 2; guest 1 active |
-| TLB thread binds | 9 / 20 computed; configure cap 64 |
+| TLB thread binds | 48 / 64 computed (`MAX_PROC_SLOTS` 16 × (2 + `uos_threads_per_proc`)); configure cap 64 |
 | App terminals | 8 dynamic app channels + shell channel 0 |
 | Process table entry | 872 B ARM / 848 B RISC-V (`pico2`); 896 B ARM / 848 B RISC-V (WeAct) |
 | Process table total | 64 B of pointers; descriptors from the SRAM pool |
@@ -1079,12 +1081,12 @@ mailbox round trip (use `sys_vread`/`sys_vwrite` for bulk data).
 | Heap growth | native up to 7 extra regions from SRAM pool; guest up to 4 regions via RPC |
 | Args / string buffer | up to 8 words, 128 bytes |
 | Return/atexit list | dynamic list from process heap (no fixed 16 cap) |
-| Unwind tables | ARM fixed registry `DL_EXIDX_MAX = max(16, 4 × max_procs)` = 16 `pico2` / 20 WeAct; RISC-V dynamic list from process heap |
+| Unwind tables | ARM fixed registry `DL_EXIDX_MAX = max(16, 4 × MAX_PROC_SLOTS)` = 64 on both; RISC-V dynamic list from process heap |
 | Shared memory | 16 named segments, 1 MB total region, names < 24 chars |
 | FAT32 names / transfer | 63-char long names; push limit 128 KB `pico2` / 120 KB WeAct per file; seeded `.lib` ≤ 1 MB; seeded app ≤ app-store size |
 | UART | 115200 8N1; one line; 8 app windows; 64 B input ring per app |
 | Host portability gate | **43 passed / 0 failed** (includes `huge` fixture and stream-reloc tests) |
-| Board validation | WeAct RP2350B all four profile/root images boot; `mux.py --test` **19/19**, `test-shell.py` **46/46** each (default 64 seeds); standard 4 MB Pico 2 board not separately re-run |
+| Board validation | Pico 2 and WeAct RP2350B boot self-test (`--all`): **87 / 0** ARM, **86 / 0** RISC-V |
 
 # 5. Module D — SCL: the runtime ELF linker/loader
 
@@ -1292,7 +1294,7 @@ for global sharing.
 | Eviction/invalidation | Changed file/library CRC or build ID misses; old same-name non-running entries replaced; oldest unused entries evicted when store/dir/globals region full; `lib rm`/`flash rm`/`flash clear`; stale object-header entries dropped at boot |
 | Persistence | Cache entries and (WeAct) data files survive reset/power cycle while firmware build ID and SD files match; data files live until erased/removed |
 | Flash writer | SRAM-resident `.data.ramfunc`; cleans 16 KB XIP cache; saves/restores QMI Flash settings (and PSRAM registers if upstream; no PSRAM here); ROM erase/program/flush; Core 1 parked per XIP-off section; SRAM 4 KB staging from pool; up to ~81 ms sector erase documented |
-| Data files | `pico2`: `flash_data_files=0` → `flash put` prints disabled and returns; WeAct: `flash put FILE [NAME]` streams FAT32 file in 4 KB chunks into `FK_DATA`; `sys_flash_map` returns XIP pointer; `sys_flash_mmap` read-only VRAM view; `sys_flash_mmap_rw` private CoW VRAM view |
+| Data files | `pico2`: `flash_data_files=0` → `flash put` prints disabled and returns; WeAct: `flash put FILE [NAME]` reads the whole FAT32 file into one SRAM pool block, then writes it into an `FK_DATA` extent; `sys_flash_map` returns XIP pointer; `sys_flash_mmap` read-only VRAM view; `sys_flash_mmap_rw` private CoW VRAM view |
 
 > **In plain English — why a flash cache needs a directory, CRC and
 > power-cut safety.**
@@ -1333,7 +1335,7 @@ for global sharing.
 | App store | `pico2`: 1 MB, data files off; WeAct: 12 MB, data files on; in both: two 16 KB directory copies, 256 × 64 B slots incl. superblock (255 usable entries per copy), 4 KB extents, last 4 KB scratch, max 48 cached app entries, 24 KB fixed SRAM cache globals |
 | Max libraries per app group | 16 entries (app + 15 libraries); library files on card are listed dynamically (no fixed 24-file cap) |
 | `huge` fixture | optional, not in default seed: 8,000 functions + 32,768-word table; loaded ~306,944 B ARM / ~363,614–363,616 B RISC-V; files **587,388 B / 687,192 B**; built by `make -C tests/rp2350-unix-mixt/huge`; copy to FAT32 or seed with `--app` (not `--push`) |
-| Validation | host gate **43 passed / 0 failed**; WeAct board all four profile/root images boot; `mux.py --test` **19/19**, `test-shell.py` **46/46** each (default 64 seeds); `huge` optional checks run only if `huge-arm.elf` is on card, no default 44-check board pass recorded with `huge` |
+| Validation | host gate **43 passed / 0 failed**; Pico 2 and WeAct boot self-test (`--all`) **87 / 0** ARM, **86 / 0** RISC-V; `huge` optional checks run only if `huge-arm.elf` is on card, no default 44-check board pass recorded with `huge` |
 
 # 6. How the four modules cooperate during one `exec`
 
@@ -1383,7 +1385,7 @@ for global sharing.
 | Medium | What lives there | Who uses it | Persistence / concurrency | Capacity / limit |
 |---|---|---|---|---:|
 | **Flash (4 MB pico2 / 16 MB WeAct)** | Kernel image XIP, embedded seed arrays, `rv_sup_xip`, app store (directory, cached app/lib extents, raw `.lib`, shared fixed-VA units, WeAct data files, scratch) | CPU XIP / Core 0 loader / Core 1 guest runtime | Persistent; written on cache miss, WeAct `flash put`, directory commit; Core 1 parked during write | 4/16 MB; kernel ends 0x100f0e38 / 0x10102238 (pico2), 0x100f1950 / 0x10102d78 (WeAct) with 64 seeds; app stores 1 MB / 12 MB |
-| **SRAM (520 KB)** | Hot MMU/TLB/emulation code, kernel `.data/.bss`, stacks, heap 32 KB / 53 KB or 61 KB, process table 64 B (descriptors from the pool), `s_sram` arena 224/192 or 160/120 KB usable (frames + pool), 96 KB page-table pool, 32 KB swap bitmap, 24 KB cache globals, supervisors + mailbox, TLB/SHM/store state | Both cores; SMMU frames; process pool; supervisors | Volatile; hot code/data copied from Flash at boot; pool/frames dynamic; cache globals reserved per cached entry | 520 KB total; lower 512 KB used; top 8 KB unused; floor 64 KB frames; pool max 160/128 or 160/120 KB |
+| **SRAM (520 KB)** | Hot MMU/TLB/emulation code, kernel `.data/.bss`, stacks, heap 32 KB / 53 KB or 61 KB, process table 64 B (descriptors from the pool), `s_sram` arena 224/192 KB (`pico2`) or 224/184 KB (WeAct) (frames + pool), 96 KB page-table pool, 32 KB swap bitmap, 24 KB cache globals, supervisors + mailbox, TLB/SHM/store state | Both cores; SMMU frames; process pool; supervisors | Volatile; hot code/data copied from Flash at boot; pool/frames dynamic; cache globals reserved per cached entry | 520 KB total; lower 512 KB used; top 8 KB unused; floor 64 KB frames; pool max 160/128 or 160/120 KB |
 | **PSRAM** | **none** | — | — | no PSRAM chip; PSRAM keys in JSON unused (`PICO2_NO_PSRAM=1`) |
 | **microSD (SPI0 GPIO16–19, 12 MHz)** | Partition 1 FAT32: `.elf` apps, `.lib` libraries, user/log/data source files; Partition 2 optional raw cold swap up to 1 GB | OS FAT32 driver and SMMU SD backend, under shared TLB/SD port lock | Persistent across reboot; swap content invalid/reset at boot; FAT files persist | FAT names up to 63 chars; 1 GB max swap; 262,080 slots for 1,024 MiB partition; 32 KB bitmap in SRAM |
 
@@ -1404,7 +1406,7 @@ for global sharing.
 |---|---:|---|---|
 | Processes | 3 `pico2` / 5 WeAct default; up to 11 mailbox tasks (guest_max_tasks); 8 app terminals | `os_config*.json`, `max_procs`, process table, pool, 8 terminals | More apps share one pool; >8 have no mux window |
 | Address spaces | 16 (`TLB_MAX_SPACES`) | `tlb_smmu.h` | Independent from process count but table pool also limits simultaneous tables |
-| Threads/binds | ARM-root native threads: 2 + `uos_threads_per_proc` (3 `pico2` / 4 WeAct); RISC-V native 2; guest 1; TLB bind table 9 / 20 (configure cap 64) | `main.cpp`, `os_config*.json`; TLB port | More threads cost heap stacks and bind slots |
+| Threads/binds | ARM-root native threads: 2 + `uos_threads_per_proc` (3 `pico2` / 4 WeAct); RISC-V native 2; guest 1; TLB bind table 48 / 64 (`MAX_PROC_SLOTS` 16; configure cap 64) | `main.cpp`, `os_config*.json`; TLB port | More threads cost heap stacks and bind slots |
 | Stack/heap | Defaults 8/4/2 KB (`pico2`) or 12/6/3 KB (WeAct); stack cap 64 KB; heap can grow by 7 native regions or 4 guest regions | `UNIX_APP_NEEDS`, `unix_abi.h`, `kHeapGrowRegions`, `RT_HEAP_RGNS` | Overflow not caught by MPU on main stack; big buffers belong in VRAM |
 | VMAs per space | 85 | one 2 KB table (`TLB_MAX_VMAS`) | Each `mmap`/VMA region consumes a VMA; no dynamic chaining beyond table |
 | Page tables | 48 × 2 KB = 96 KB SRAM | `l2_tables = 48`, `g_l2_sram` | Shared among L2 tables (1 MB each) and L1/VMA tables; 32 tables cover a full 32 MB space, leaving 16 for L1/VMA |
@@ -1458,13 +1460,12 @@ no-PSRAM 12 MHz SPI0 build and must not be quoted as Pico 2 results.
 | `sdbench` command | exists: 256 KB write/read + word verify over SPI0; no baseline result recorded here |
 | Flash sector erase | documented up to **~81 ms** per sector in the upstream documentation; flash writer parks Core 1 per XIP-off sector |
 | Host portability + stream-reloc gate | **43 passed / 0 failed** (`make -C tests/rp2350-unix-mixt/host test`) |
-| Board tests on WeAct RP2350B (all four images) | all four boot; `mux.py --test` **19/19**; `test-shell.py` **46/46** each with default 64 seeds |
-| Standard 4 MB Pico 2 board | profile exercised on the same WeAct hardware/wiring; a standard 4 MB board has not been separately re-run |
+| Boot self-test on Pico 2 and WeAct RP2350B (`--all`) | **87 / 0** ARM, **86 / 0** RISC-V on both boards |
 | Optional `huge` fixture | built by `make -C tests/rp2350-unix-mixt/huge`; loaded ~306,944 B ARM / ~363,614 B RV; files 587,388 B / 687,192 B; `test-shell.py` runs both checks only when `huge-arm.elf` is on card; not in default 64-seed board baseline |
 
 > **In plain English — “measured” vs “documented”.**
 > The numbers in this table are of two kinds: measured/tested facts from
-> the host and board runs (43/43, 19/19, 46/46), and architecture/timing
+> the host and board runs (43/43, 87/0, 86/0), and architecture/timing
 > values carried over from the project's earlier documentation. The host
 > gate is a Linux test suite that checks the portable app/library logic
 > and stream loader; it does not touch the RP2350 hardware. Board tests
@@ -1506,9 +1507,8 @@ no-PSRAM 12 MHz SPI0 build and must not be quoted as Pico 2 results.
   sector scratch buffer, so code size is bounded by the app store (1 MB /
   12 MB), not by SRAM. Cached app globals still need a writable fixed
   address, so a 24 KB SRAM cache-globals region replaces the upstream
-  PSRAM `Cache Data` area. A large app that cannot fit the 24 KB globals
-  region or the store falls back to one SRAM pool block (bounded by the
-  160/128 KB or 160/120 KB pool).
+  PSRAM `Cache Data` area. An app that cannot fit the 24 KB globals
+  region or the store is refused: there is no RAM loader.
 - **Why two roots and Core 1 hot-switch?** RP2350 lets each socket choose
   Arm or RISC-V at reset (`ARCHSEL`). Booting the OS natively in either
   ISA and switching only Core 1 lets the same image run both ISA apps
@@ -1545,7 +1545,7 @@ no-PSRAM 12 MHz SPI0 build and must not be quoted as Pico 2 results.
 | App/library store and shared-library design | `docs/libraries.md`, `docs/psram_flash_apps_design.md`, `PIC.md` |
 | Writing/building apps and libraries; ABI and syscalls | `docs/new_app.md`, `docs/cpp_apps_design.md`, `docs/elf_combinations.md`, `tests/rp2350-unix-lite/unix_abi.h` |
 | Dynamic memory analysis and implemented dynamic changes | `docs/dynamic_design.md` |
-| Actual MMU/OS code | `tlb_smmu/src/`, `tlb_smmu/include/`, `tests/rp2350-unix-lite/main.cpp`, `fat32.cpp`, `libunix/`, `tests/rp2350-unix-mixt/{rv_sup,arm_sup,shared}/` |
+| Actual MMU/OS code | `tlb_smmu/src/`, `tlb_smmu/include/`, `tests/rp2350-unix-lite/main.cpp`, `fat32.cpp`, `libunix/`, `tests/rp2350-unix-lite/rv_sup/`, `tests/rp2350-unix-mixt/{arm_sup,shared}/` |
 | Current compiled sizes/headroom | `build/<preset>/gen/os_config.h`, `build/<preset>/*.map` |
 | Changes/patches | `patches/SCL-shared-new/`, `patches/micro-os-plus-iii/`, `patches/elf32_read_parse-new/` |
 | Optional huge fixture and host tests | `tests/rp2350-unix-mixt/huge/`, `tests/rp2350-unix-mixt/host/` |
@@ -1562,7 +1562,7 @@ longer documents:
 | "PSRAM exists / PSRAM fast tier 5.5–6.5 MB / PSRAM app area / 256 MB window" | **No PSRAM** on both profiles (`PICO2_NO_PSRAM=1`); 32 MB window with 48 SRAM L2 tables (96 KB); PSRAM JSON keys are validation-only/unused; no PSRAM fast swap tier |
 | "FLASH cache/app store disabled on Pico 2 / apps only load from SRAM" | **Flash app cache is enabled on both profiles** (streamed SCL patch 0007); `pico2` only disables **data files** (`flash_data_files=0`). It is the only way to run an app: there is no RAM loader |
 | "32 VMAs per address space" | **85 VMAs** (`TLB_MAX_VMAS` = 2048/24, one 2 KB table) |
-| "L1 directory 253 entries / 1 KB inside process-table entry" | L1 table is **256 entries, 1.5 KB payload in a 2 KB table**, allocated on demand from the 48-table SRAM pool; only 32 L1 entries are used by the 32 MB window; `tlb_space_t` is 16 B pointers only |
+| "L1 directory 253 entries / 1 KB inside process-table entry" | L1 table is **256 entries, 1.5 KB payload in a 2 KB table**, allocated on demand from the 48-table SRAM pool; only 32 L1 entries are used by the 32 MB window; `tlb_space_t` is 20 B (pointers, ASID, hints) |
 | "L2 tables in PSRAM / 512 KB pool / 256 tables" | **48 × 2 KB = 96 KB SRAM pool `g_l2_sram`**; shared by L2, L1 and VMA tables |
 | "Flash directory 253 usable entries" (253 appears in several docs) | Each 16 KB copy has **256 × 64 B slots**; slot 0 is superblock, **entries 1..255 usable = 255 entries per copy** (two copies) |
 | "Process-table entry about 3 KB" | **872 B ARM / 848 B RISC-V** (`pico2`); **896 B ARM / 848 B RISC-V** (WeAct); `s_procs` is 16 pointers (64 B); descriptors come from the pool |
@@ -1573,7 +1573,7 @@ longer documents:
 | "Fixed 4 MB shared-library window at 0x61000000–0x61EFFFFF or 15 MB window 0x6F..." | Active `VRAM_WINDOW_MB=32 <64` gives **4 MB at `0x61B00000`–`0x61EFFFFF`**; page `0x61B00000` is `__unix_sys`; data starts `0x61B01000`; SHM is `0x61F00000`–`0x61FFFFFF`. `0x61000000` / 15 MB / 0x6F belong to upstream 256 MB window |
 | "SHM at 0x6FF00000 / 0x60000000–0x6FFFFFFF" | Active SHM is **`0x61F00000`–`0x61FFFFFF`** (1 MB); trap window is `0x60000000`–`0x61FFFFFF` (32 MB) |
 | "Upstream SD 3.44 MB/s / 41.66 MHz SPI1 / PIO SDIO / PSRAM 71 µs DMA" | Not applicable to this port: microSD is **SPI0 GPIO16–19 at 12 MHz**; PIO SDIO is rejected; PSRAM/DMA backend is compiled out; no Pico 2-specific throughput benchmark recorded |
-| "Threads per process 6×4 / 24 binds / 6 procs" | `pico2`: max_procs 3, uos_threads_per_proc 1, TLB binds 9, ARM native thread slots 3, RISC-V native 2, guest 1; WeAct: 5 procs, uos 2, binds 20, ARM native 4, RISC-V native 2 |
+| "Threads per process 6×4 / 24 binds / 6 procs" | `pico2`: max_procs 3, uos_threads_per_proc 1, TLB binds 48, ARM native thread slots 3, RISC-V native 2, guest 1; WeAct: 5 procs, uos 2, binds 64, ARM native 4, RISC-V native 2 |
 | "Internal main.cpp header says 256 MB VRAM, 256 MB in unix_abi.h comments, PSRAM table pool in tlb_smmu.h comments" | Those comments are inherited from upstream and stale for this port; actual active geometry is 32 MB / 48 SRAM tables / 4 MB fixed window / 1 MB SHM; code constants and maps above are authoritative |
 | "Guest heap fixed; growing heap for guests not done (in cpp_apps_design §16)" | Implemented: `RV_RPC_HEAP_GROW` up to 4 extra regions; both `rv_rt.c` and `arm_rt.c` have `RT_HEAP_RGNS = 4`; tests exercise guest OOM growth |
 | "Process memory one block with globals+heap+stack always" | No: globals in the SRAM cache region, separate heap and stack pool blocks |
@@ -1615,8 +1615,6 @@ longer documents:
    bitmap + 24 KB cache globals in SRAM, 4 MB fixed-VA window limit,
    optional 1 GB SD swap, 15 libraries and 64 sections per module, and
    64 default seeded files.
-10. Verification is a 42-test host gate plus WeAct RP2350B board runs
-    (all four images, `mux.py` 19/19, `test-shell.py` 46/46); Pico 2
-    profile uses the same wiring/first-4MB layout but a standard 4 MB
-    board has not been separately re-run, and upstream PSRAM-speed
-    benchmarks do not apply to this 12 MHz SPI0/no-PSRAM port.
+10. Verification is a 43-test host gate plus the boot self-test on
+    Pico 2 and WeAct RP2350B (`--all`: 87/0 ARM, 86/0 RISC-V); upstream
+    PSRAM-speed benchmarks do not apply to this 12 MHz SPI0/no-PSRAM port.

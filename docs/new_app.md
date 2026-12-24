@@ -89,7 +89,7 @@ unless a step says otherwise.
 | No C library (`-ffreestanding -nostdlib`): libunix gives `printf`, the string functions and the calls into the OS | there is no newlib on the board for apps |
 | Global and static variables are fine | apps' globals live in the 24 KB SRAM cache-globals region |
 | C or C++, on both ISAs: global objects, `new` / `delete`, exceptions and RTTI when the app is built for them | the C++ runtime (`new`, `__cxa_*`, the unwinder) is not in the app: it is in each root's OS for native apps, in `arm_sup` / `rv_sup` for guests (Section 12) |
-| Both no-PSRAM profiles enable the streamed flash app cache: the file streams into the app store (`pico2` 1 MB at `0x10300000`; `weact-rp2350` 12 MB at `0x10400000`), code runs XIP, globals live in a 24 KB SRAM cache block, and heap + stack come from the SRAM pool (160/128 KB Pico 2 ARM/RV; 160/120 KB WeAct). Seeded app files are limited by the app-store size (1 MB / 12 MB); pushed files ≤128 KB (`xfer.py`). | `exec` streams the app and its libraries into flash via `cache_build` (Section 7) |
+| Both no-PSRAM profiles enable the streamed flash app cache: the file streams into the app store (`pico2` 1 MB at `0x10300000`; `weact-rp2350` 12 MB at `0x10400000`), code runs XIP, globals live in a 24 KB SRAM cache block, and heap + stack come from the SRAM pool (160/128 KB Pico 2 ARM/RV; 160/120 KB WeAct). Seeded app files are limited by the app-store size (1 MB / 12 MB); pushed files ≤128 KB on Pico 2, ≤120 KB on WeAct (`xfer.py`). | `exec` streams the app and its libraries into flash via `cache_build` (Section 7) |
 | Stack 8 KB, heap 4 KB, second-thread stack 2 KB on `pico2` (12/6/3 KB on `weact-rp2350`), unless declared with `UNIX_APP_NEEDS` (Section 13.1; `mat-arm`/`mat-riscv` declare 16 KB stack) | `exec` sizes the app's heap/stack from the declaration |
 | A file name `name-arm.elf` / `name-riscv.elf` (at most 63 characters; with libraries `name-lib1-lib2-arm.elf`), e.g. `tpc-riscv.elf` | the convention for every app (`libraries.md`); the board's FAT32 code reads long names in the root folder |
 | Check `sys_should_stop()` in long loops | that is how `kill` and Ctrl-C stop an app |
@@ -152,14 +152,15 @@ portability gate.
 
 ## 2.2 Build categories and host apps
 
-The project has several distinct build categories; only the first is
-compiled into the firmware by CMake:
+The project has several distinct build categories; only the first (and
+the library fixtures that `cmake/guest-apps.cmake` lists) are compiled
+into the firmware by CMake:
 
 | Category | Source | Built by | Output location | When on the SD card |
 |---|---|---|---|---|
 | **Built-in apps** | `tests/rp2350-unix-lite/apps/`, `apps_rv/`, `solver/`, `shm_cpp/` | CMake `cmake/guest-apps.cmake` (`BUILTIN_APPS`) | `build/<root>/apps/<name>.ELF` (+ `.elf.full`) | With `APPS` / `--apps` / `--all`; embedded in firmware and seeded at every boot |
-| **Standalone examples** | `calc/`, `oper/`, `tpc/`, `tpc-split/`, `cppdemo/`, `cppeh/`, `uosapi/`, `fmap/`, `big/` | Each folder's `Makefile` | Inside the source folder (`*.elf`, `*.lib`) | Only via `--all` (`EXTRA_APPS`) or `--push` |
-| **Library fixtures/test apps** | `libs/` | `libs/Makefile` | Inside `libs/` (`*-arm.lib`, `*-riscv.lib`, `*.elf`) | Only via `--all` or `--push` |
+| **Standalone examples** | `calc/`, `oper/`, `tpc/`, `tpc-split/`, `cppdemo/`, `cppeh/`, `uosapi/`, `fmap/`, `big/` | Each folder's `Makefile` | Inside the source folder (`*.elf`, `*.lib`) | Only via `--app` (`EXTRA_APPS`) or `--push`; `--all` adds only `bigcpp/` and its 3 libraries |
+| **Library fixtures/test apps** | `libs/` | CMake `cmake/guest-apps.cmake` (`LIB_TEST_APPS`, `app_lib`) for the default set; `libs/Makefile` for all | `build/<root>/apps/` (CMake); inside `libs/` (Makefile) | The 16 test apps and 26 `.lib` files of `APPS=all` are seeded by default; the other fixtures only via `--app` or `--push` |
 | **Host apps & libraries** | The same app/library sources + `host/` | `make -C tests/rp2350-unix-mixt/host` | `build/host/bin/`, `build/host/lib/` | Never; Linux-only portability gate |
 | **Board tests** | `mux.py --test`, `test-shell.py` | Python on the PC | Talk to the board over UART0 | N/A |
 | **Host tests** | `host/run_host_tests.py` + `host/unix_host.h` | `make -C tests/rp2350-unix-mixt/host test` | `build/host/run/` | N/A |
@@ -190,12 +191,16 @@ a call into libgcc.
 ## 3.1 The source, `tests/rp2350-unix-mixt/oper/oper.cpp`
 
 ```cpp
+#ifdef __linux__
+#include "../host/unix_host.h"
+#else
 #include "unix.h"
+#endif
 
 #ifdef __riscv
-#define TAG "[oper-riscv] "
+#define TAG "[OPER-RV] "
 #else
-#define TAG "[oper-arm] "
+#define TAG "[OPER] "
 #endif
 
 template <typename T> T add  (T a, T b) { return a + b; }
@@ -300,7 +305,7 @@ loading.
 ./shell.sh --push tests/rp2350-unix-mixt/oper/oper-riscv.elf
 ```
 
-(or a card reader, `--app`, or `--all` at flash time; Section 6). Then in
+(or a card reader, or `--app` at flash time; Section 6). Then in
 the board shell:
 
 ```
@@ -320,7 +325,7 @@ when built in with `--all`):
 [OPER] prod<float>(1.5, 2.25)  = 3.375
 ```
 
-and the same with `[oper-riscv]`, then `exit 0x0` for both. On either root,
+and the same with `[OPER-RV]`, then `exit 0x0` for both. On either root,
 one of the two runs natively and the other as a guest on Core 1. The
 upstream boot self-test did exactly this when both files were in the image
 (2 checks).
@@ -339,8 +344,8 @@ app when it starts.
 | `unix.h` | the declarations, `PROT_*`, `MAP_*`, `SHM_*` |
 | `crt0.c` | `app_entry (sys, arg)`, the symbol the loader looks for: it keeps `sys` in `__unix_sys` and calls `main (argc, argv)` with the argument block `arg` points to |
 | `stdio.c` | `printf`, `vprintf`, `snprintf`, `vsnprintf`, `puts`, `putchar` |
-| `string.c` | `memcpy`, `memmove`, `memset`, `memcmp`, `strlen`, `strcmp`, `strncmp`, `strcpy`, `strncpy`, `strchr`, `atoi`, `strtol`, `abs` |
-| `sys.c` | the calls into the OS, under POSIX names where there is one: `getchar`, `getpid`, `usleep`, `sleep`, `sched_yield`, `sched_getcpu`, `mmap` / `munmap` / `mprotect` (`MAP_ANONYMOUS` only); the others as `sys_*`: `sys_thread_create`, `sys_thread_join`, `sys_should_stop`, `sys_shm_open`, `sys_shm_close`, `sys_shm_unlink`, `sys_atomic_add`, `sys_write_file`, `sys_read_file`, `sys_vmalloc`, `sys_vfree`, `sys_vread`, `sys_vwrite`, `sys_getasid`, `sys_cycles`, `sys_getc_nonblock`, `sys_flash_map`, `sys_flash_mmap` (Section 7.2) |
+| `string.c` | `memcpy`, `memmove`, `memset`, `memcmp`, `strlen`, `strcmp`, `strncmp`, `strcpy`, `strcat`, `strncpy`, `strchr`, `atoi`, `strtol`, `abs` |
+| `sys.c` | the calls into the OS, under POSIX names where there is one: `getchar`, `getpid`, `usleep`, `sleep`, `sched_yield`, `sched_getcpu`, `mmap` / `munmap` / `mprotect` (`MAP_ANONYMOUS` only); the others as `sys_*`: `sys_thread_create`, `sys_thread_join`, `sys_should_stop`, `sys_shm_open`, `sys_shm_close`, `sys_shm_unlink`, `sys_atomic_add`, `sys_write_file`, `sys_read_file`, `sys_vmalloc`, `sys_vfree`, `sys_vread`, `sys_vwrite`, `sys_getasid`, `sys_cycles`, `sys_getc_nonblock`, `sys_flash_map`, `sys_flash_mmap`, `sys_flash_mmap_rw` (Section 7.2) |
 
 - **`printf`** knows `%d %i %u %x %X %o %c %s %p %f %%`, the flags `-` and
   `0`, width and precision (also `*`); `l`, `h` and `z` are accepted, `ll`
@@ -491,7 +496,7 @@ cd tests/rp2350-unix-mixt/tpc && make        # tpc-arm.elf, tpc-riscv.elf
 | `readelf -h` | `REL (Relocatable file)`; `ARM` / `RISC-V` |
 | `nm -u` | nothing (libunix imports nothing) |
 | `nm ... \| grep app_entry` | `T app_entry` (from libunix's `crt0`) |
-| size | `tpc-arm.elf` 6,888 B (3,336 placed), `tpc-riscv.elf` 24,048 B (8,912 placed) |
+| size | `tpc-arm.elf` 6,972 B (3,348 placed), `tpc-riscv.elf` 24,136 B (8,924 placed) |
 
 `make clean` removes the outputs. If the folder is somewhere else, give the
 paths: `make SDK=/path/tests/rp2350-unix-lite XPACKS_BIN=/path/xpacks/.bin`.
@@ -512,7 +517,7 @@ board runs and nothing else has the serial port open (quit `--mux` /
 `xfer.py` sends the file with the shell's `rx` command, in 64-byte chunks
 checked with CRC32. The board checks a CRC32 of the whole file, then
 writes it to FAT32 under the same name. `xfer.py` sends at most 128 KB
-per file (the smaller root's SRAM pool): the board receives into the
+(120 KB on WeAct) per file (the smaller root's SRAM pool): the board receives into the
 largest free block of its pool, so `rx` fails (`RX_ERR`) when running apps
 leave no block big enough.
 
@@ -529,13 +534,15 @@ is the swap area. Put the card back and power on.
 ```
 
 `shell.sh` passes the files to CMake (`EXTRA_APPS`). They go into the
-image, and `main.cpp` writes them to the SD card at every boot. In this
-port `--all` (also the default) does not build the example Makefiles; it
-seeds the 64-file CMake set (14 built-in apps + 6 mat/smp_mat solvers + 2
-`shm_cpp` apps + 16 shared-library test apps + 26 `.lib` fixtures):
+image, and `main.cpp` writes them to the SD card at every boot. The
+default (`APPS=all`) seeds the 64-file CMake set (14 built-in apps + 6
+mat/smp_mat solvers + 2 `shm_cpp` apps + 16 shared-library test apps + 26
+`.lib` fixtures). `--all` also builds `bigcpp/` and adds it and its 3
+libraries for both ISAs (8 files: 72); it does not build the other example
+Makefiles:
 
 ```sh
-./shell.sh --root arm --all        # Installed apps (64 files)
+./shell.sh --root arm --all        # Installed apps (72)
 ```
 
 To make an app a built-in one compiled with the OS instead, add it to
@@ -644,9 +651,9 @@ The file itself is not kept: what counts for memory is the flash copy
 | App | File | Placed |
 |---|---|---|
 | `oper-arm.elf` / `oper-riscv.elf` | 4,808 / 20,976 B | 3,068 / 7,940 B |
-| `tpc-arm.elf` / `tpc-riscv.elf` | 6,888 / 24,048 B | 3,336 / 8,912 B |
-| `tsnd-arm.elf` / `tsnd-riscv.elf` | 7,340 / 24,868 B | 3,580 / 9,264 B |
-| `mat-arm.elf` / `mat-riscv.elf` | 9,236 / 29,900 B | 5,504 / 10,920 B |
+| `tpc-arm.elf` / `tpc-riscv.elf` | 6,972 / 24,136 B | 3,348 / 8,924 B |
+| `tsnd-arm.elf` / `tsnd-riscv.elf` | 7,428 / 24,956 B | 3,592 / 9,276 B |
+| `mat-arm.elf` / `mat-riscv.elf` | 9,240 / 29,904 B | 5,504 / 10,920 B |
 | `cppeh-arm.elf` | 7,608 B | 3,592 B |
 
 Both `mat-arm.elf` and `mat-riscv.elf` declare a 16 KB stack
@@ -682,9 +689,9 @@ cached apps; `flash rm NAME` drops one.
 
 > On both no-PSRAM profiles the streamed app cache is enabled; data files
 > are enabled on `weact-rp2350` (`flash_data_files=1`): `flash put FILE
-> [NAME]` streams the FAT32 file in 4 KB chunks into the 12 MB app store (no
-> whole-file PSRAM/SRAM staging buffer), and apps read it through the API
-> below. On `pico2` (`flash_data_files=0`) the data-file path is disabled:
+> [NAME]` reads the whole FAT32 file into one SRAM pool block (so the file
+> must fit the largest free block), writes it into the 12 MB app store, and
+> apps read it through the API below. On `pico2` (`flash_data_files=0`) the data-file path is disabled:
 > `flash put` refuses with a clear message and the API returns `NULL`; the
 > entries remain in `unix_api_t` for compatibility. The upstream PSRAM build
 > used a PSRAM staging buffer.
@@ -918,7 +925,7 @@ If an app was killed, the region and its counters stay: remove them with
 cd tests/rp2350-unix-mixt/tpc-split && make    # the four .ELF files
 ```
 
-Then push them (or `--app`, or `--all`) and:
+Then push them (or `--app`) and:
 
 ```
 spawn tsnd-arm.elf trcv-arm.elf          # ARM + ARM
@@ -965,7 +972,7 @@ on an error.
 `tests/rp2350-unix-mixt/calc/calc.c` maps 8 MB of virtual memory at
 `0x60000000`, sums floats on the FPU over 16 pages, writes `/CALC.LOG` with
 `sys_write_file` and returns `0x300 + asid` when the sum is right. It is
-the FPU sample, so its Makefile builds only `calc-arm.elf` (5,836 B).
+the FPU sample, so its Makefile builds only `calc-arm.elf` (6,080 B).
 
 ```
 rp2350-arm:/# exec calc-arm.elf
@@ -990,7 +997,7 @@ CPPEH are ARM apps; the RISC-V library test apps (`libs/`: `cpp3`,
 | templates, classes, virtual functions | yes | yes |
 | global variables (`.data`, `.bss`) | yes | yes |
 | global objects with constructors / destructors | no | yes, run by the process's own thread |
-| `new` / `delete`, `malloc` / `free` | no | yes, on the process heap (it starts at 4 KB in its pool block on Pico 2 and grows; as a guest, it stays at its starting size) |
+| `new` / `delete`, `malloc` / `free` | no | yes, on the process heap (it starts at 4 KB in its pool block on Pico 2 and grows; a guest's heap grows too, through Core 0) |
 | function-local statics (guarded) | no | yes |
 | exceptions, RTTI | no | yes |
 
@@ -1304,7 +1311,7 @@ Rules for shared headers too:
 
 | Message / symptom | Cause / fix |
 |---|---|
-| `exec: cannot read 'X' from FAT32` | not on the card, or a different name: `ls` |
+| `exec: cannot run 'X' from flash: cannot read it from the SD card (FAT32)` | not on the card, or a different name: `ls` |
 | `exec: cannot run 'X' from flash: <reason>` | the app could not be placed in the flash app store: `no room in the app store` (even after dropping copies that are not running: end other apps or `flash rm`), `no SRAM pool block` (heap/stack: end other apps, declare smaller needs with `UNIX_APP_NEEDS`, move big data to `mmap` / `sys_vmalloc`), `app link failed (...)` with the linker's reason, ... |
 | `exec: 'X': no flash app store` | the store is not ready: apps run only from flash |
 | `exec: no free SRAM for a process descriptor` | the SRAM pool is full: end other apps |
@@ -1318,6 +1325,6 @@ Rules for shared headers too:
 | `fatal: out of memory for a thread stack (the heap cannot grow: …)` | a thread with no stack of its own, and its heap could not grow (the SRAM pool is full or its 7 extra blocks are used): give it a smaller (or static) stack, or end other apps |
 | `fatal: out of memory in operator new (the heap cannot grow: …)` | the heap could not grow (as above): the thread ends with -1. Use `sys_vmalloc` / `mmap` for big data |
 | `fatal: uncaught C++ exception (std::terminate)` | a `throw` that no `catch` takes: the thread ends with -1; the OS and the other apps go on |
-| `[tpc-arm] received 0/10 FAIL`, exit negative | a side gave up after 2 s |
+| `[TPC] received 0/10 FAIL`, exit negative | a side gave up after 2 s |
 | `tpc-arm.elf` replaced after a reboot | it was built into the firmware (`--app`); the seeded copy on the SD card is rewritten from flash at every boot |
 | `--push` says the port is busy | another program has the serial port: quit `--mux`, `screen`, ... |

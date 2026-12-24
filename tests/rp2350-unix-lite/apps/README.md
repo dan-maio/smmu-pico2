@@ -1,21 +1,21 @@
 ---
-title: "Built-in ARM PIC test apps"
+title: "Built-in ARM test apps"
 subtitle: "Relocatable C test applications embedded in the firmware and seeded at boot"
 date: "21 December 2026"
 ---
 
 
-# Built-in ARM PIC test apps
+# Built-in ARM test apps
 
 ## What this folder contains
 
 The ARM C apps built as relocatable ELF objects by the CMake guest-apps
 rules: `hello.c` (VRAM/log smoke test), `vmem.c` (16 MB virtual-memory and
-swap stress), `smpapp.c` (two-thread SMP/OFFLOAD test), `prod.c` and
+swap stress), `smpapp.c` (two-thread SMP test), `prod.c` and
 `cons.c` with `ipc_ring.h` (lock-free cross-ASID shared-memory pipeline),
 `quiet.c` (headless app with no terminal), and `case.c` (interactive keyboard
 case-swapping app). `app_elf.ld` and `app_elf_eh.ld` are the partial-link
-layouts for ordinary and exception-enabled apps. These compact C apps exercise VMEM/SHM/SMP/terminal/headless paths; their linker scripts produce relocatable PIC ELFs and their names are embedded in the seed table by CMake and installed on FAT32 at boot.
+layouts for ordinary and exception-enabled apps. These compact C apps exercise VMEM/SHM/SMP/terminal/headless paths; their linker scripts produce relocatable (non-PIC) ELFs and their names are embedded in the seed table by CMake and installed on FAT32 at boot.
 
 The current implementation files in this folder are `app_elf.ld`, `app_elf_eh.ld`, `case.c`, `cons.c`, `hello.c`, `ipc_ring.h`, `prod.c`, `quiet.c`, `smpapp.c`, `vmem.c`. The files here form part of the kernel, portable test harness, app runtime, supervisor or board-automation layer and are built by CMake/Makefiles or the host compiler for the selected target/profile. Headers and mailbox/ABI definitions are shared across separately compiled ARM and RISC-V components, while host-only helpers obey the Linux shim rules.
 

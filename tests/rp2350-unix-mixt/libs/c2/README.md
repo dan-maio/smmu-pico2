@@ -17,7 +17,7 @@ The current implementation files in this folder are `c2.c`, `c2.h`. The fixture 
 
 The loader and library fixtures are intentionally split into small libraries so
 relocations, initialization order, shared data, imports from main and C++
-runtime features can be tested independently. The reciprocal dependencies make the linker/exporter prove that each module runs with its own base register and that exported data/constants resolve to the right library instance.
+runtime features can be tested independently. The reciprocal dependencies make the loader prove that calls and exported data/constants resolve to the right library in both directions.
 
 Dynamic library support spans symbol resolution, per-slot versus shared/fixed-VA placement, relocations, constructors and cleanup. Small libraries with targeted dependencies make each rule independently testable and expose cross-library trampoline or state-isolation bugs early.
 

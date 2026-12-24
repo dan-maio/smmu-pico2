@@ -32,10 +32,10 @@ no overlays: an app's code is in flash whole, or the app does not run.
    copied into the store; the other libraries on the card are not touched.
    It links app and libraries straight into a free part of the flash store
    (no copy of the code in RAM), writes the directory entry last, then
-   starts the app as in 2. A shared library is linked into flash once and
-   used by every app that imports from it. Without PSRAM there is no
-   library window: a library is linked with the app into its flash copy,
-   unless it is a fixed-VA shared library (`.unix_share`).
+   starts the app as in 2. Without PSRAM there is no library window: a
+   library is linked with the app into its flash copy, unless it is a
+   fixed-VA shared library (`.unix_share`), which is linked into flash once
+   and used by every app that imports from it.
 4. **The app is already running:** its flash copy is linked for its own
    globals block, so a second instance gets a second copy (2 or 3).
 5. **The store is full:** copies that are not running are dropped, oldest

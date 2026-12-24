@@ -48,7 +48,7 @@ uppercase defines in `<build>/gen/os_config.h` and decimal `CFG_<KEY>`.
 | `board.uart_tx_pin` / `uart_rx_pin` / `led_pin` | 0 / 1 / 25 | same | UART0/LED pins |
 | `sram.frames_kb` | 64 | 64 | nominal 4 KB frames in shared SRAM arena |
 | `sram.frames_min_kb` | 64 | 64 | TLB floor in arena (16 frames) |
-| `sram.max_procs` | 3 | 5 | process slots |
+| `sram.max_procs` | 3 | 5 | optional cap on processes at once (0 = no cap; bound `MAX_PROC_SLOTS` 16) |
 | `sram.default_stack_kb` | 8 | 12 | default main stack |
 | `sram.thread_stack_kb` | 2 | 3 | default second-thread stack |
 | `sram.uos_threads_per_proc` | 1 | 2 | extra µOS++ API threads allowed |
@@ -57,7 +57,7 @@ uppercase defines in `<build>/gen/os_config.h` and decimal `CFG_<KEY>`.
 | `sram.sram_pool_kb_riscv` | 128 | 120 | RISC-V root pool |
 | `sram.l2_tables` | 48 | 48 | SRAM 2 KB page tables (96 KB total; 32 window + L1/VMA) |
 | `sram.vram_window_mb` | 32 | 32 | VRAM window MB |
-| `guest.guest_max_tasks` | 3 | 5 | mailbox guest tasks (`max_procs..11`) |
+| `guest.guest_max_tasks` | 3 | 5 | mailbox guest tasks (1..11) |
 | `psram.*` | `0x11080000`, 512, 32, 96, `0x11100000`, 64, 512, 1024 | same | retained for schema/validation; **unused** (`PICO2_NO_PSRAM=1`) |
 | `flash.flash_base` | `"0x10000000"` | same | XIP flash base |
 | `flash.flash_mb` | 4 | 16 | flash size MB |
@@ -69,19 +69,18 @@ uppercase defines in `<build>/gen/os_config.h` and decimal `CFG_<KEY>`.
 ### Derived values, validation, image ends
 
 - `SRAM_POOL_KB` = ARM/RISC-V key for root; `VRAM_WINDOW_SIZE = VRAM_WINDOW_MB
-  * 1024 * 1024`; `TLB_MAX_THREAD_BINDS = max_procs * (2 +
-  uos_threads_per_proc)` = 9 `pico2` / 20 WeAct (≤64);
-  `DL_EXIDX_MAX = max(16, 4*max_procs)` = 16 / 20;
+  * 1024 * 1024`; `TLB_MAX_THREAD_BINDS = max_proc_slots (16) * (2 +
+  uos_threads_per_proc)` = 48 `pico2` / 64 WeAct (≤64);
+  `DL_EXIDX_MAX = max(16, 4*max_proc_slots)` = 64 / 64;
   the arena is `(frames_kb + sram_pool_kb)*1024`.
 - PSRAM-derived defines still emitted for schema compatibility:
   `PSRAM_HEAP_BASE`, `PSRAM_HEAP_ROOT_KB`, `TLB_PSRAM_SWAP_OFF` (unused).
-- Validation: pins 0..47; `max_procs ≥1`; `guest_max_tasks` 1..11 and
-  ≥`max_procs`; `l2_tables` 1..256; `vram_window_mb ≤ l2_tables` and 2..256;
+- Validation: pins 0..47; `max_procs` 0..16; `guest_max_tasks` 1..11; `l2_tables` 1..256; `vram_window_mb ≤ l2_tables` and 2..256;
   frames multiple of 4/min ≤ frames; stacks 1..64 KB; thread-bind product
   ≤64; pools multiple of 4 KB and ≥ defaults sum; PSRAM keys
   still within their validation ranges; flash/app-store 4 KB aligned inside
-  flash; cache booleans 0/1; `flash_cache_globals_kb` multiple of 4 KB and
-  ≥4 KB when app cache is on without PSRAM.
+  flash; `flash_data_files` 0/1; `flash_cache_globals_kb` multiple of 4 KB and
+  ≥4 KB without PSRAM.
 - Linker asserts: kernel image end ≤ `app_store_base`; ARM `.rv_sup_xip` at
   `0x102F0000` fits before app store; RISC-V µOS++ heap ≥46 KB.
 - Current image ends (default 64 seeds): `pico2` ARM `0x100f0e38`, RV
@@ -139,9 +138,9 @@ ISA flags:
   (`pico2` 1,048,576 B; WeAct 12,582,912 B); `.lib` ≤1 MiB; FAT name `[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)?`
   ≤63 chars; no duplicate/`README.TXT`.
 - **SRAM layout:** 520 KB; linker RAM ends `0x2007C000` ARM / `0x2007A000`
-  RV. `rv_sup.bin` 5,788 B at `0x2007C000` (8 KB slot; entry `0x2007C200`),
-  `rv_sup_xip.bin` 33,864 B at `0x102F0000`; `arm_sup.bin` ~19 KB (19,140 B
-  pico2 / 19,148 B WeAct) at `0x2007A000` (20 KB slot); mailbox
+  RV. `rv_sup.bin` 5,712 B at `0x2007C000` (8 KB slot; entry `0x2007C200`),
+  `rv_sup_xip.bin` 33,864 B at `0x102F0000`; `arm_sup.bin` ~19 KB (19,064 B
+  pico2 / 19,072 B WeAct) at `0x2007A000` (20 KB slot); mailbox
   `0x2007F000`; guest stack top `0x20080000`. ARM spare 17,680 B (`pico2`,
   `__StackTop 0x20077af0`) / 17,528 B (WeAct, `0x20077b88`); RV µOS++ heap
   54,096 B (pico2, `0x2006ccb0`–`0x2007A000`) / 62,160 B (WeAct,

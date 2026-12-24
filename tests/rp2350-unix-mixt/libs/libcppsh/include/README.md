@@ -9,7 +9,7 @@ date: "21 December 2026"
 
 ## What this folder contains
 
-`cppsh.h` and `widget.hpp` declare the C-ABI entry points and C++ classes implemented by `libcppsh/src`. Shared by apps `sa`/`sb` to test C++ shared-library linking and per-process state. These headers expose the C ABI entry points and C++ widget/class declarations implemented by the shared C++ library fixture.
+`cppsh.h` and `widget.hpp` declare the C-ABI entry points and C++ classes implemented by `libcppsh/src`. Used by the app `sh` (`sh-cppsh-*.elf`) to test C++ library linking and per-process state. These headers expose the C ABI entry points and C++ widget/class declarations implemented by the shared C++ library fixture.
 
 The current implementation files in this folder are `cppsh.h`, `widget.hpp`. The fixture library is built as a relocatable `.lib` for each target ISA and as a hosted `.so` for Linux tests, then discovered and linked by the OS loader through its undefined/exported symbols rather than by a fixed list. Its globals/rodata and constructor/exception metadata follow the loader's library model.
 
@@ -17,7 +17,7 @@ The current implementation files in this folder are `cppsh.h`, `widget.hpp`. The
 
 The loader and library fixtures are intentionally split into small libraries so
 relocations, initialization order, shared data, imports from main and C++
-runtime features can be tested independently. Consumers (`sa`/`sb`) must compile against the same class layout and C-ABI declarations so dynamic linking and virtual dispatch remain valid across module boundaries.
+runtime features can be tested independently. Consumers (`sh`) must compile against the same class layout and C-ABI declarations so dynamic linking and virtual dispatch remain valid across module boundaries.
 
 Dynamic library support spans symbol resolution, per-slot versus shared/fixed-VA placement, relocations, constructors and cleanup. Small libraries with targeted dependencies make each rule independently testable and expose cross-library trampoline or state-isolation bugs early.
 

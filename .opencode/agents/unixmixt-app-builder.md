@@ -92,9 +92,8 @@ Treat the portable reference implementations as the source of truth:
    it; provide the user the exact `./shell.sh ... --test` / `--mux` commands
    and analyze their reported output. Never claim a hardware pass without it.
 6. Keep changes consistent with repo conventions, preserve unrelated work,
-   never touch stale backup directories such as
-   `tests/rp2350-unix-mixt/solver (copy 1)/`. Commit and push on branch
-   `dyn-code-share-reloc` when the task changes the repo (remote `origin`);
+   never touch stale backup directories. Commit and push on branch
+   `code-in-flash` when the task changes the repo (remote `origin`);
    do not modify the source repo `micro-os-tlb-smmu-code-reloc-dyn/`.
 
 ## Response style

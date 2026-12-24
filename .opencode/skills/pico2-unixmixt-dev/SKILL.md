@@ -31,8 +31,7 @@ For implementing a new app or shared library, also load the companion skill
   options and flags, generated outputs, seed list, `shell.sh` options,
   tool/clone/patch versions and current image addresses.
 
-Do not modify or delete untracked backup folders such as
-`tests/rp2350-unix-mixt/solver (copy 1)/` — they are user/stale backups.
+Do not modify or delete untracked backup folders (user/stale backups).
 
 ## 2. Hard project facts
 
@@ -136,7 +135,7 @@ There are two root ISAs and two board/resource profiles:
   hold times bounded and never sleep/yield while holding it.
 - Flash writes park Core 1 per XIP-off sector; do not hold TLB/locks across
   a flash park or assume XIP while writing.
-- Preserve `TLB_MAX_THREAD_BINDS = max_procs * (2 + uos_threads_per_proc)`
+- Preserve `TLB_MAX_THREAD_BINDS = max_proc_slots (16) * (2 + uos_threads_per_proc)`
   and `DL_EXIDX_MAX` checks if changing process/thread counts.
 - `core1_enter_guest()` waiting for core offline must tolerate long
   interrupt-masked SD swap operations; keep a generous timeout and error.
@@ -190,7 +189,7 @@ There are two root ISAs and two board/resource profiles:
 - Build the four presets before updating addresses; grep old addresses to
   ensure no stale copies remain.
 - Run `git diff --check`; update generated figures and commit/push on
-  `dyn-code-share-reloc` (remote `origin`) when the task changes this repo
+  the current stage branch (now `code-in-flash`, remote `origin`) when the task changes this repo
   (follow user scope).
 - Keep docs statements synced across `README.md`, `README-PICO2.md`,
   `docs/TLB-SMMU-MIXT.md`, `docs/new_app.md`, `docs/code_organization_and_build.md`.
@@ -222,7 +221,7 @@ There are two root ISAs and two board/resource profiles:
 | `help` ends at `sdrp2350-arm:/#` | `shprintf` 256 B truncation; print each help line separately. |
 | Guest launch error `[hetero] ERROR: Core 1 did not leave the scheduler` | Native Core 1 thread held interrupts for a long SD-swap syscall; timeout is now 2 s; check lock hold times. |
 | RISC-V guest looks stalled beside native ARM solver | Same reasons as above: single-thread guest + software float + Core 0 RPC proxy share; check `[SMP-MAT] eliminate block k / 24 row r / n` progress lines and `ps`. |
-| `exec: no free SRAM in the pool` / needs N bytes | Reduce app globals/stack/heap (`UNIX_APP_NEEDS`), kill apps (`ps`/`kill`), or check `free`. |
+| `exec: cannot run '...' from flash: no SRAM pool block` | Reduce app globals/stack/heap (`UNIX_APP_NEEDS`), kill apps (`ps`/`kill`), or check `free`. |
 | `flash put` fails on pico2 | `flash_data_files=0` on pico2; only `weact-rp2350` enables flash data files. |
 | `exec: cannot run 'app' from flash: ...` | The app store is off, full or not ready, or there is no SRAM for the lookup; the reason follows the colon. There is no RAM loader. |
 | Image address mismatch in docs | Rebuild all four presets and update every doc `__flash_image_end` occurrence + figures. |

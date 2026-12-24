@@ -24,7 +24,7 @@ memory it costs. How to write and build an app step by step is in
 | RISC-V C apps | guests on Core 1 (`rv_sup`) | native |
 | ARM C++ apps (globals, `new`, exceptions, RTTI) | native, runtime in the OS | guests, runtime in `arm_sup` |
 | RISC-V C++ apps (globals, `new`, exceptions, RTTI) | guests, runtime in `rv_sup` (Section 7.3) | native, runtime in the OS (Section 7.3) |
-| Board | Both no-PSRAM profiles (`pico2` 4 MB, `weact-rp2350` 16 MB) use the lean boot (`PICO2_NO_PSRAM=1`): skips the full self-test, seeds 64 files, enters shell. WeAct hardware validation: `mux.py --test` 19/19 and `test-shell.py` 46/46 on ARM and RISC-V | same lean boot; RISC-V `.data.amo` AMO init fixed for no-PSRAM startup; WeAct RISC-V validated 46/46 |
+| Board | Both no-PSRAM profiles (`pico2` 4 MB, `weact-rp2350` 16 MB) use the lean boot (`PICO2_NO_PSRAM=1`): runs a short self-test instead of the full one (`bigcpp`, `exec -l`; with `--all` 87 pass / 0 fail ARM, 86 / 0 RISC-V), seeds 64 files (72 with `--all`), enters shell. WeAct hardware validation (18 December): `mux.py --test` 19/19 and `test-shell.py` 46/46 on ARM and RISC-V | same lean boot; RISC-V `.data.amo` AMO init fixed for no-PSRAM startup; WeAct RISC-V validated 46/46 |
 
 Numbers marked *measured* come from the code or from builds with the
 project's compilers (`xpacks/.bin`).
@@ -54,8 +54,9 @@ project's compilers (`xpacks/.bin`).
 ![An .ELF app from the compiler to its first instruction](figures/elf-load.svg){width=100%}
 
 The ELF object *is* the format: it already holds the section sizes, the
-symbol names and the relocations. The file itself is not kept: once
-placed, its bytes in the main stack become the thread's stack.
+symbol names and the relocations. The file itself is not copied to RAM:
+`exec` reads it from the SD card as a stream and links it into flash; the
+card keeps it.
 
 # 4. The loader: SCL's `scl::reloc`
 
@@ -75,7 +76,7 @@ What `scl::reloc` does, and why it fits:
 | resolves undefined symbols through a resolver the caller gives | the OS's (or `arm_sup`'s) export table |
 | applies the relocations; no GOT, no PLT | the app's code is plain code after loading |
 | sorts the `.ARM.exidx` sections into one table and registers it (`dl_exidx_register`) | exceptions |
-| keeps no global state of its own; calls `scl_loader_lock` / `unlock` (recursive) | 3 processes, 2 cores |
+| keeps no global state of its own; calls `scl_loader_lock` / `unlock` (recursive) | several processes (`max_procs` 3 on `pico2`, 5 on WeAct), 2 cores |
 
 The patches:
 
@@ -87,7 +88,7 @@ The patches:
 | `SCL-shared-new/0004` | `reloc::load_split_no_init()`: the code (sections that are not writable, the sorted `.ARM.exidx`) to one area and the globals to another, each with a buffer and a run address (the address the code is linked for may differ from where it is written: for flash later). `module::code_run`, `data_run`, `data_used`, `exidx_base`, `exidx_count` |
 | `SCL-shared-new/0005` | `reloc::load_split_set_no_init()`: a group of modules (an app's libraries) loaded together into one code area and one data area, resolving each other's symbols, cycles included (`libraries.md`) |
 | `SCL-shared-new/0006` | `ext_first` resolution order for `load_split_set_no_init()` (caller's OS/units before the group) |
-| `SCL-shared-new/0007` | `reloc::measure_split_set_no_init()` and `load_split_set_stream_no_init()`: `byte_source` inputs, exact layout without copying, chunked relocation to a run-address sink (flash sensor), streamed exports and sorted `.ARM.exidx`; `MAX_SECTIONS` 64 |
+| `SCL-shared-new/0007` | `reloc::measure_split_set_no_init()` and `load_split_set_stream_no_init()`: `byte_source` inputs, exact layout without copying, chunked relocation to a run-address sink (the flash extent), streamed exports and sorted `.ARM.exidx`; `MAX_SECTIONS` 64 |
 | `elf32_read_parse-new/0001` | `R_ARM_THM_JUMP24` to a Thumb function is a plain branch (GCC emits it for tail calls); the check was inverted |
 
 **Constructors are not run by the loader** (`load_no_init`): the loading
@@ -141,8 +142,8 @@ built-in apps the same way.
 |---|---|---|
 | CPU flags | `-mcpu=cortex-m33 -mthumb -mfloat-abi=hard -mfpu=fpv5-sp-d16 -mlong-calls` | `-march=rv32imac_zicsr_zifencei_zba_zbb_zbs -mabi=ilp32 -mcmodel=medany -mno-relax -msmall-data-limit=0` |
 | common | `-Os -ffreestanding -fno-pic -nostdlib`, `-r -Wl,--force-group-allocation -T apps/app_elf.ld` | same, plus `-fno-asynchronous-unwind-tables -fno-unwind-tables` |
-| libraries | libunix-arm (`crt0.o`, `libunix-arm.a`, `libgcc-app-arm.a`) | libunix-rv (`crt0.o`, `libunix-rv.a`), the toolchain's `-lgcc` (soft float) |
-| after the link | `objcopy --strip-unneeded -R .comment -R .ARM.attributes` | same |
+| libraries | libunix-arm (`crt0-arm.o`, `libunix-arm.a`, `libgcc-app-arm.a`) | libunix-rv (`crt0-rv.o`, `libunix-rv.a`), the toolchain's `-lgcc` (soft float) |
+| after the link | `objcopy --strip-unneeded -R .comment -R .ARM.attributes` | `objcopy --strip-unneeded -R .comment -R .riscv.attributes` |
 | file | `myapp-arm.elf` | `myapp-riscv.elf` |
 
 - **`-mlong-calls`** (ARM): a call to an imported function goes through a
@@ -192,13 +193,13 @@ cut, with a warning. `spawn` passes only the name.
 | App | File | Placed |
 |---|---|---|
 | `oper-arm.elf` / `oper-riscv.elf` | 4,808 / 20,976 B | 3,068 / 7,940 B |
-| `tpc-arm.elf` / `tpc-riscv.elf` | 6,888 / 24,048 B | 3,336 / 8,912 B |
-| `mat-arm.elf` / `mat-riscv.elf` | 9,236 / 29,900 B | 5,504 / 10,920 B |
+| `tpc-arm.elf` / `tpc-riscv.elf` | 6,972 / 24,136 B | 3,348 / 8,924 B |
+| `mat-arm.elf` / `mat-riscv.elf` | 9,240 / 29,904 B | 5,504 / 10,920 B |
 | `cppdemo-arm.elf` | 6,268 B | 3,000 B |
 | `cppeh-arm.elf` | 7,608 B | 3,592 B |
 | `quiet-riscv.elf` (no `printf`) | 3,836 B | 864 B |
 
-A RISC-V file is 3 to 4 times its placed size: the toolchain's libgcc was
+A RISC-V file is 2.6 to 4.5 times its placed size: the toolchain's libgcc was
 built with relaxation, so every branch in its soft-float routines carries a
 relocation and a local symbol, which stripping must keep. Every RISC-V app
 that prints carries libgcc's soft float (about 7 KB placed) for `printf`'s
@@ -210,11 +211,12 @@ that prints carries libgcc's soft float (about 7 KB placed) for `printf`'s
    app (and needed `.lib` files) as FAT32 / cached `FK_LIBFILE` byte
    sources, measures exact sizes and streams code into a flash app-store
    extent (`cache_build`, SCL patch 0007); a hit reuses the extent. The
-   cache stores each app's initial globals template in the 24 KB SRAM
-   cache-globals region; without the store `exec` refuses the app. The seed
-   (`seed-apps.py --max`) allows the app store's size (1 MB `pico2`, 12 MB
-   WeAct); `rx` / `tx` borrow the pool's largest free block;
-   `xfer.py` stops above 128 KB. Anything not starting with `\x7fELF` is
+   initial globals template is kept in the extent; each app's globals block
+   is in the 24 KB SRAM cache-globals region; without the store `exec`
+   refuses the app. The seed (`seed-apps.py --max`) allows the app store's
+   size (1 MB `pico2`, 12 MB WeAct); `rx` / `tx` borrow the pool's largest
+   free block; `xfer.py` stops above the smaller root pool (128 KB `pico2`,
+   120 KB WeAct). Anything not starting with `\x7fELF` is
    refused (`is not an .ELF app`).
 2. **Native or guest:** `e_machine` 40 (ARM) or 243 (RISC-V). Of the root's
    ISA the app runs natively, else as a guest on Core 1. Any other value is
@@ -223,8 +225,8 @@ that prints carries libgcc's soft float (about 7 KB placed) for `printf`'s
    section (`elf_needs`, `UNIX_APP_NEEDS`; profile defaults otherwise). On
    the flash-cache path `measure_split_set_no_init()` gives exact
    code/data/exidx sizes; a flash extent is allocated, a globals block is
-   taken from the 24 KB SRAM cache region, and an SRAM pool block supplies
-   heap + main stack. `.unix_share` libraries become global fixed-VA
+   taken from the 24 KB SRAM cache region, and two SRAM pool blocks hold
+   the heap and the main stack. `.unix_share` libraries become global fixed-VA
    `FK_LIBSHARE` units; all other libraries link with the app.
 4. **Load:** on the flash-cache path
    `reloc::load_split_set_stream_no_init()` streams code/exports into the
@@ -240,10 +242,10 @@ that prints carries libgcc's soft float (about 7 KB placed) for `printf`'s
    - every app: also the exports of its libraries (`libraries.md`).
 5. **Record**, while the file is still there (`reloc::sym` reads its
    symbol table): `app_entry`, the `.init_array` / `.fini_array` ranges,
-   the heap (from the end of what was placed to the main stack: the
-   declared or default heap) and `p->code_base` (where the code runs: its
-   flash copy; the pool block holds the heap and the main stack; it is
-   freed and the unwind table unregistered when the process is reaped).
+   the heap (a pool block of the declared or default heap size) and
+   `p->code_base` (where the code runs: its flash copy; the heap and the
+   main stack are two pool blocks, freed and the unwind table unregistered
+   when the process is reaped).
    libunix's `__unix_sys` is set now (the OS's table, or the supervisor's
    for a guest), so a constructor may already call `printf`.
 6. **Run:**
@@ -270,7 +272,7 @@ that prints carries libgcc's soft float (about 7 KB placed) for `printf`'s
 |---|---|
 | `malloc`, `free`, `calloc`, `realloc`, `new`, `delete` (all forms) | a first-fit heap per slot: blocks of `[8-byte header | payload]`, free neighbours merge while searching |
 | `operator new` out of memory | the app thread ends with `-1` (`fatal: out of memory in operator new`); the `nothrow` forms return null |
-| global constructors / destructors | `.init_array` before `app_entry`; `__aeabi_atexit`, `__cxa_atexit`, `atexit` (13 entries) and `.fini_array` after, in reverse |
+| global constructors / destructors | `.init_array` before `app_entry`; `__aeabi_atexit`, `__cxa_atexit`, `atexit` (native: a list on the process heap, no fixed limit; guests: 16 entries) and `.fini_array` after, in reverse |
 | function-local statics | `__cxa_guard_acquire` / `release` / `abort` |
 | `__cxa_pure_virtual`, `__cxa_deleted_virtual` | the app thread ends with `-1` |
 | exceptions, RTTI | the **full** libsupc++ (the newlib nano one has no unwind tables: a throw could not leave `__cxa_throw`) and libgcc's ARM EHABI unwinder |
@@ -318,9 +320,9 @@ libsupc++ and libgcc's DWARF unwinder (`unwind-dw2.o`, `unwind-dw2-fde.o`).
 
 | | RISC-V root (native RISC-V apps) | ARM root (RISC-V guests on Core 1) |
 |---|---|---|
-| where | `main.cpp`, `ELF_NATIVE_RT` (the kernel links libsupc++ of the `rv32imc/ilp32` multilib) | `tests/rp2350-unix-lite/rv_sup/rv_rt.c`: 8 KB of SRAM at `0x2007C000`; libsupc++ and the unwinder in flash at `0x102F0000` (`rv_sup_xip.bin`, 33.8 KB, in the ARM root's image) |
+| where | `main.cpp`, `ELF_NATIVE_RT` (the kernel links libsupc++ of the `rv32imc/ilp32` multilib) | `tests/rp2350-unix-lite/rv_sup/rv_rt.c`: 8 KB of SRAM at `0x2007C000`; libsupc++ and the unwinder in flash at `0x102F0000` (`rv_sup_xip.bin`, 33,864 B, in the ARM root's image) |
 | export table | `g_app_exports[]` + `APP_RT_SYMBOLS` (the ARM-only names left out) | `shared/rv_sup_exports.h` (85 names), table built by `rv_exports.c` |
-| heap | per slot, grows from the SRAM pool | per slot, fixed |
+| heap | per slot, grows from the SRAM pool | per slot; grows by up to 4 regions from Core 0 (`RV_RPC_HEAP_GROW`) |
 | heap lock, guards | µOS++ mutexes | none: cooperative |
 | exception state | per app thread | per task |
 | exception object header | 96 B (`__cxa_refcounted_exception` on RISC-V) | 96 B |
@@ -340,8 +342,8 @@ unwinder (`libraries.md`, "RISC-V C++ and exceptions").
 - `s_procs` is bookkeeping only: at most `max_procs = 3` descriptors on `pico2` (5 on `weact-rp2350`),
   about 0.9 KB each, taken from the SRAM pool on admission. On the streamed flash-cache path a
   process's code and ordinary libraries live in its flash app-store extent,
-  its initial globals in a block of the 24 KB SRAM cache-globals region, and
-  its heap + main stack in one block of the SRAM arena; a second block holds
+  its globals in a block of the 24 KB SRAM cache-globals region, and
+  its heap and main stack in two blocks of the SRAM pool; a third block holds
   the second thread's stack while that thread exists.
 - The heap is 4 KB by default on `pico2` (6 KB on `weact-rp2350`), or what
   the app declares with `UNIX_APP_NEEDS`. `operator new` finds the process
@@ -434,8 +436,8 @@ See `big_code_and_data.md` and the `bigcpp` test.
   threads (or its guest task) ended; the unwind registration is removed
   then. Cached extents are pinned while in use.
 - **The unwinder's table list** (SCL's registry: `DL_EXIDX_MAX` entries,
-  `4 × max_procs` and at least 16 — 16 with `max_procs = 3` — covering an
-  app's code block and its libraries) is shared by both cores and changed
+  `4 × max_proc_slots` and at least 16 — 64 with `max_proc_slots = 16` —
+  covering an app's code block and its libraries) is shared by both cores and changed
   under the loader lock.
 - **No lazy binding:** everything is bound at load.
 
@@ -451,8 +453,9 @@ See `big_code_and_data.md` and the `bigcpp` test.
 No PSRAM is present on the `pico2` (4 MB) or `weact-rp2350` (16 MB)
 profiles. `weact-rp2350` uses `max_procs = 5`, 12/6/3 KB defaults and a
 120 KB RISC-V pool (184 KB arena, 46 frames), with 17,528 B ARM spare and
-62,160 B RISC-V heap. The lean image skips the full self-test and seeds
-the 64-file set plus README.TXT. A new static SRAM buffer must leave enough
+62,160 B RISC-V heap. The lean image runs a short self-test instead of
+the full one (`bigcpp`, `exec -l`) and seeds the 64-file set (72 with
+`--all`) plus README.TXT. A new static SRAM buffer must leave enough
 µOS++ heap for boot and scheduler stacks (the RISC-V link refuses less than
 46 KB).
 
@@ -474,13 +477,13 @@ the 64-file set plus README.TXT. A new static SRAM buffer must leave enough
 
 | | ARM root | RISC-V root |
 |---|---|---|
-| boot | lean boot enters shell; full PSRAM self-test skipped; streamed flash cache active | same; `.data.amo` AMO init fixed for no-PSRAM startup |
+| boot | lean boot: short self-test (`bigcpp`, `exec -l`; with `--all` 87 pass / 0 fail), then the shell; streamed flash cache active | same (86 pass / 0 fail with `--all`); `.data.amo` AMO init fixed for no-PSRAM startup |
 | `mux.py --test` | WeAct 19/19 (dynamic PTYs, SHM, keyboard/kill, `free` arena frames) | WeAct 19/19 |
 | `test-shell.py` | WeAct 46/46 (shell/FAT32, `vtest`, `shm_cpp`, `shx`, 14 shared-library app tests; `--mat` optional) | WeAct 46/46 |
 
-The self-test's C++ group (2 checks per app): `exec cppdemo-arm.elf` /
-`cppeh-arm.elf`, then `wait`; the app returns the number of its failed checks,
-so exit 0 is a pass.
+The full self-test's C++ group (2 checks per app; not run by the lean boot
+of these boards): `exec cppdemo-arm.elf` / `cppeh-arm.elf`, then `wait`; the
+app returns the number of its failed checks, so exit 0 is a pass.
 
 **Upstream PSRAM board, 18 December 2026** (`--all`, 52 apps and 34 libraries): ARM root
 285 pass / 0 fail; RISC-V root 279 pass / 0 fail / 2 skipped. Both include
@@ -514,7 +517,7 @@ library: they need parts of libstdc++ that are not exported.
 | program support | on the app side, libunix (`crt0`: `main (argc, argv)`) |
 | process memory | streamed flash cache: code in the app-store extent, globals in 24 KB SRAM, heap + stack in the shared SRAM arena (pools 160/128 KB Pico 2 ARM/RV; 160/120 KB WeAct); sizes from `UNIX_APP_NEEDS` or defaults (8/4/2 KB Pico 2; 12/6/3 KB WeAct) |
 | app code | normal cached path: streamed to the flash app store (`pico2` 1 MB at `0x10300000`, `weact-rp2350` 12 MB at `0x10400000`), SCL patch 0007; globals in the 24 KB SRAM cache region. The only code mode: no RAM loader, no paging, no overlays |
-| file limit | cache path measures exact streamed layout (seeded `.elf` ≤ app-store size: 1 MB `pico2` / 12 MB `weact-rp2350`; `.lib` ≤1 MB) and requires heap + stack in the pool; pushed files ≤128 KB (`xfer.py`) |
+| file limit | cache path measures exact streamed layout (seeded `.elf` ≤ app-store size: 1 MB `pico2` / 12 MB `weact-rp2350`; `.lib` ≤1 MB) and requires heap + stack in the pool; pushed files ≤ the smaller root pool (128 KB `pico2`, 120 KB WeAct; `xfer.py`) |
 | libgcc soft float for RISC-V | in the app (`-lgcc` with `-r`), so one `.ELF` runs on both roots |
 | C++ runtime for ARM guests | in `arm_sup` on Core 1, with the same names as the ARM root's OS |
 | C++ runtime for RISC-V apps | in the RISC-V root's OS (native) and in `rv_sup` (guests); `rv_sup`'s libsupc++ and unwinder in flash at `0x102F0000`, its core in 8 KB of SRAM |
@@ -523,8 +526,6 @@ library: they need parts of libstdc++ that are not exported.
 
 # 16. Not done
 
-- **A growing heap for guests:** a guest's heap stays at its starting
-  size (`elf_combinations.md` 9.11).
 - **A sorted frame-table lookup in `rv_sup`:** throws in RISC-V guests
   search linearly (9.11).
 - **Smaller RISC-V files:** libgcc's soft float built without relaxation

@@ -56,7 +56,7 @@ converted to uppercase defines in `<build>/gen/os_config.h` and decimal
 | `board.led_pin` | `25` | `25` | Status LED GPIO (0..47) |
 | `sram.frames_kb` | `64` | `64` | Nominal 4 KB frames in the SRAM arena (multiple of 4) |
 | `sram.frames_min_kb` | `64` | `64` | TLB floor in the shared arena (multiple of 4, 32..frames_kb) |
-| `sram.max_procs` | `3` | `5` | Concurrent process slots |
+| `sram.max_procs` | `3` | `5` | Optional cap on processes at once (0 = no cap; bound `MAX_PROC_SLOTS` 16) |
 | `sram.default_stack_kb` | `8` | `12` | Default app main stack (1..64) |
 | `sram.thread_stack_kb` | `2` | `3` | Default second-thread stack (1..64) |
 | `sram.uos_threads_per_proc` | `1` | `2` | Extra µOS++ API threads allowed (ARM APIs) |
@@ -65,7 +65,7 @@ converted to uppercase defines in `<build>/gen/os_config.h` and decimal
 | `sram.sram_pool_kb_riscv` | `128` | `120` | RISC-V root SRAM process pool |
 | `sram.l2_tables` | `48` | `48` | SRAM 2 KB page tables (48 × 2 KB = 96 KB; includes per-space L1/VMA) |
 | `sram.vram_window_mb` | `32` | `32` | Virtual VRAM window (≤ `l2_tables`, 2..256) |
-| `guest.guest_max_tasks` | `3` | `5` | Guest mailbox task slots (≥ max_procs; ≤ 11) |
+| `guest.guest_max_tasks` | `3` | `5` | Guest mailbox task slots (1..11) |
 | `psram.app_area_base` | `"0x11080000"` | same | PSRAM app area key; validated, unused (`PICO2_NO_PSRAM=1`) |
 | `psram.app_area_kb` | `512` | same | PSRAM app area size; unused |
 | `psram.app_area_align` | `32` | same | alignment (power-of-two ≥8); unused |
@@ -87,26 +87,25 @@ converted to uppercase defines in `<build>/gen/os_config.h` and decimal
   `sram_pool_kb_riscv` on RISC-V.
 - Computed `VRAM_WINDOW_SIZE = VRAM_WINDOW_MB * 1024 * 1024`.
 - `kArenaBytes = (frames_kb + sram_pool_kb) * 1024` is the `s_sram` arena.
-- Computed `CFG_TLB_MAX_THREAD_BINDS = max_procs * (2 +
-  uos_threads_per_proc)` (must be ≤64; `pico2` = 9, WeAct = 20); written to
+- Computed `CFG_TLB_MAX_THREAD_BINDS = max_proc_slots (16) * (2 +
+  uos_threads_per_proc)` (must be ≤64; `pico2` = 48, WeAct = 64); written to
   `gen/os_config.h` as `TLB_MAX_THREAD_BINDS` and passed as a compile
   definition.
-- Computed `CFG_DL_EXIDX_MAX = max(16, 4 * max_procs)` (`pico2` = 16,
-  WeAct = 20); this one is passed by `CMakeLists.txt` as the compile
+- Computed `CFG_DL_EXIDX_MAX = max(16, 4 * max_proc_slots)` (64 on both
+  profiles); this one is passed by `CMakeLists.txt` as the compile
   definition `DL_EXIDX_MAX` (it is not written into `gen/os_config.h`).
 - PSRAM-derived values retained for schema compatibility and written to
   `gen/os_config.h`: `PSRAM_HEAP_BASE`, `PSRAM_HEAP_ROOT_KB` (0 on RISC-V),
   `TLB_PSRAM_SWAP_OFF`; `SRAM_POOL_KB` and `VRAM_WINDOW_SIZE` are also
   generated defines.
-- Checks: pins 0..47; `max_procs ≥1`; `guest_max_tasks` 1..11 and
-  ≥`max_procs`; `l2_tables` 1..256; `vram_window_mb ≤ l2_tables` and
+- Checks: pins 0..47; `max_procs` 0..16; `guest_max_tasks` 1..11; `l2_tables` 1..256; `vram_window_mb ≤ l2_tables` and
   2..256; `frames_kb`/`frames_min_kb` multiple of 4 (min ≤ frames);
   stacks 1..64 KB; thread-bind
   product ≤64; each pool multiple of 4 KB and ≥
   `default_stack_kb + default_heap_kb + thread_stack_kb`;
   PSRAM app-area/window alignment and ranges; `flash_base`/app-store 4 KB
-  alignment and store inside flash; cache booleans 0/1; cache-globals
-  multiple of 4 KB and ≥4 KB if app cache is on without PSRAM.
+  alignment and store inside flash; `flash_data_files` 0/1; cache-globals
+  multiple of 4 KB and ≥4 KB without PSRAM.
 - Linker asserts (`tests/rp2350-unix-lite/unix.ld` and
   `tests/rp2350-unix-mixt/root-rv/unix_rv.ld`):
   - kernel image end ≤ `app_store_base`;
@@ -227,7 +226,7 @@ ISA flags:
   `scripts/format-sdcard.sh /dev/sdX [swap_mib=1024]`, swap 16..1024 MiB).
 - **Process slots / guests:** `max_procs` = 3 pico2 / 5 WeAct; guest mailbox
   `tasks[GUEST_MAX_TASKS]` matches slots; one guest task per slot index;
-  process descriptor ~0.9 KB each, from the pool; `DL_EXIDX_MAX` = max(16,4×slots).
+  process descriptor ~0.9 KB each, from the pool; `DL_EXIDX_MAX` = 4 × `MAX_PROC_SLOTS` = 64.
 
 ## 6. Seeded files (`APPS=all`, 64 files; `--all` adds `bigcpp` and its 3 libraries per ISA: 72)
 
@@ -339,14 +338,13 @@ reconfigure. `build/.flashed` stores `<profile> <root> <sha256>`.
 - **Flash pico2 (4 MB):** kernel image at `0x10000000` (~0.94/1.01 MB),
   `rv_sup_xip` 64 KB slot `0x102F0000`, 1 MB app store `0x10300000`–`0x103FFFFF`
   with two 16 KB directory copies at its start, extents for streamed
-  `FK_APP`/`FK_LIBSHARE`/`FK_LIBUNIT` entries and raw `.lib` copies
+  `FK_APP`/`FK_LIBSHARE` entries and raw `.lib` copies
   (`FK_LIBFILE`), and the last 4 KB sector as scratch.
   `flash_data_files=0` (`flash put`/data APIs disabled);
-  cached globals live in the 24 KB SRAM cache region; the loader keeps a
-  16 KB transient pool reserve while loading libraries.
+  cached globals live in the 24 KB SRAM cache region.
 - **Flash weact (16 MB):** kernel ends `0x100f1950`/`0x10102d78`, same
   `0x102F0000` `rv_sup_xip`, 12 MB app store `0x10400000`–`0x10FFFFFF` for
-  `FK_APP`, `FK_LIBUNIT`, `FK_LIBSHARE`, `FK_LIBFILE`, `FK_DATA`; cached
+  `FK_APP`, `FK_LIBSHARE`, `FK_LIBFILE`, `FK_DATA`; cached
   code runs XIP, globals in 24 KB SRAM cache region; `flash put` data files
   enabled.
 - **SD Partition 1:** FAT32 (`RP2350DATA`) contains seeded files, logs,

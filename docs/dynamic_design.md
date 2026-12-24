@@ -7,7 +7,7 @@ date: "22 December 2026"
 > **Pico 2 / WeAct port note:** This design/reference document was
 > imported from the upstream PSRAM dyn-share-stream_reloc tree. In this
 > repository the active profiles are no-PSRAM Pico 2 (4 MB flash) and
-> WeAct RP2350B (16 MB flash); see [`README-PICO2.md`](README-PICO2.md)
+> WeAct RP2350B (16 MB flash); see [`README-PICO2.md`](../README-PICO2.md)
 > and `docs/code_organization_and_build.md` for current profile values
 > (48 SRAM L2 tables/96 KB, 32 MB window, 24 KB SRAM cache globals,
 > streamed flash app cache on both, 4 MB fixed shared-VA window at
@@ -66,7 +66,7 @@ the decisions that were open at the time.
 | The µOS++ free store is one region (`first_fit_top`, `_Heap_Begin`–`_Heap_Limit`) | a growing OS heap needs a memory resource that takes more regions (µOS++ allows replacing the default resource) | `startup.cpp`, `rp2350_uos_smp.cpp` |
 | The boot order: the port's constructor sets up the free store; `main` sets up the frames and the pool | a single SRAM manager must exist before the free store, i.e. in that first constructor | `rp2350_uos_smp.cpp` |
 
-## 2.1 SRAM today (`pico2` ARM root, `--all` 64-seed image)
+## 2.1 SRAM today (`pico2` ARM root)
 
 | Part | Size | Fixed by |
 |---|---:|---|
@@ -74,12 +74,12 @@ the decisions that were open at the time.
 | `s_sram` storage (TLB/pool arena) | 224 KB = 56 × 4 KB frames when the pool is empty | `frames_min_kb = 64` + `sram_pool_kb_arm = 160` = 224 KB |
 | SRAM cache globals (`s_sram_cdata_storage`) | 24 KB (`0x2003F000`–`0x20045000`) | `flash_cache_globals_kb = 24`; active on both profiles |
 | other `.bss` before `s_procs` (shared exidx regs, guest-proxy stack 4 KB, scan tables) | 7,024 B | source |
-| `s_procs` (process table) | 64 B: 16 pointers; each descriptor (872 B) comes from the SRAM pool on admission (L1/VMA/L2 tables come from the shared 48-table SRAM pool, not PSRAM) | `max_procs` |
-| other `.bss` after `s_procs` (96 KB SRAM page-table pool `g_l2_sram`, 32 KB swap bitmap, Core 1/guest stacks, `tlb_g`, cache/store/loader state) | 155,040 B | source, 48 SRAM tables, `TLB_MAX_SWAP_SLOTS = 262144` (1 GB) |
-| µOS++ heap | 32 KB (`0x2006daa8`–`0x20075aa8`) | `unix.ld` |
-| boot stack | 8 KB (`0x20075aa8`–`0x20077af0`) | `unix.ld` |
+| `s_procs` (process table) | 64 B: 16 pointers; each descriptor (872 B) comes from the SRAM pool on admission (L1/VMA/L2 tables come from the shared 48-table SRAM pool, not PSRAM) | `MAX_PROC_SLOTS` (16) |
+| other `.bss` after `s_procs` (96 KB SRAM page-table pool `g_l2_sram`, 32 KB swap bitmap, Core 1/guest stacks, `tlb_g`, cache/store/loader state) | 159,548 B (to `__bss_end__` `0x2006daec`) | source, 48 SRAM tables, `TLB_MAX_SWAP_SLOTS = 262144` (1 GB) |
+| µOS++ heap | 32 KB (`0x2006daf0`–`0x20075af0`) | `unix.ld` |
+| boot stack | 8 KB (`0x20075af0`–`0x20077af0`) | `unix.ld` |
 | spare to `rv_sup` slot | 17,680 B (`0x20077af0`–`0x2007C000`) | link assertion / `unix.ld` |
-| top reserve: `rv_sup` 8 KB slot (uses 5,788 B) at `0x2007C000`, 4 KB gap, mailbox 1 KB at `0x2007F000`, guest stack 3 KB | 16 KB (to `0x20080000`) | `rv_sup.ld`, `unix.ld`, `rv_bridge.h` |
+| top reserve: `rv_sup` 8 KB slot (uses 5,712 B) at `0x2007C000`, 4 KB gap, mailbox 1 KB at `0x2007F000`, guest stack 3 KB | 16 KB (to `0x20080000`) | `rv_sup.ld`, `unix.ld`, `rv_bridge.h` |
 
 The 32 KB swap bitmap (1 bit per 4 KB slot, 1 GB max) stays in SRAM on the
 no-PSRAM profiles. On `weact-rp2350` the ARM root has the same 224 KB `s_sram` storage (56 frames)
@@ -90,7 +90,7 @@ spare (`__StackTop` `0x20077b88`); its ARM descriptors are 896 B because
 184 KB on WeAct (46 frames; pool 120 KB), the same 24 KB cache and 48 SRAM
 page tables; µOS++ heap available above `.bss` is 54,096 B on `pico2`
 (`_Heap_Begin` `0x2006ccb0` to `arm_sup` reserve `0x2007a000`; link asserts
-≥ 46 KB) and 62,160 B on WeAct. `arm_sup` is 19,140 B `pico2` / 19,148 B
+≥ 46 KB) and 62,160 B on WeAct. `arm_sup` is 19,064 B `pico2` / 19,072 B
 WeAct in its 20 KB slot `0x2007A000`; `rv_sup_xip` is 33,864 B in a 64 KB
 slot at `0x102F0000`.
 
@@ -139,12 +139,12 @@ hardware or protocol.
 | SRAM cache globals | 24 KB fixed storage on both profiles | P | `flash_cache_globals_kb` | bounded by `flash_cache_globals_kb` |
 | SRAM page-table pool | 48 × 2 KB = 96 KB (`g_l2_sram`), 32 tables cover the 32 MB window | P | `TLB_SRAM_L2_TABLES` | limited by `L2_TABLES` |
 | PSRAM | none (`PICO2_NO_PSRAM=1`); upstream: 512 K L2 / 512 K app area / 6×64 K lib windows / 1 M heap / swap | P | `os_config*.json` | disabled; upstream analysis (§5.2) |
-| processes | 3 (`pico2`) / 5 (WeAct); 6 upstream | C | `s_procs[kMaxProcs]` | yes (§5.3) |
+| processes | 3 (`pico2`) / 5 (WeAct) admission cap; 16 descriptor slots; upstream dynamic | C | `kProcAdmitCap`, `s_procs[kMaxProcSlots]` | yes (§5.3) |
 | guest tasks (mailbox) | 3 / 5 matching `max_procs`, at most 11 (1 KB mailbox) | C, X | `guest_bridge.h` | yes, with a mailbox in pool memory (§5.7) |
 | address spaces | 16 (`TLB_MAX_SPACES`) | C | `tlb_smmu.h` | yes: software ASIDs (§5.3) |
 | app terminals (PTYs) | 8 (`kMaxAppTtys`) | C | `main.cpp`, `mux.py` | yes: the channel is a byte (§5.3) |
-| threads per process | 3 on `pico2` / 4 on WeAct (`2 + uos_threads_per_proc`, 1 / 2) | A | `proc_slot_t` | yes (§5.4) |
-| thread binds in the TLB | `max_procs × kMaxThreadsPerProc` (9 / 20) | C | ports | yes (§5.4) |
+| threads per process | ARM root: 3 on `pico2` / 4 on WeAct (`2 + uos_threads_per_proc`, 1 / 2); RISC-V root: 2 | A | `proc_slot_t` | yes (§5.4) |
+| thread binds in the TLB | `max_proc_slots × (2 + uos_threads_per_proc)` (48 / 64) | C | ports | yes (§5.4) |
 | libraries per app / files looked at | 16 / dynamic (`kMaxLibs`, `LIB_HDR_MAX`) | A | `main.cpp` | yes (§5.4) |
 | unwind tables per process (RISC-V) | dynamic list from the process heap (was 18) | A | `proc_slot_t::eh` | yes (§5.4, implemented) |
 | heap regions a heap may grow by | 7 (`kHeapGrowRegions`) | A | `xheap[]` | yes (§5.4) |
@@ -153,16 +153,16 @@ hardware or protocol.
 | L1 table per space | 256 entries, 1.5 KB payload in a 2 KB table, on demand | A | `tlb_space_t` | on demand (§5.5) |
 | frames | shared arena: 56/48 `pico2`, 56/46 WeAct; floor 64 KB (16 frames); max `TLB_MAX_FRAMES` = 512 | C | `TLB_MAX_FRAMES` | borrowed from arena (§5.1) |
 | swap bitmap | 32 KB SRAM fixed array for 1 GB max (`TLB_MAX_SWAP_SLOTS = 262144`); word count trims logically | P | `g_swap_bitmap` | fixed capacity; optional SD partition (§5.6) |
-| SHM regions | 16 × 1 MB at `0x61F00000` | C | `posix.h` | yes (§5.5) |
+| SHM regions | 16 segments (`TLB_MAX_SHM`) in the 1 MB region at `0x61F00000` | C | `posix.h` | yes (§5.5) |
 | fixed shared-VA library window | 4 MB at `0x61B00000`–`0x61EFFFFF` | P | `posix.h` | reserved; per-unit ranges allocated (§8) |
-| pool / block tables | `kPoolBlocks` = 96 | C | `blk_t` arrays | yes (§5.1) |
+| pool / block tables | `kPoolBlocks` = 184 (`kMaxProcSlots × (4 + kHeapGrowRegions) + 8`) | C | `blk_t` arrays | yes (§5.1) |
 | cache app entries | 48 (`kMaxCachedApps`) | C | `s_cdata_v` | yes (§5.2) |
-| flash app store directory | 253 usable entries (two 16 KB copies: superblock + 64 B entries, last sector scratch) | C | store layout | could grow by chaining; low priority |
+| flash app store directory | 255 usable entries (two 16 KB copies: superblock + 64 B entries, last sector scratch) | C | store layout | could grow by chaining; low priority |
 | main stack | `pico2` 8 KB / WeAct 12 KB default, `UNIX_APP_NEEDS`, cap 64 KB | S | loader | learned (§5.8) |
 | heap | `pico2` 4 KB / WeAct 6 KB default; native grows (up to 7 regions), guest grows via RPC up to 4 regions | S | loader, `rv_rt.c`, `arm_rt.c` | learned + growing guests (§5.7, §5.8) |
 | thread stack | `pico2` 2 KB / WeAct 3 KB default | S | loader | learned / separate pool block |
 | input ring | 64 B per process | S | `rx_buf` | could be a pool block; low priority |
-| `rv_sup` / `arm_sup` SRAM | 8 KB at `0x2007C000` (uses 5,788 B) / 20 KB at `0x2007A000` (19,140 B `pico2`, 19,148 B WeAct) | X | linked there | no: the guest core runs it at that address |
+| `rv_sup` / `arm_sup` SRAM | 8 KB at `0x2007C000` (uses 5,712 B) / 20 KB at `0x2007A000` (19,064 B `pico2`, 19,072 B WeAct) | X | linked there | no: the guest core runs it at that address |
 | mailbox, guest stack | `0x2007F000`, stack top `0x20080000` | X | `guest_bridge.h` | the base stays; its contents can point to pool memory |
 | VRAM window | 32 MB per space (`0x60000000`–`0x61FFFFFF`); upstream 256 MB | X | the design of the soft MMU | no |
 | SRAM, flash, 2 cores | 520 KB, 4 MB (`pico2`) / 16 MB (WeAct) | X | hardware | no |
@@ -275,8 +275,8 @@ process and costs nothing to an app that does not use it. The loader's
   link).*
 
 *Left as they are, because another side uses the same size: threads per
-process and their binds (the guests' mailbox and the TLB port's table,
-sized by the build from `max_procs`), libraries in one app's group
+process and their binds (the guests' mailbox, sized from `guest_max_tasks`,
+and the TLB port's table, sized by the build from `MAX_PROC_SLOTS`), libraries in one app's group
 (`LIB_HDR_MAX` = `scl::reloc`'s `MAX_SET`, the guests' library header),
 heap regions (the guest runtimes' `RT_HEAP_RGNS`), the command line
 (`unix_args_t`, the app ABI). A process-table entry went from 964 to
@@ -444,7 +444,7 @@ regions from the pool. A second thread's stack is a separate pool block,
 taken at `thread_create`. Code is always in flash. Upstream PSRAM put globals + first heap + main stack in the
 pool and code in the PSRAM app area or flash.
 
-The apps of `--all` (64 seeded files), read from their files:
+The default seeded apps (`APPS=all`, 64 files), read from their files:
 
 | | Value (current defaults) |
 |---|---|

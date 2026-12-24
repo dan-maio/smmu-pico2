@@ -1,11 +1,11 @@
 ---
-title: "Built-in RISC-V PIC test apps"
+title: "Built-in RISC-V test apps"
 subtitle: "Hazard3 versions of the hello, VMEM, SMP, SHM, headless and keyboard apps"
 date: "21 December 2026"
 ---
 
 
-# Built-in RISC-V PIC test apps
+# Built-in RISC-V test apps
 
 ## What this folder contains
 

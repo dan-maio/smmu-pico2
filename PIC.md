@@ -174,7 +174,7 @@ app that uses an ordinary library gets a linked copy in its own `FK_APP`
 flash extent (and its globals in the app's 24 KB SRAM cache block). On the
 upstream PSRAM build, a library used in all six slots can have six
 `FK_LIBUNIT` copies, each with its own code and export table. The default
-seed set is 64 files (current no-PSRAM, `--all`), or 92 files (58 apps +
+seed set is 64 files (current no-PSRAM; 72 with `--all`, which adds `bigcpp`), or 92 files (58 apps +
 34 libraries, upstream PSRAM); it fits the store, but duplication is real
 and grows with app/slot count and large libraries. (`libc-arm.lib` alone is
 215,408 B = 210 KB as a file, about 122 KB of code and about 5 KB of
@@ -195,7 +195,7 @@ globals.)
 | libraries merged per app | 15 (`kMaxLibs` 16 incl. app) | One `scl::reloc` module set |
 | `kMaxLibs` / `MAX_SET` | 16 | A single app links at most this many library modules |
 | `MAX_SECTIONS` in `scl::reloc` | 64 | C++ sections are merged by `app_elf.ld`; new GOT-related sections must respect this |
-| `DL_EXIDX_MAX` | `4 × max_procs`, at least 16 | Registered ARM unwind tables; shared code changes the ownership/refcount model |
+| `DL_EXIDX_MAX` | `4 × max_proc_slots` (64), at least 16 | Registered ARM unwind tables; shared code changes the ownership/refcount model |
 | `LIB_HDR_MAX` / `guest_bridge.h` | 16; task slot 80 B | Guest mailbox and header changes must keep both roots' layouts identical |
 
 # 3. Platform constraints: no hardware remapping
@@ -1027,7 +1027,7 @@ data.
    addresses are fixed in shared flash, so a shared exidx table can be
    registered once globally for the shared code range (with lifetime
    tied to the global code entry) rather than once per slot. Current
-   `DL_EXIDX_MAX = 4 × max_procs` and `dl_exidx_register/unregister` are
+   `DL_EXIDX_MAX = 4 × max_proc_slots` and `dl_exidx_register/unregister` are
    per-unit/per-slot; shared code needs shared registration or
    refcounted registration, and `lib_hdr_t` guest ranges must identify
    the shared code range. If per-slot extab is chosen, each slot needs its
@@ -1780,7 +1780,7 @@ on every writable-data access, not a lack of page-table functionality.
 ## 8.8 Implemented in this tree
 
 The technique above is implemented in this copy
-(`/home/dan/Downloads/PICO2/mmu-pico2`, branch `dyn-code-share-reloc`,
+(`/home/dan/Downloads/PICO2/mmu-pico2`, first on branch `dyn-code-share-reloc`, now on `code-in-flash`,
 no-PSRAM `pico2` and `weact-rp2350` profiles) on top of the dyn branch:
 
 - **SMMU fixed-VA window:** `tlb_smmu/include/tlb_smmu/posix.h` defines
@@ -1833,10 +1833,12 @@ no-PSRAM `pico2` and `weact-rp2350` profiles) on top of the dyn branch:
   carries the marker and exports `shc_sum`, `shc_bump`, `shc_addr`;
   `libs/shx.c` checks the fixed address and fresh state.
   `libs/libcppsh/src/widget.cpp` carries the same marker for the C++
-  constructor/vtable/new fixture (`sh-cppsh-{arm,riscv}.elf`); the
-  self-test and `test-shell.py` also spawn two different apps together on
-  the same `shc` entry (`cb` + `shx` for each ISA). The boot
-  self-test runs `shx-arm.elf`/`shx-riscv.elf` and `sb`/`cb` (mixed
+  constructor/vtable/new fixture (`sh-cppsh-{arm,riscv}.elf`);
+  `test-shell.py` also spawns two different apps together on
+  the same `shc` entry (`cb` + `shx` for each ISA). The full boot
+  self-test of `main.cpp` (not run by the lean `PICO2_NO_PSRAM` boot of
+  these boards, which runs only `bigcpp` and `exec -l`) runs
+  `shx-arm.elf`/`shx-riscv.elf` and `sb`/`cb` (mixed
   legacy + fixed-VA and per-app + fixed-VA), checks that `shc` has one
   global entry per ISA with a valid fixed VA and that apps using only
   fixed-VA units cache globally, and maps one shared unit in two fresh
@@ -1963,7 +1965,7 @@ A staged plan minimises risk and produces useful go/no-go evidence:
     run two slots on both roots and measure accesses/guest cost. Use this
     only to validate cold/state-light viability; do not move libc/hot
     libraries onto this path without measurements. **Implemented in
-    this `-share` copy with the `.unix_share` marker, `FK_LIBSHARE`
+    this tree with the `.unix_share` marker, `FK_LIBSHARE`
     global store entry, fixed-VA mapping and tests; see 8.8 (host/build
     and board functional tests verified; trap timing still to be
     measured).**
@@ -1979,7 +1981,7 @@ the current per-slot units. For the SMMU-aliased variant also measure
 native trap cost, guest RPC cost, page-in/swap and SRAM-frame pressure.
 Test the ARM and RISC-V versions for their own chosen PIC/legacy flavors.
 The analysis itself made no runtime changes and ran only host toolchain
-checks; board functional tests for the implemented `-share` copy are noted in
+checks; board functional tests for this tree's implementation are noted in
 §8.8.
 
 # 11. Decision summary

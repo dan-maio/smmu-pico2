@@ -27,11 +27,11 @@ Keeping generation and validation in scripts avoids duplicating constants and fl
 
 ## How to use it
 
-Run `python3 docs/figures/make-figures.py` (and the workflow scripts when
-present) or simply run `sh docs/build-pdf.sh`, which regenerates figures
-before rendering PDFs. Update the text/coordinates in the script when the
+Run `python3 docs/figures/make-figures.py` and `python3 docs/figures/make-app-workflow.py`;
+`sh docs/build-pdf.sh` runs only `make-figures.py` (and the Graphviz
+diagrams) before rendering PDFs. Update the text/coordinates in the script when the
 layout changes, then inspect the regenerated SVG and PDF. No third-party
-Python packages are required; diagrams using Graphviz are rendered separately
-by the PDF script. Run the scripts directly or let `docs/build-pdf.sh` run them before Pandoc; after changing a layout, inspect the regenerated SVG and PDF pages rather than editing SVG files manually.
+Python packages are required; `make-figures.py` also renders this folder's
+Graphviz `*.dot` files with `dot -Tsvg`. Run the scripts directly (`docs/build-pdf.sh` runs only `make-figures.py` before Pandoc); after changing a layout, inspect the regenerated SVG and PDF pages rather than editing SVG files manually.
 
 Edit the source of truth (JSON, script or Markdown), regenerate through the normal build/PDF/script command, and verify the generated output and affected tests rather than patching generated files. Commit source changes together with regenerated artifacts that are tracked.

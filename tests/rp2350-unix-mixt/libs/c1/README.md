@@ -17,7 +17,7 @@ The current implementation files in this folder are `c1.c`, `c1.h`. The fixture 
 
 The loader and library fixtures are intentionally split into small libraries so
 relocations, initialization order, shared data, imports from main and C++
-runtime features can be tested independently. Cross-library calls and data must run with each library's own GOT/base context; `c1`/`c2` are built as an interdependent pair so relocation and trampoline bugs are exposed together.
+runtime features can be tested independently. Cross-library calls and data must resolve to the right library; `c1`/`c2` are built as an interdependent pair so relocation and trampoline bugs are exposed together.
 
 Dynamic library support spans symbol resolution, per-slot versus shared/fixed-VA placement, relocations, constructors and cleanup. Small libraries with targeted dependencies make each rule independently testable and expose cross-library trampoline or state-isolation bugs early.
 

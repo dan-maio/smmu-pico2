@@ -17,7 +17,7 @@ date: "21 December 2026"
   over UART.
 - `term.py` — plain interactive serial terminal with exclusive port access. The Python tools are the host-side eyes and hands of the board: they frame/parse mux output, open PTYs, transfer FAT files with CRC checks, and run deterministic shell/mux test sequences over UART0.
 
-The current implementation files in this folder are `mux.py`, `term.py`, `test-shell.py`, `xfer.py`. The files here form part of the kernel, portable test harness, app runtime, supervisor or board-automation layer and are built by CMake/Makefiles or the host compiler for the selected target/profile. Headers and mailbox/ABI definitions are shared across separately compiled ARM and RISC-V components, while host-only helpers obey the Linux shim rules.
+The current implementation files in this folder are `elf-app.mk`, `mux.py`, `term.py`, `test-shell.py`, `xfer.py` (`elf-app.mk`: the shared flags/rules of the standalone app Makefiles in the subfolders). The files here form part of the kernel, portable test harness, app runtime, supervisor or board-automation layer and are built by CMake/Makefiles or the host compiler for the selected target/profile. Headers and mailbox/ABI definitions are shared across separately compiled ARM and RISC-V components, while host-only helpers obey the Linux shim rules.
 
 ## Why it exists
 

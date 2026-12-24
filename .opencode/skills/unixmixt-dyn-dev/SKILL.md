@@ -14,7 +14,7 @@ description: "Work safely in RP2350-UnixMixt dyn for the no-PSRAM pico2 and weac
 # UnixMixt Dyn Development
 
 Repository: `/home/dan/Downloads/PICO2/mmu-pico2`
-(branch `dyn-code-share-reloc`). For apps/libraries also load
+(branch `code-in-flash`). For apps/libraries also load
 `unixmixt-portable-app`; for docs/counts/PDFs/tests load
 `unixmixt-docs-and-tests`.
 
@@ -78,7 +78,7 @@ sections; use their *as implemented* / *Implemented* notes.
   `flash_data_files=0`,
   `flash_cache_globals_kb=24`; 3 processes / 3 guest tasks; defaults
   8 KB stack / 4 KB heap / 2 KB thread stack; `uos_threads_per_proc=1`;
-  configured pools 160 KB ARM / 128 KB RISC-V ; arena 160 KB ARM / 128 KB RV
+  configured pools 160 KB ARM / 128 KB RISC-V ; arena 224 KB ARM / 192 KB RV
   (56/48 × 4 KB frames idle), TLB floor 64 KB (16 frames); 48 page tables
   = 96 KB; 32 MB VRAM window; fixed shared-VA data window 4 MB
   `0x61B00000`–`0x61EFFFFF`; SHM at `0x61F00000` (1 MB); image ends ARM
@@ -88,7 +88,7 @@ sections; use their *as implemented* / *Implemented* notes.
   `flash_data_files=1`,
   `flash_cache_globals_kb=24`; 5 processes / 5 guest tasks; defaults
   12/6/3 KB; `uos_threads_per_proc=2`; configured pools 160 KB ARM / 120 KB RISC-V ;
-  arena 160 KB ARM / 120 KB RV (56/46 frames); same 48 tables/32 MB window;
+  arena 224 KB ARM / 184 KB RV (56/46 frames); same 48 tables/32 MB window;
   image ends ARM `0x100f1950`, RV `0x10102d78`; ARM spare 17,528 B; RV heap
   62,160 B.
 - **No hardware MMU:** `libtlb_smmu` traps the 32 MB window
@@ -100,9 +100,9 @@ sections; use their *as implemented* / *Implemented* notes.
   keeps floor `frames_min_kb` 64 KB and lends the rest to the pool; cached
   apps use a pool block for heap + stack; code is only in flash. No PSRAM heap/app area; PSRAM keys
   in JSON are validation-only and unused (`PICO2_NO_PSRAM=1`).
-- **Guest supervisors/mailbox:** `rv_sup.bin` 5,788 B at `0x2007C000` +
+- **Guest supervisors/mailbox:** `rv_sup.bin` 5,712 B at `0x2007C000` +
   `rv_sup_xip.bin` 33,864 B at `0x102F0000` (ARM roots); `arm_sup.bin`
-  ~19 KB (19,140 B `pico2` / 19,148 B WeAct) at `0x2007A000` (20 KB slot);
+  ~19 KB (19,064 B `pico2` / 19,072 B WeAct) at `0x2007A000` (20 KB slot);
   mailbox `0x2007F000` (1 KB), stack top `0x20080000`, ARM RAM ends
   `0x2007C000`, RISC-V RAM ends `0x2007A000`.
 - **Code only in flash:** no RAM loader, no code paging, no overlays; big
@@ -116,8 +116,8 @@ sections; use their *as implemented* / *Implemented* notes.
   allocations from `0x61B01000`), raw `.lib` files cache as `FK_LIBFILE`.
   Without the store `exec` refuses the app. Cached app globals in 24 KB region, heap + stack in pool.
 - **App store/limits:** two 16 KB directory copies (253 usable entries,
-  CRC superblocks), 4 KB extents, max 48 cached app entries; one cached
-  instance per app; second exec falls back to normal loader; data files
+  CRC superblocks), 4 KB extents, max 48 cached app entries; a running
+  copy is never shared: a second instance gets its own entry (no RAM loader); data files
   `FK_DATA` enabled on WeAct only (`flash put`, `sys_flash_map/mmap/mmap_rw`
   return NULL on `pico2`). Flash writes run from SRAM
   (`flash_rp2350.cpp` `.data.ramfunc`), park Core 1 per XIP-off sector;
@@ -125,20 +125,20 @@ sections; use their *as implemented* / *Implemented* notes.
 - **Dynamic features implemented:** shared SRAM arena frame lending/floor,
   dynamic `atexit` and RISC-V unwind lists, dynamic library-file list/pins,
   `memstat` learning (RAM-only), guest heap growth via RPC, TLB L1/VMA and
-  swap bitmap allocation. Not implemented: unified OS/PSRAM managers,
-  dynamic process table, persistent learned sizes, etc. See
+  swap bitmap allocation, dynamic process admission (descriptors from the
+  SRAM pool, bound `MAX_PROC_SLOTS` 16). Not implemented: unified OS/PSRAM
+  managers, persistent learned sizes, etc. See
   `docs/dynamic_design.md` §5/§10.5; do not assume design sections are code.
 
 ### Loader, guest, C++ runtime
 
 - Apps/libraries are `ET_REL` loaded by patched SCL `scl::reloc`
-  (`load_split_no_init`, `load_split_set_no_init(ext_first)`,
-  `measure_split_set_no_init` / `load_split_set_stream_no_init` for the
-  flash cache); kernel fixed XIP. `MAX_SECTIONS=64`, `MAX_SET=16`
+  (`measure_split_set_no_init` / `load_split_set_stream_no_init`,
+  streamed into the flash cache); kernel fixed XIP. `MAX_SECTIONS=64`, `MAX_SET=16`
   (app + ≤15 libraries). Handle both architectures as data work.
   `scl::static`/`xip-static` are not drop-in substitutes.
 - Guest supervisors are raw binaries at fixed SRAM addresses; mailbox task
-  slot 80 B, max 11 tasks (1 KB mailbox), `guest_max_tasks ≥ max_procs`.
+  slot 80 B, max 11 tasks (1 KB mailbox), `guest_max_tasks` 1..11.
   Keep `rv_bridge.h` and `guest_bridge.h` in sync (static asserts).
 - Guests are cooperative single-task; `sys_thread_create()` returns -1;
   guest syscalls/VRAM traps are synchronous RPCs to Core 0 `guest-proxy`;
@@ -161,8 +161,8 @@ sections; use their *as implemented* / *Implemented* notes.
   XIP-off; `flash_park_core1()` waits for guest supervisor park; do not add
   flash reads during XIP-off.
 - Do not hard-code profile sizes: use selected JSON/generated defines;
-  keep `TLB_MAX_THREAD_BINDS = max_procs × (2 + uos_threads_per_proc) ≤64`,
-  `DL_EXIDX_MAX ≥ max(16,4×max_procs)`, mailbox task cap ≤11, RISC-V heap
+  keep `TLB_MAX_THREAD_BINDS = max_proc_slots (16) × (2 + uos_threads_per_proc) ≤64`,
+  `DL_EXIDX_MAX = max(16,4×max_proc_slots)`, mailbox task cap ≤11, RISC-V heap
   link assert ≥46 KB, image/`rv_sup_xip` below app store.
 - Preserve `lib_hdr_t`, `rv_task_slot_t`, append-only `unix_api_t`, and
   build-id/store key invariants. Flash writes only via store/flash APIs;
@@ -211,10 +211,10 @@ sections; use their *as implemented* / *Implemented* notes.
   `summary.md`, `PIC.md`, `docs/`, `.opencode/`, `docs/figures/`,
   `diagrams/`, `execution_steps_figures/`.
 - Regenerate figures (`python3 docs/figures/make-figures.py`,
-  `make-app-workflow*.py`, Graphviz `diagrams/*.dot`) and tracked
-  `BUILD_AND_TEST_COMMANDS.pdf` when its Markdown changes. Do not commit
-  other generated PDFs; do not run `git diff --check` on binaries.
-- Commit/push on branch `dyn-code-share-reloc` (remote `origin`) when the
+  `make-app-workflow*.py`, Graphviz `diagrams/*.dot`) and the tracked
+  PDF of every Markdown file that changed (`sh docs/build-pdf.sh`); restore
+  the other PDFs; do not run `git diff --check` on binaries.
+- Commit/push on branch `code-in-flash` (remote `origin`) when the
   task changes this repo; preserve unrelated work; do not modify source repo
   `micro-os-tlb-smmu-code-reloc-dyn/`.
 
@@ -241,7 +241,7 @@ make -C tests/rp2350-unix-mixt/host test
 ./shell.sh --cmd "free"
 ```
 
-Board serial: XV-Link/CMSIS-DAP; one program on port; `--mux` has split
+Board serial: Raspberry Pi Debug Probe (CMSIS-DAP, 2e8a:000c); one program on port; `--mux` has split
 screen panes with independent scrollback; focus pane before sending keys;
 `--pty` uses Linux PTYs; close other serial readers. Validated on WeAct:
 `mux.py --test` 19/19, `test-shell.py` 46/46 default on all four profile/root combinations.
@@ -253,8 +253,8 @@ screen panes with independent scrollback; focus pane before sending keys;
 | CMake: compiler not under `xpacks/.bin` | old build folder/missing xpm; `xpm install`, `cmake --fresh --preset ...` |
 | `micro-os-plus-iii is missing` | run `scripts/clone-deps.sh` |
 | kernel link: image runs into app store / RAM overflow / RISC-V heap <46 KB | reduce selected JSON pools/stacks/frames/apps; check `unix.ld`/`unix_rv.ld` asserts |
-| `exec: ... needs N bytes of SRAM ...` | pool/cache-globals full or fragmented; `free`, `ps`, smaller `UNIX_APP_NEEDS`, big data to VRAM; kill apps |
-| `exec: too big ...` | the file exceeds the app store (1 MB/12 MB) |
+| `exec: cannot run '...' from flash: no SRAM pool block` | pool/cache-globals full or fragmented; `free`, `ps`, smaller `UNIX_APP_NEEDS`, big data to VRAM; kill apps |
+| `cache: no extent` / `exec: cannot run '...' from flash: no extent` | no room for its code in the app store (1 MB/12 MB) |
 | flash cache miss hangs/lost keys | flash erase up to ~81 ms; don't type during fill; park guest/Core 1 failure; check flash log |
 | `lib rm` refused | unit/app in use by running process; kill first |
 | guest `Core 1 did not leave scheduler` | native Core 1 thread held interrupts during long SD swap/syscall; check timeouts/locks |

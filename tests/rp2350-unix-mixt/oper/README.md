@@ -27,7 +27,7 @@ Isolated app fixtures let loader, runtime, MMU/swap and SMP features be tested w
 ## How to use it
 
 Build with `make -C tests/rp2350-unix-mixt/oper`. On board execute
-`oper-arm.elf` and `oper-riscv.elf` (guest or native); the shell/self-test
-also runs them. Host builds use the same source via the portability gate. Build with the Makefile or CMake, run both ELFs on the appropriate roots/guests, and use it as a first diagnostic when basic C++ app execution breaks.
+`oper-arm.elf` and `oper-riscv.elf` (guest or native); the boot self-test
+runs them in the PSRAM build only. Host builds use the same source via the portability gate. Build with the Makefile, run both ELFs on the appropriate roots/guests, and use it as a first diagnostic when basic C++ app execution breaks.
 
-Build with the folder Makefile or the image CMake flow, then run via `exec`/`spawn` on the relevant root (and as a guest where applicable), or through `./shell.sh --root arm|riscv --test` with the fixture seeded. After code/runtime changes, rerun the host gate and both board roots; update expected markers/counts only when behavior changes intentionally.
+Build with the folder Makefile (CMake does not build it), put the ELF on the card (`--app`, `--push` or a card reader), then run via `exec`/`spawn` on the relevant root (and as a guest where applicable); `./shell.sh --test` does not run it. After code/runtime changes, rerun the host gate and both board roots; update expected markers/counts only when behavior changes intentionally.

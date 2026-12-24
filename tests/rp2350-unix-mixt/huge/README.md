@@ -20,16 +20,17 @@ The current implementation files in this folder are `Makefile`, `gen.py`, `huge.
 
 It proves the SCL streamed loader can link a large app directly into a flash
 extent/XIP without first copying the whole app into RAM, and exercises the
-loader's scratch/exidx handling for large inputs. It is the stress test for the streamed loader path, scratch/exidx sizing and large binary handling that the normal seed set cannot cover, and the host gate compares it byte-for-byte against the RAM loader.
+loader's scratch/exidx handling for large inputs. It is the stress test for the streamed loader path, scratch/exidx sizing and large binary handling that the normal seed set cannot cover; the host gate runs it as a native Linux app.
 
 Isolated app fixtures let loader, runtime, MMU/swap and SMP features be tested without making the kernel test code huge. Deterministic workloads and generated large fixtures cover both ordinary and edge-case sizes while keeping the test markers stable for automation and documentation.
 
 ## How to use it
 
 `huge-arm.elf` / `huge-riscv.elf` are optional and not part of the default
-64-file `--all` seed; build with `make -C tests/rp2350-unix-mixt/huge` and
-pass with `--app` or push to the card. The host portability gate includes the
-stream-relocation comparison test. Run on board with `exec huge-arm.elf` /
+64-file seed (`APPS=all`) nor of `--all`; build with `make -C tests/rp2350-unix-mixt/huge` and
+pass with `--app` or copy them to the card with a card reader (`--push` is
+capped at the SRAM pool, 128/120 KB). The host portability gate runs the
+native `huge` build. Run on board with `exec huge-arm.elf` /
 `huge-riscv.elf`. Build with the folder Makefile, pass it explicitly with `--app` on board (it is not in the default 64-file seed), and run host tests after loader changes.
 
-Build with the folder Makefile or the image CMake flow, then run via `exec`/`spawn` on the relevant root (and as a guest where applicable), or through `./shell.sh --root arm|riscv --test` with the fixture seeded. After code/runtime changes, rerun the host gate and both board roots; update expected markers/counts only when behavior changes intentionally.
+Build with the folder Makefile (CMake does not build it), put the ELFs on the card (`--app` or a card reader; `--push` is too small for them), then run via `exec`/`spawn` on the relevant root (and as a guest where applicable); `./shell.sh --test` runs them only when `huge-arm.elf` is on the card. After code/runtime changes, rerun the host gate and both board roots; update expected markers/counts only when behavior changes intentionally.

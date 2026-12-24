@@ -121,7 +121,7 @@ B=build/arm/apps
 xpacks/.bin/arm-none-eabi-readelf -h $B/my_app.ELF | grep -E 'Type|Machine'
 xpacks/.bin/arm-none-eabi-readelf -x .unix_needs $B/my_app.ELF
 xpacks/.bin/arm-none-eabi-nm -u $B/my_app.ELF
-xpacks/.bin/arm-none-eabi-nm $B/my_lib.ELF   # T/D/B own exports; locals lowercase
+xpacks/.bin/arm-none-eabi-nm $B/my_lib_arm.LIB   # T/D/B own exports; locals lowercase
 
 # size check: app <= app-store size
 ls -l $B/my_app.ELF

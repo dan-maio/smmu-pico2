@@ -27,10 +27,12 @@ Isolated app fixtures let loader, runtime, MMU/swap and SMP features be tested w
 
 ## How to use it
 
-Build with `make -C tests/rp2350-unix-mixt/big` (or let CMake build the
-built-in copy). Run on the board with `exec big-arm.elf` / `big-riscv.elf`
-(or `spawn`), or through `test-shell.py` and the boot self-test. Regenerate
+Build with `make -C tests/rp2350-unix-mixt/big` (CMake does not build it;
+seed it with `--app` or copy it to the card). Run on the board with
+`exec big-arm.elf` / `big-riscv.elf` (or `spawn`). `test-shell.py` does not
+run it, and the boot self-test's `big` check is in the PSRAM build only (the
+no-PSRAM self-test stops after `bigcpp` and `exec -l`). Regenerate
 `big_gen.c` with `python3 gen.py` only when intentionally changing the test
-shape; keep generated source in sync. Rebuild with the folder Makefile or CMake, run on host and board, and regenerate `big_gen.c` only intentionally; if size/address assumptions change, update the fixture comments and relevant docs.
+shape; keep generated source in sync. Rebuild with the folder Makefile, run on host and board, and regenerate `big_gen.c` only intentionally; if size/address assumptions change, update the fixture comments and relevant docs.
 
-Build with the folder Makefile or the image CMake flow, then run via `exec`/`spawn` on the relevant root (and as a guest where applicable), or through `./shell.sh --root arm|riscv --test` with the fixture seeded. After code/runtime changes, rerun the host gate and both board roots; update expected markers/counts only when behavior changes intentionally.
+Build with the folder Makefile (CMake does not build it), put the ELF on the card (`--app`, `--push` or a card reader), then run via `exec`/`spawn` on the relevant root (and as a guest where applicable); `./shell.sh --test` does not run it. After code/runtime changes, rerun the host gate and both board roots; update expected markers/counts only when behavior changes intentionally.

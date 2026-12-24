@@ -11,7 +11,7 @@ date: "22 December 2026"
 This page explains, in plain words, what is special about an `.ELF` app in
 each of the four cases: an app of one ISA (ARM or RISC-V) on a root of
 the same or the other ISA. It describes the current tree (`/home/dan/Downloads/PICO2/mmu-pico2`, branch
-`dyn-code-share-reloc`). For a step-by-step guide to writing an app, see
+`code-in-flash`). For a step-by-step guide to writing an app, see
 `new_app.md`. For the C++ design, see `cpp_apps_design.md`.
 
 ## 1. The words used here
@@ -150,7 +150,7 @@ is slower. `sys_vread` / `sys_vwrite` (one call per block) help most there.
   store (1 MB; 12 MB on the WeAct), its globals the 24 KB SRAM cache-globals
   region, and heap + main stack the pool's largest free block (160 KB ARM /
   128 KB RISC-V).
-- Built-in/test apps: at most the app store's size. Pushed files: at most 128 KB (`xfer.py`; `rx`/`tx`
+- Built-in/test apps: at most the app store's size. Pushed files: at most 128 KB (120 KB on WeAct; `xfer.py`; `rx`/`tx`
   borrow the pool's largest free block).
 - The main stack is 8 KB (default) unless the app declares another size;
   `mat-arm`/`mat-riscv` declare 16 KB. The second-thread stack is 2 KB
@@ -242,8 +242,8 @@ is slower. `sys_vread` / `sys_vwrite` (one call per block) help most there.
 - **Where the runtime is:** `rv_sup` has two parts.
   - 8 KB of SRAM at `0x2007C000`: the supervisor and the C core (heap,
     exit, errno, atexit; `rv_rt.c`).
-  - libsupc++, libgcc's DWARF unwinder and their own frame tables, 33.8 KB,
-    in flash at `0x102F0000` (`rv_sup_xip.bin`, part of the ARM root's
+  - libsupc++, libgcc's DWARF unwinder and their own frame tables, 33,864 B
+    (33 KB), in flash at `0x102F0000` (`rv_sup_xip.bin`, part of the ARM root's
     image). Core 1 is parked in SRAM while flash is written, as for the
     cached guest apps that already run from flash.
 - **Constructors/destructors:** run by `rv_sup` on Core 1
@@ -256,8 +256,9 @@ is slower. `sys_vread` / `sys_vwrite` (one call per block) help most there.
   on the first throw, which `rv_sup` refuses (a heap of one task would
   hold a table shared by all). An uncaught exception or
   `std::terminate` ends only that task (`[RISC-V guest] fatal: ...`).
-- **Heap:** the slot heap, fixed: what the app declares (4 KB by
-  default on Pico 2). It doesn't grow.
+- **Heap:** the slot heap: what the app declares (4 KB by default on
+  Pico 2); when it is full, `rv_sup` asks Core 0 for another region
+  (`RV_RPC_HEAP_GROW`, up to 4).
 - **OS calls:** `rv_sup`'s table, through the mailbox. Core 0 writes it
   into the app's `__unix_sys` at load (the table's address is the word at
   `0x2007C1FC`), so constructors can already print.
@@ -273,13 +274,14 @@ is slower. `sys_vread` / `sys_vwrite` (one call per block) help most there.
 - **Floating point:** the hardware FPU. `arm_sup` enables it and saves the
   FP registers when it switches tasks.
 - **OS calls:** `arm_sup`'s `g_arm_api` table, through the mailbox.
-- **C++ runtime: in `arm_sup` (tested in QEMU and on the board: the
-  RISC-V root's self-test runs `cppdemo-arm.elf` and `cppeh-arm.elf` as
+- **C++ runtime: in `arm_sup` (tested in QEMU and on the upstream board:
+  the RISC-V root's full self-test runs `cppdemo-arm.elf` and `cppeh-arm.elf` as
   guests).** ARM guests now get the same C++ runtime as native ARM apps,
   but it runs on Core 1, inside `arm_sup` (`arm_sup/arm_rt.c`). A call is
   a plain function call on the same core, not a round trip to Core 0.
   - **Allocation:** `new` / `delete` and `malloc` / `free` on the slot
-    heap (4 KB by default on Pico 2, after its globals in its pool block).
+    heap (4 KB by default on Pico 2; it grows by up to 4 regions through
+    `RV_RPC_HEAP_GROW`).
   - **Global objects:** `atexit` / `__aeabi_atexit` / `__cxa_atexit`, and
     `__cxa_guard_*` for function-local statics. The guards need no lock,
     because Core 1 runs one guest at a time.
@@ -307,8 +309,8 @@ is slower. `sys_vread` / `sys_vwrite` (one call per block) help most there.
   unwind table go through new fields of the mailbox task slot
   (`rv_task_slot_t`, now 80 bytes with the libraries' fields, checked at compile time in both
   `rv_bridge.h` and `guest_bridge.h`).
-- **Memory cost:** `arm_sup.bin` is about 19 KB (19,140 B on `pico2`,
-  19,148 B on WeAct in the current build) in its 20 KB slot at
+- **Memory cost:** `arm_sup.bin` is about 19 KB (19,064 B on `pico2`,
+  19,072 B on WeAct in the current build) in its 20 KB slot at
   `0x2007A000`, built with `--gc-sections`.
   - The RISC-V root's RAM in `unix_rv.ld` went from 496 KB to 488 KB.
   - Its µOS++ heap is 54,096 B (~53 KB) in the current `pico2` build
@@ -334,7 +336,7 @@ is slower. `sys_vread` / `sys_vwrite` (one call per block) help most there.
 | Imports | full C++ runtime (with exceptions), in the OS; its libraries | full C++ runtime (with exceptions), in the OS; 5 math functions; its libraries | full C++ runtime (with exceptions), in `rv_sup` on Core 1; its libraries | full C++ runtime (with exceptions), in `arm_sup` on Core 1; its libraries |
 | Unwind tables | `.ARM.exidx`, sorted, in SCL's registry | DWARF `.eh_frame`, registered by each module | DWARF `.eh_frame`, registered by each module (linear lookup) | `.ARM.exidx`, passed in the task slot |
 | Constructors / destructors | yes | yes | yes, run by `rv_sup` | yes, run by `arm_sup` |
-| Slot heap (`new`, `malloc`) | yes, grows (SRAM pool only on Pico 2) | yes, grows (SRAM pool) | yes, fixed | yes, fixed |
+| Slot heap (`new`, `malloc`) | yes, grows (SRAM pool only on Pico 2) | yes, grows (SRAM pool) | yes, grows (`RV_RPC_HEAP_GROW`) | yes, grows (`RV_RPC_HEAP_GROW`) |
 | OS calls | direct | direct | mailbox `0x2007F000` | mailbox `0x2007F000` |
 | VRAM traps | MPU, local | PMP, local | PMP on Core 1, served by Core 0 | MPU on Core 1, served by Core 0 |
 
@@ -376,13 +378,15 @@ main differences remain the runtime (OS vs supervisor), fault transport
 ## 7. Putting apps on the card
 
 - **`./shell.sh --app` / `--all`** put apps on the card at build time.
-  On the no-PSRAM profiles `--all` (the default) builds the 64 seeded
-  files: 14 built-in apps, 6 mat/smp_mat solvers, 2 `shm_cpp` apps, 14
-  shared-library test apps and 26 `.lib` fixtures (it does not run the
-  Makefiles of the example folders). Use `--app FILE` to add prebuilt
+  On the no-PSRAM profiles the default (`APPS=all`) builds the 64 seeded
+  files: 14 built-in apps, 6 mat/smp_mat solvers, 2 `shm_cpp` apps, 16
+  shared-library test apps and 26 `.lib` fixtures; `--all` adds `bigcpp`
+  and its libraries (72; it does not run the other example folders'
+  Makefiles). Use `--app FILE` to add prebuilt
   example apps such as `oper/` or `tpc/`.
 - **`./shell.sh --push FILE`** sends one file over the serial line. The
-  limit is 128 KB per file (`xfer.py`: the selected profile's pool limit;
+  limit is 128 KB per file, 120 KB on WeAct (`xfer.py`: the selected
+  profile's pool limit;
   a library built in with `--app` / `--all` may be up to 1 MB). On the
   no-PSRAM profiles ordinary cached apps run from their flash extent with
   globals in the 24 KB SRAM region; the upstream PSRAM app-area 256 KB code
@@ -397,7 +401,9 @@ main differences remain the runtime (OS vs supervisor), fault transport
 ## 8. What the tests cover on each root
 
 On both no-PSRAM profiles the lean boot (`PICO2_NO_PSRAM=1`) skips the
-full upstream PSRAM/flash self-test and enters the interactive shell after
+full upstream PSRAM/flash self-test, runs a short one (with `--all`:
+87 pass ARM / 86 RISC-V, ending with `bigcpp` and `exec -l`) and enters
+the interactive shell after
 initializing clocks/UART/LED, Core 1 SMP, SD/FAT32, the streamed flash app
 store, the 32 MB VRAM window with 48 SRAM 2 KB page tables (96 KB), and
 seeding the default 64 files (14 built-in apps, 6 mat/smp_mat solvers, 2
@@ -430,14 +436,17 @@ the cost.
 ### 9.1 Three processes
 
 - **What:** at most 3 apps at a time by default (`max_procs = 3`,
-  `guest_max_tasks = 3` in `os_config.json`; `kMaxProcSlots`, `RV_MAX_TASKS`).
-- **Why:** each process has a fixed table entry (about 3 KB of SRAM) and the
-  mailbox holds at most 11 guest tasks; process memory comes from the shared
+  `guest_max_tasks = 3` in `os_config.json`; `kProcAdmitCap`, `RV_MAX_TASKS`;
+  descriptors are bounded by `kMaxProcSlots` = 16).
+- **Why:** each process's descriptor (872 B ARM / 848 B RISC-V) is taken
+  from the SRAM pool at admission, and the mailbox holds at most 11 guest
+  tasks; process memory comes from the shared
   SRAM pool (160 KB ARM / 128 KB RISC-V).
 - **How to relax:** raise `max_procs` and `guest_max_tasks` together (up to
   11). More processes share the same pool; only 8 terminal channels exist (a
-  9th app runs without a `mux` terminal). On Pico 2 each block also holds the
-  app's code and libraries, so raising it above 3 reduces room for apps.
+  9th app runs without a `mux` terminal). On Pico 2 every process's
+  descriptor, heap and stack come from the same pool, so raising it above 3
+  reduces the room for each app.
 
 ### 9.2 The SRAM pool and flash cache (no-PSRAM profiles)
 
@@ -602,17 +611,19 @@ ARM/RV frames when idle).
   cost is code size in the OS (or in the supervisors, whose areas would
   grow); or put the code in a library.
 
-### 9.13 At most 16 atexit entries per app
+### 9.13 At most 16 atexit entries per guest app
 
-- **What:** a 17th global destructor can't be registered (`atx[16]`).
-- **Why:** a fixed array per slot keeps it simple.
+- **What:** in a guest, a 17th global destructor can't be registered
+  (`atx[16]` in `rv_rt.c` / `arm_rt.c`); native apps keep a list on their
+  heap, with no cap.
+- **Why:** a fixed array per task keeps the supervisors simple.
 - **How to relax:** a bigger array (8 bytes per entry per slot), or a list
   on the slot heap.
 
 ### 9.14 Shared libraries: per-slot copy on upstream; app extent on no-PSRAM
 
 - **What:** on the upstream PSRAM build a shared library has up to one
-  copy per process slot in the flash app store (up to 6 copies with 3
+  copy per process slot in the flash app store (up to 3 copies with 3
   slots), each linked for its slot's window. On the no-PSRAM profiles
   ordinary libraries are linked with the app into its flash extent, and `.unix_share` libraries are global fixed-VA
   `FK_LIBSHARE` units. A library that imports from its app is linked again
@@ -680,13 +691,14 @@ ARM/RV frames when idle).
 ### 9.18 A bounded number of unwind tables
 
 - **What:** ARM: SCL's registry holds at most `DL_EXIDX_MAX` loaded
-  images' unwind tables: `4 × max_procs`, at least 16 (the build sets
-  it; with `max_procs = 3` it is 16). RISC-V: each process registers at most 18 modules' frame tables
-  (`LIB_HDR_MAX` + 2), natively and in `rv_sup`; one more is not
-  registered, with a message.
+  images' unwind tables: `4 × max_proc_slots`, at least 16 (the build sets
+  it; with `MAX_PROC_SLOTS` 16 it is 64). RISC-V: a guest task in `rv_sup`
+  registers at most 18 modules' frame tables (`RT_MAX_FRAMES` =
+  `LIB_HDR_MAX` + 2); one more is not registered, with a message. Native
+  RISC-V processes keep the list on their heap (no fixed cap).
 - **Why:** a fixed array in `unwind-find-exidx.c`; a full registry drops a
   table without an error.
-- **How to relax:** it already follows `max_procs` (an app's code block
+- **How to relax:** it already follows `MAX_PROC_SLOTS` (an app's code block
   and its libraries' block each register one). Each entry costs 20 bytes.
 
 ### 9.19 SD card names, and serial speed
@@ -696,10 +708,11 @@ ARM/RV frames when idle).
   - `--push` runs at 115,200 baud, sending 64-byte chunks as hex, each
     acknowledged, which is well under the line's 11.5 KB/s raw.
 - **Why:**
-  - The FAT32 code is small and handles short names only.
+  - The FAT32 code is small: it handles long names (VFAT) up to 63 ASCII
+    characters.
   - The serial line is the probe's UART.
 - **How to relax:**
-  - Long file name support in `fat32` (more code).
+  - Longer or non-ASCII names in `fat32` (more code).
   - Binary or base64 chunks would nearly double the speed, and a faster
     baud rate helps if the probe allows it.
   - A card reader is the fast path today.
@@ -716,11 +729,11 @@ ARM/RV frames when idle).
   register unwind tables, run constructors, or commit/roll back flash store
   metadata; the source must remain valid for later symbol/section queries.
   Non-PIC `ET_REL` and supported ARM/RISC-V relocations only (no GOT/TLS).
-  The app store has 256 directory entries (253 usable), 4 KB extents, two
+  The app store has 256 directory entries (255 usable), 4 KB extents, two
   16 KB directory copies: `pico2` 1 MB at `0x10300000` (data files off),
   `weact-rp2350` 12 MB at `0x10400000` (data files on); max 48 cached-app
   entries with 24 KB SRAM cache globals; seeded `.lib` ≤1 MB, seeded app
-  ≤ profile limit; pushed file ≤128 KB (`xfer.py`).
+  ≤ profile limit; pushed file ≤128 KB (120 KB on WeAct; `xfer.py`).
 - **Why:** SCL is freestanding and uses fixed arrays for sections/modules;
   a single ascending sink maps directly to the 4 KB flash sector writer
   without rewriting flash; sorting exidx in RAM needs caller scratch;
@@ -743,8 +756,8 @@ ARM/RV frames when idle).
 2. **Constructors in RISC-V guests on the ARM root (answered).** `rv_sup`
    runs them now (`rv_task_run`: the libraries' constructors, the app's,
    `app_entry`, then the destructors), since the libraries.
-3. **Step 2 memory (answered).** `arm_sup.bin` is about 19 KB (19,140 B
-   on `pico2`, 19,148 B on WeAct) in its 20 KB area at `0x2007A000`. The RISC-V root's RAM went from 496 KB to 488 KB;
+3. **Step 2 memory (answered).** `arm_sup.bin` is about 19 KB (19,064 B
+   on `pico2`, 19,072 B on WeAct) in its 20 KB area at `0x2007A000`. The RISC-V root's RAM went from 496 KB to 488 KB;
    with the current lean Pico 2 build its µOS++ heap is 54,096 B (~53 KB,
    from `0x2006ccb0` to `0x2007A000`; link refuses below 46 KB;
    `weact-rp2350` builds 62,160 B).

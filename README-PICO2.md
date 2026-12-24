@@ -13,7 +13,7 @@ and two JSON parameter files:
 - **`pico2` (default)** — standard **Raspberry Pi Pico 2 (RP2350A)**:
   `os_config.json`, **4 MB QSPI Flash** (`0x10000000`–`0x103FFFFF`),
   UART0 GPIO0/1, at most 3 processes, SRAM pools 160/128 KB, apps run
-  from flash with a 24 KB SRAM cache-globals region in the 1 MB app store, and 48
+  from flash (1 MB app store) with a 24 KB SRAM cache-globals region, and 48
   SRAM 2 KB page tables (96 KB) for the 32 MB VRAM window.
 - **`weact-rp2350`** — **WeAct RP2350B Core Board (16 MB Flash, no PSRAM)**:
   `os_config-weact-rp2350.json`, **16 MB QSPI Flash**
@@ -62,7 +62,7 @@ no RAM loader: an app that cannot be placed in flash does not run
 | SRAM cache globals | **24 KB** (`flash_cache_globals_kb=24`) | **24 KB** (`flash_cache_globals_kb=24`) |
 | Page-table pool / VRAM window | 48 × 2 KB = **96 KB SRAM** / **32 MB** (SHM at `0x61F00000`) | same 48 tables / 32 MB |
 | Fixed shared-VA data window | **4 MB** `0x61B00000`–`0x61EFFFFF` | **4 MB** `0x61B00000`–`0x61EFFFFF` |
-| Default seed set | **72 files** (`--all`: `APPS=all` + `bigcpp`) | **72 files** |
+| Default seed set | **64 files** (`APPS=all`; `--all` adds `bigcpp`: 72) | **64 files** (72 with `--all`) |
 | PSRAM | none | none |
 | Image end (`--all`, 72 files) | ARM `0x1011ad78`, RISC-V `0x1012c168` | ARM `0x1011b890`, RISC-V `0x1012cca8` |
 
@@ -162,10 +162,10 @@ partition layout.
 - Linker scripts `tests/rp2350-unix-lite/unix.ld` and
   `tests/rp2350-unix-mixt/root-rv/unix_rv.ld` take `FLASH LENGTH` from
   `FLASH_MB` in the selected JSON (`__os_flash_len`: 4 MB or 16 MB).
-  `.data.amo` / `.bss.amo` (the port's AMO lock word `smp_klock`) now fold
-  into the normal `.data` / `.bss` sections instead of the PSRAM-only
-  `.psram_ram` copy section, because `psram.cpp` is not compiled on a
-  no-PSRAM build.
+  On the RISC-V root (`unix_rv.ld`), `.data.amo` / `.bss.amo` (the port's
+  AMO lock word `smp_klock`) now fold into the normal `.data` / `.bss`
+  sections instead of the PSRAM-only `.psram_ram` copy section, because the
+  RISC-V board target does not compile `psram.cpp`.
 - ARM root `rv_sup_xip` (RISC-V guest C++ runtime) moved from `0x103F0000`
   to `0x102F0000` (64 KB slot below either app store); updated in
   `rv_bridge.h`, `guest_bridge.h`, `rv_sup.ld` and `unix.ld`.
@@ -179,15 +179,15 @@ partition layout.
   flash extent and writes the globals template; later `exec`s run in place
   from flash (globals copied into its reserved SRAM cache block). Shared
   library files are also copied into the app store (as `FK_LIBFILE`) and
-  pinned during linking. `flash put FILE [NAME]` streams a FAT32 file in
-  4 KB chunks into the store; `sys_flash_map`, `sys_flash_mmap`,
+  pinned during linking. `flash put FILE [NAME]` reads a FAT32 file into an
+  SRAM block and writes it into the store; `sys_flash_map`, `sys_flash_mmap`,
   `sys_flash_mmap_rw` work from flash data files.
 - Default seeded files (**64**): 14 built-in apps (7 × both ISAs), both
   1000x1000 `mat` solvers, `smp_mat_clean` and `smp_mat_cpp` (ARM/RISC-V),
   `shm_cpp` producer/consumer, 16 shared-library test apps (`myl`, `pc`,
-  `sh`, `cb`, `sa`, `sb`, `shx` × both ISAs) and 26 `.lib` fixtures
-  (`fmif`, `myl1`, `myl2`, `prov`, `cons`, `shc`, `cbk`, `shp`, `shq`,
-  `cppsh`, `m` × both ISAs). The mat test apps declare a 16 KB stack; all
+  `sh`, `cb`, `sa`, `sb`, `shx`, `alt` × both ISAs) and 26 `.lib` fixtures
+  (`fmif`, `myl1`, `myl2`, `prov`, `cons`, `shc`, `cbk`, `alt1`, `alt2`,
+  `shp`, `shq`, `cppsh`, `m` × both ISAs). The mat test apps declare a 16 KB stack; all
   other apps use the profile defaults. `--all` adds `bigcpp` (the app and
   its three libraries, both ISAs: 72 files).
 
@@ -211,7 +211,8 @@ partition layout.
   initializes clocks/UART/LED, Core 1 SMP, SD card/FAT32, seeds the files
   built into the image (`--all`: 72), prints a compact status block, runs
   `bigcpp` natively and as a guest (skipped without the SD swap partition or
-  without `bigcpp` in the image), prints `RESULT: PASS|FAIL (pass, fail,
+  without `bigcpp` in the image), then the `exec -l` library-choice test
+  (`alt` with `alt1`/`alt2`), prints `RESULT: PASS|FAIL (pass, fail,
   skip)` and enters the interactive shell.
 - UART0 shell, `exec`, `spawn`, `kill`, `wait`, `ps`, `free`, `ls`, `cat`,
   `write`, `rm`, `rx`, `tx`, `uname`, `arch`, `mux` work with the lean
@@ -223,7 +224,8 @@ The detailed source map, CMake configure/build pipeline, generated-file flow
 and all build options are in
 [`docs/code_organization_and_build.md`](docs/code_organization_and_build.md).
 Project skills and the app/library agent for coding assistants live in
-`.opencode/` and are described in that document §10.
+`.opencode/` (OpenCode) and `.claude/` (Claude Code: skill `mmu-pico2`,
+agent `build-test`) and are described in that document §10.
 
 Tools come from `xpacks/.bin` (already linked in this copy; `xpm install` if
 missing). Dependencies are in `build/xpacks` (already cloned/patched). The
@@ -272,7 +274,7 @@ using the two-step RP2350 rescue reset, resets and opens the terminal:
 # Pico 2 (default --board pico2)
 ./shell.sh --root arm
 ./shell.sh --root riscv --mux
-./shell.sh --root arm --push myapp-arm.elf
+./shell.sh --push myapp-arm.elf      # running board: upload, then terminal (no build/flash)
 
 # WeAct RP2350B (16 MB flash)
 ./shell.sh --board weact-rp2350 --root arm
@@ -299,7 +301,7 @@ Pico 2 and WeAct always flashes the matching image.
     RISC-V on `pico2`, 160 / 120 KB on WeAct); there is no RAM loader;
   - `UNIX_APP_NEEDS` (`docs/new_app.md` §13.1) can shrink/grow stack/heap;
     `mat-arm.elf` and `mat-riscv.elf` ask for a 16 KB stack; seeded app
-    size is checked against the app store when the flash app cache is on;
+    size is checked against the app store size (`cmake/seed-apps.py --max`);
   - libraries (`.lib`) are cached in the flash app store and linked into the
     app's flash extent; `.unix_share` libraries use the 4 MB fixed-VA data
     window `0x61B00000`–`0x61EFFFFF`;
@@ -307,7 +309,7 @@ Pico 2 and WeAct always flashes the matching image.
     46 WeAct RISC-V when the pool is empty (TLB floor 64 KB); without a raw
     SD swap partition only the resident frames hold dirty pages (use smaller
     VRAM working sets or add a swap partition);
-  - executable code cannot live in VRAM (only Flash/SRAM);
+  - executable code cannot live in VRAM (app code runs only from flash);
   - built-in `hello` maps 4 MB/touches 12 pages; `quiet` maps 1 MB/touches 2
     pages — both fit the arena frames. `mat-arm`/`mat-riscv` map 6.4 MB/4 MB and
     page through the raw SD swap partition (so run them with Partition 2
@@ -486,13 +488,13 @@ RP2350B (16 MB) with both profiles: `mux.py --test` 19 pass and
   `FK_LIBSHARE` units (4 MB window at `0x61B00000`), memstat and the shared
   SRAM arena, no RAM loader, 1 MB
   `vram_bss`/vtest, lean `PICO2_NO_PSRAM` boot path, profile-aware
-  title/README/flash strings and 4 KB streamed `flash_put` data files.
+  title/README/flash strings and `flash_put` data files.
 - `patches/SCL-shared-new/0007-reloc-streamed-split-set.patch` — SCL streamed
   loader patch applied by `scripts/clone-deps.sh`.
 - `cmake/guest-apps.cmake`, `cmake/gen-lib-loc.py` — build the 64 `APPS=all`
   files (built-ins, `mat`/`smp_mat_*` solvers, `shm_cpp`, shared-library
   fixtures and test apps for both ISAs), `TLB_LIB_FIXED_BASE` app define and
-  `libgcc-app-RV`.
+  `libgcc-app-rv.a`.
 - `tests/rp2350-unix-mixt/solver/mat_arm.c`, `mat_rv.c` — 16 KB stack need
   for the 10 KB/8 KB local solver buffers.
 - `tests/rp2350-unix-mixt/test-shell.py`, `mux.py`, `xfer.py` — profile-aware

@@ -4,7 +4,7 @@ subtitle: "How an app and its libraries run: from Flash to exit"
 date: "18 December 2026"
 ---
 
-> **Board profiles note:** This tree builds two no-PSRAM profiles from the same source and the selected JSON: **`pico2`** (default; standard Raspberry Pi Pico 2, RP2350A, 520 KB SRAM, 4 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config.json`) and **`weact-rp2350`** (WeAct RP2350B, 520 KB SRAM, 16 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config-weact-rp2350.json`). Both use microSD on **SPI0 GPIO16-19 (12 MHz)**; PSRAM-dependent features (PSRAM app area, PSRAM fast swap tier, PSRAM heap, PSRAM library windows) are **disabled** by `PICO2_NO_PSRAM=1`. Both profiles enable the **streamed flash app cache** (SCL patch 0007; code/exports in flash XIP, globals in the 24 KB SRAM cache-globals region) and the **FK_LIBFILE `.lib` cache**; `weact-rp2350` also enables **flash data files** (`flash put`, `sys_flash_map`/`mmap`) in its 12 MB app store at `0x10400000`, while `pico2` keeps data files disabled and uses its 1 MB app store at `0x10300000` for app/unit/libfile entries. Both have a **32 MB VRAM window** with **48 SRAM 2 KB page tables (96 KB)**, SHM at `0x61F00000` (1 MB) and the 4 MB fixed shared-library data window at `0x61B00000`–`0x61EFFFFF`. Both share one SRAM arena between TLB frames and the process pool with a 64 KB TLB floor (`frames_min_kb=64`). Unless stated otherwise, numbers below are the `pico2` profile: `max_procs = 3`, defaults 8 KB main stack / 4 KB heap / 2 KB thread stack, SRAM configured pools 160 KB ARM / 128 KB RISC-V, arena 224 KB ARM / 192 KB RISC-V (56 / 48 × 4 KB frames when the pool is empty), 64 seeded files (`APPS=all`; `--all` adds `bigcpp` and its libraries: 72). The `weact-rp2350` profile has `max_procs = 5`, defaults 12/6/3 KB, `uos_threads_per_proc = 2`, SRAM configured pools 160 KB ARM / 120 KB RISC-V, arena 224 KB ARM / 184 KB RISC-V (56 / 46 frames), 16 MB Flash, and a 12 MB app store at `0x10400000`; 64 seeded files (`APPS=all`; `--all` adds `bigcpp` and its libraries: 72). Default 64-seed image ends: `pico2` ARM `0x100f0e38`, RISC-V `0x10102238`; `weact-rp2350` ARM `0x100f1950`, RISC-V `0x10102d78`; the workspace all-ten-fixture (68-seeded-file) build ends at `0x10138ed4` (pico2 ARM) / `0x1014b738` (pico2 RISC-V); `rv_sup_xip` is in a 64 KB slot at `0x102F0000`. See [`README-PICO2.md`](README-PICO2.md) for the full profile summary. Build with `cmake --preset weact-arm` / `weact-riscv` or `./shell.sh --board weact-rp2350 --root arm|riscv`.
+> **Board profiles note:** This tree builds two no-PSRAM profiles from the same source and the selected JSON: **`pico2`** (default; standard Raspberry Pi Pico 2, RP2350A, 520 KB SRAM, 4 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config.json`) and **`weact-rp2350`** (WeAct RP2350B, 520 KB SRAM, 16 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config-weact-rp2350.json`). Both use microSD on **SPI0 GPIO16-19 (12 MHz)**; PSRAM-dependent features (PSRAM app area, PSRAM fast swap tier, PSRAM heap, PSRAM library windows) are **disabled** by `PICO2_NO_PSRAM=1`. Both profiles enable the **streamed flash app cache** (SCL patch 0007; code/exports in flash XIP, globals in the 24 KB SRAM cache-globals region) and the **FK_LIBFILE `.lib` cache**; `weact-rp2350` also enables **flash data files** (`flash put`, `sys_flash_map`/`mmap`) in its 12 MB app store at `0x10400000`, while `pico2` keeps data files disabled and uses its 1 MB app store at `0x10300000` for app/unit/libfile entries. Both have a **32 MB VRAM window** with **48 SRAM 2 KB page tables (96 KB)**, SHM at `0x61F00000` (1 MB) and the 4 MB fixed shared-library data window at `0x61B00000`–`0x61EFFFFF`. Both share one SRAM arena between TLB frames and the process pool with a 64 KB TLB floor (`frames_min_kb=64`). Unless stated otherwise, numbers below are the `pico2` profile: `max_procs = 3`, defaults 8 KB main stack / 4 KB heap / 2 KB thread stack, SRAM configured pools 160 KB ARM / 128 KB RISC-V, arena 224 KB ARM / 192 KB RISC-V (56 / 48 × 4 KB frames when the pool is empty), 64 seeded files (`APPS=all`; `--all` adds `bigcpp` and its libraries: 72). The `weact-rp2350` profile has `max_procs = 5`, defaults 12/6/3 KB, `uos_threads_per_proc = 2`, SRAM configured pools 160 KB ARM / 120 KB RISC-V, arena 224 KB ARM / 184 KB RISC-V (56 / 46 frames), 16 MB Flash, and a 12 MB app store at `0x10400000`; 64 seeded files (`APPS=all`; `--all` adds `bigcpp` and its libraries: 72). Default 64-seed image ends: `pico2` ARM `0x100f0e38`, RISC-V `0x10102238`; `weact-rp2350` ARM `0x100f1950`, RISC-V `0x10102d78`; the `--all` (72-seeded-file) build ends at `0x1011ad78` / `0x1012c168` (pico2 ARM / RISC-V) and `0x1011b890` / `0x1012cca8` (WeAct); `rv_sup_xip` is in a 64 KB slot at `0x102F0000`. See [`README-PICO2.md`](README-PICO2.md) for the full profile summary. Build with `cmake --preset weact-arm` / `weact-riscv` or `./shell.sh --board weact-rp2350 --root arm|riscv`.
 
 > **Document scope on Pico 2 / WeAct:** both no-PSRAM profiles
 > (`PICO2_NO_PSRAM=1`) enable the **streamed flash app cache**
@@ -117,7 +117,7 @@ the streamed cache built from the SD files on both no-PSRAM profiles
 > the 12 MB store at `0x10400000` (data files enabled).
 
 The 1 MB app store has a small **directory** (two alternating copies, each
-with 253 entries). Each entry records things like:
+with 256 entries of 64 B, entry 0 the superblock). Each entry records things like:
 
 - file name and key (size, CRC32, ISA, build ID),
 - kind: `FK_APP` (app), `FK_LIBUNIT` (linked shared library unit per slot), `FK_LIBSHARE` (global fixed-VA shared library unit),
@@ -169,7 +169,7 @@ On the Pico 2 / WeAct lean boot, the OS has:
 - initialized the 1 MB app-store directory and streamed flash app cache
   (data files disabled on `pico2`; `weact-rp2350`: 12 MB store with data
   files enabled) and seeded the default 64 files (14 built-in apps, 6
-  mat/smp_mat solvers, 2 `shm_cpp` apps, 16 shared-library test apps, 22
+  mat/smp_mat solvers, 2 `shm_cpp` apps, 16 shared-library test apps, 26
   `.lib` fixtures) plus README.TXT to FAT32,
 - initialized the shared SRAM arena (floor 64 KB; 224 KB on ARM = 56 frames, 192 KB on RISC-V = 48 frames when the pool is empty) and 48 SRAM 2 KB page tables (96 KB)
   for the 32 MB virtual window (`0x60000000`–`0x61FFFFFF`: 27 MB general,
@@ -213,9 +213,10 @@ rp2350-arm:/# exec hello-arm.elf arg1 arg2
 
 the shell:
 
-1. finds a free entry in the process table (`proc_find_free_slot()`);
-   there are up to `max_procs` entries (default 3);
-2. if none is free, prints `exec: all N process slots busy` and stops;
+1. finds a free entry in the process table (`proc_find_free_slot()`):
+   at most `max_procs` processes run at once (default 3), out of 16
+   descriptor slots;
+2. if none is free, prints `exec: all N process descriptors busy (use 'ps' / 'kill')` and stops;
 3. calls `proc_spawn(slot, filename, nargs, args)`.
 
 `spawn app1.elf app2.elf ...` does the same thing for each file, one free
@@ -412,10 +413,9 @@ If libraries are needed, the temporary area layout is checked first:
 
 - two `reloc::module_set` objects are reserved at the top of the reserved
   area (`s->set[0]` for shared libraries, `s->set[1]` for the app's own
-  group) — this is the process's SRAM pool block on Pico 2 (the upstream
-  PSRAM build uses its app-area gap);
-- the area must still have at least 4 KB below them for linked code and
-  library files.
+  group) — a temporary `tmp_mem` workspace (an SRAM pool block on Pico 2;
+  the upstream PSRAM build takes it from its app area first);
+- the area must still have at least 4 KB below the file list and pins.
 
 Then `exec` scans the **root directory of FAT32 Partition 1** with
 `fat32_list_root()`.
@@ -438,12 +438,14 @@ Each candidate must be a real library of the app's ISA:
 
 Anything else is skipped with a message:
 
-- `exec: 'X' is not a library: not used` (too small);
-- `exec: 'X' is not a library of this ISA: not used` (wrong ELF type/ISA).
+- `exec: 'X' is not a library of this ISA: not used` (too small, or wrong
+  ELF type/ISA).
 
 ## 3.3 Where the library bytes come from: the Flash copy
 
-Library files are used from the Flash app store. For each candidate library file, `libfile_get(name, size)`:
+Library files are used from the Flash app store. Candidates are first matched
+by the symbol hashes read from the card (`lib_card_syms`); only for a file
+that defines a needed symbol, `libfile_get(name, size)`:
 
 1. computes the file's key from the card: name, size, CRC32;
 2. searches the Flash app store's directory for an `FK_LIBFILE` entry
@@ -602,9 +604,8 @@ The next decisions are:
 - Library file format and symbol rules: `docs/libraries.md` (“What a
   library is”, “Who exports what”, “Finding the libraries”, “Shared or per
   app”).
-- Guest supervisor export tables: `tests/rp2350-unix-lite/rv_sup/`
-  (`rv_sup_exports.h`), `tests/rp2350-unix-mixt/arm_sup/`
-  (`arm_sup_exports.h`), `tests/rp2350-unix-mixt/shared/guest_bridge.h`.
+- Guest supervisor export tables: `tests/rp2350-unix-mixt/shared/`
+  (`rv_sup_exports.h`, `arm_sup_exports.h`, `guest_bridge.h`).
 - ABI and ELF/machine constants: `tests/rp2350-unix-lite/unix_abi.h`,
   `docs/elf_combinations.md` §3.1.
 - Store entry kinds and pinning: `docs/libraries.md` (“The store”),
@@ -707,6 +708,7 @@ The app's cache **key** is:
 - OS build ID (`g_build_id` — hash of the OS export tables, guest
   supervisor binary, on the ARM root `rv_sup_xip`, and the store
   object-header format tag),
+- the libraries chosen with `exec -l` (their key, `reserved[1]`);
 - if the app uses shared library units: the slot index (none for
   `FK_LIBSHARE`) and the extents/generations of those units.
 At boot, directory entries whose object header cannot be read with the
@@ -735,8 +737,9 @@ computes the name hash and scans the directory:
    same extent and generation, and that its library files are unchanged.
 5. Verify the app's globals block is still reserved/owned (SRAM cache block
    on no-PSRAM; PSRAM Cache Data on upstream).
-6. If the entry is already running from Flash (`extent_running`), return
-   `-1` — one cached instance per app (it has a single globals block).
+6. If the entry is already running from Flash (`extent_running`), skip it
+   — that copy has a single globals block; another instance gets its own
+   copy (a miss).
 
 Results:
 
@@ -755,7 +758,7 @@ On a hit, no relocation or linking happens:
 1. Allocate the process's **SRAM** blocks, `heap` and `main stack`
    (`proc_take_sram`: below 8 KB from the top of the pool, bigger first
    fit from the bottom; on the upstream ARM root the heap may grow from the
-   PSRAM heap area). If it fails, fall back.
+   PSRAM heap area). If it fails, `exec` refuses the app.
 2. **Globals:** copy the app's initial `.data` image from the app-store
    extent (`data_off`, `data_bytes`) into its globals block (24 KB SRAM
    cache block on no-PSRAM; PSRAM Cache Data upstream); zero the remainder
@@ -866,7 +869,7 @@ fixed-VA unit while any active process references it.
   (including alignment/exidx) + initial globals. If the store is full, evict
   oldest non-running cached apps, then library-file copies, then shared units
   (dropping a unit drops entries linked against it). If still no room:
-  `exec` refuses the app (`no room in the app store`).
+  `exec` refuses the app (`no extent`).
 
 ### 4.4.3 Link the app and its per-app libraries for Flash addresses
 
@@ -1007,7 +1010,8 @@ tlb_space_init (&p->space, p->name)
 This gives the process its own `tlb_space_t`:
 
 - a unique 16-bit **ASID** (1..65535; 0 is global SHM/kernel);
-- an empty L1 directory (256 pointers, 1 KB) and VMA table;
+- no L1 table or VMA table yet: each takes a 2 KB slot of the SRAM table
+  pool at the first mapping (L1: 256 pointers + counts, 1.5 KB);
 - future virtual-memory mappings use this ASID.
 
 If this fails, `elf_release(p)` frees everything already allocated and the
@@ -1020,8 +1024,8 @@ When `is_guest_app == false`:
 1. Build a µOS++ `thread` object with:
    - entry function `proc_trampoline`;
    - argument `p`;
-   - stack = `p->stack_lo`, size = `p->stack_sz` (the main stack at the top
-     of the process's SRAM pool block).
+   - stack = `p->stack_lo`, size = `p->stack_sz` (the main stack, a block of
+     its own from the SRAM pool).
 2. Bind the thread to the process's TLB address space:
 
    ```c
@@ -1111,8 +1115,9 @@ and Core 0 runs all native µOS++ threads plus the shell.
 
 ### Fill the mailbox task slot
 
-For this process slot, `proc_launch` fills `GUEST_BRIDGE->tasks[slot]`
-(`rv_task_slot_t`):
+`proc_launch` takes the first free mailbox task `gt` (`p->guest_task`;
+`exec: no free guest mailbox task` if none) and fills
+`GUEST_BRIDGE->tasks[gt]` (`rv_task_slot_t`):
 
 - `code_addr = p->code_base` (flash extent `kAppStoreBase + extent + code_off`
   );
@@ -1137,7 +1142,7 @@ This wakes the supervisor's cooperative task scheduler.
 ### Guest supervisor execution (Core 1)
 
 The guest supervisor (`rv_sup` or `arm_sup`) owns a cooperative round-robin
-scheduler with up to `guest_max_tasks` (3 `pico2`, 5 WeAct) slots, one per process slot index.
+scheduler with up to `guest_max_tasks` (3 `pico2`, 5 WeAct) task slots, allocated per guest (not by process slot index).
 
 For a new task it runs:
 
@@ -1173,7 +1178,8 @@ The OS creates a permanent `guest-proxy` thread on Core 0 (4 KB stack,
 unpinned) which:
 
 - harvests completed guest tasks: when `GUEST_BRIDGE->tasks[i].state ==
-  RV_TASK_DONE`, copies `exit_code` into `s_procs[i]`, sets `t_run1` and
+  RV_TASK_DONE`, copies `exit_code` into the process whose `guest_task`
+  is `i`, sets `t_run1` and
   `p->done = true` so `wait`/`ps`/`kill` see it;
 - processes up to 16 mailbox RPCs per burst, then yields so native Core 0
   apps share CPU;
@@ -1210,7 +1216,7 @@ unpinned) which:
   - releases terminal channel;
   - `tlb_space_destroy(&p->space)`;
   - `elf_release(p)`;
-  - resets `GUEST_BRIDGE->tasks[slot]` to `RV_TASK_IDLE`, clears `stop_req`;
+  - resets `GUEST_BRIDGE->tasks[p->guest_task]` to `RV_TASK_IDLE`, clears `stop_req`;
   - decrements `g_guest_active_count`;
   - if it was the **last guest**, `core1_leave_guest()`:
     - sets `sup_halt_req`, waits for supervisor to halt in SRAM;
@@ -1221,7 +1227,7 @@ unpinned) which:
 ### `kill`
 
 `kill <pid|name|all>` sets `s_procs[i].stop_req = true` and (for a guest)
-`GUEST_BRIDGE->tasks[i].stop_req = 1`. The app is expected to check
+`GUEST_BRIDGE->tasks[p->guest_task].stop_req = 1`. The app is expected to check
 `sys_should_stop()` and return cleanly; the shell waits, then reaps it with
 the `killed` marker in the terminal close frame. Staying in a tight loop
 without checking `should_stop()` can make `kill` wait.
@@ -1289,7 +1295,7 @@ flags:
 ```c
 s_procs[i].stop_req = true;
 if (s_procs[i].is_guest)
-  GUEST_BRIDGE->tasks[i].stop_req = 1u;
+  GUEST_BRIDGE->tasks[s_procs[i].guest_task].stop_req = 1u;
 ```
 
 - **Native app:** sees it through `sys_should_stop()` (reads
@@ -1324,8 +1330,8 @@ with `killed = true`:
   µOS++ SMP.
 - **Native:** waits for any second worker thread and frees its stack block,
   unbinds/deletes main thread, destroys address space (unmap pages/free
-  swap slots/flush ASID), `elf_release` frees pool block and PSRAM code
-  block (if loaded in PSRAM), frees heap-growth regions and thread stack.
+  swap slots/flush ASID), `elf_release` frees the pool blocks (heap and
+  stack), heap-growth regions and thread stack.
   Cached flash extents/globals blocks persist in the app store/cache area;
   a cached process's pool block (heap + stack) is freed on reap.
 - Prints:
@@ -1370,8 +1376,8 @@ Guests are cooperative on Core 1:
   supervisor loop do not run;
 - the supervisor's flash-park handshake needs the supervisor loop. If it
   does not reach the loop in time, the Core 0 flash transaction prints
-  `flash park timed out` and gives up the write (the app load proceeds via
-  the SRAM pool block path);
+  `flash park timed out` and gives up the write (`exec` then refuses the
+  app: there is no RAM loader);
 - `guest_bridge_dump` (printed by `kill` after 3 s, or by
   `flash_parked`/wait timeouts) shows task states, `stop_req`, exit codes,
   last fault (`bad_mcause`, `bad_mepc`, `bad_va`, `bad_insn`), and whether
@@ -1383,15 +1389,15 @@ Writing Flash disables XIP while the writer runs from SRAM and parks Core 1:
 
 - **Guest Core 1:** Core 0 sets `sup_halt_req`; waits up to 500 ms for
   `sup_halted`. On timeout: dumps guest bridge, clears request, abandons
-  the write (falls back to loading without caching).
+  the write (`exec` refuses the app).
 - **Native Core 1:** takes Core 1 offline (`cpu_online(1,false)`), waits up
   to 40 ms for it to reach idle, then asks it to park in SRAM; waits up to
   5000 ms for ack; on timeout releases it and returns failure.
 - **Unpark:** waits up to 1000 ms for Core 1 to clear the halt/park marker
   before continuing.
 
-So a stuck guest can prevent a new Flash cache build, but the system should
-still load the app via the non-cached path rather than corrupting Flash.
+So a stuck guest can prevent a new Flash cache build: `exec` then refuses
+the app (`cannot run 'X' from flash`) rather than corrupting Flash.
 
 ### Faults, exceptions, `exit()`
 
@@ -1716,8 +1722,10 @@ strip with `--localize-symbols=loc-riscv.txt --localize-symbol=__dso_handle`.
   keep exports distinct.
 - **Imports from the app:** a library that imports a global defined by the
   app (not by OS/another library) is **per-app**, and so is every library
-  that depends on it; it is linked with that app. Others are **shared**,
-  linked once per process slot into a Flash unit.
+  that depends on it; it is linked with that app. Others are **shared**:
+  on no-PSRAM profiles a marked `.unix_share` unit is one global
+  `FK_LIBSHARE` unit, any other library is linked with the app (upstream:
+  once per process slot into a Flash unit).
 - **Cycles:** mutually importing libraries become one **unit** and are
   linked/stored together; units are ordered dependency-first.
 - **Size limits on no-PSRAM profiles:**
@@ -1746,10 +1754,10 @@ After building, check with the xpacks tools:
 
 ```sh
 cd tests/rp2350-unix-mixt
-xpacks/.bin/arm-none-eabi-readelf -h x-arm.elf    # Type: REL, Machine: ARM
-xpacks/.bin/riscv-none-elf-readelf -h x-riscv.elf # Type: REL, Machine: RISC-V
-xpacks/.bin/arm-none-eabi-nm x-arm.lib            # T/D/B exports, U imports
-xpacks/.bin/arm-none-eabi-size x-arm.elf          # code/data size
+../../xpacks/.bin/arm-none-eabi-readelf -h x-arm.elf    # Type: REL, Machine: ARM
+../../xpacks/.bin/riscv-none-elf-readelf -h x-riscv.elf # Type: REL, Machine: RISC-V
+../../xpacks/.bin/arm-none-eabi-nm x-arm.lib            # T/D/B exports, U imports
+../../xpacks/.bin/arm-none-eabi-size x-arm.elf          # code/data size
 ```
 
 Then deploy and run:
@@ -1975,10 +1983,10 @@ symbols/relocs      consumed by loader at exec (not needed after relocation)
 
 ```sh
 cd tests/rp2350-unix-mixt
-xpacks/.bin/arm-none-eabi-readelf -S myapp-arm.elf   # merged sections, <= 64
-xpacks/.bin/arm-none-eabi-readelf -h myapp-arm.elf   # ET_REL, EM_ARM
-xpacks/.bin/riscv-none-elf-readelf -h mylib-riscv.lib # ET_REL, EM_RISCV
-xpacks/.bin/arm-none-eabi-nm myapp-arm.elf           # app_entry imported? present
+../../xpacks/.bin/arm-none-eabi-readelf -S myapp-arm.elf   # merged sections, <= 64
+../../xpacks/.bin/arm-none-eabi-readelf -h myapp-arm.elf   # ET_REL, EM_ARM
+../../xpacks/.bin/riscv-none-elf-readelf -h mylib-riscv.lib # ET_REL, EM_RISCV
+../../xpacks/.bin/arm-none-eabi-nm myapp-arm.elf           # app_entry imported? present
 ```
 
 If the loader reports `not a relocatable object`, `-r` or `app_elf.ld` was
@@ -2017,8 +2025,8 @@ loading, while `scl::static` and the dynamic loaders assume a different model.
    - Flash app store (XIP; active on both no-PSRAM profiles and upstream);
 
    - upstream PSRAM app area / PSRAM library code (reference only);
-   - **code run address may differ from the temporary RAM link buffer**
-     (`load_split_no_init`).
+   - **code is streamed to its run address in flash, with no RAM link
+     buffer** (`load_split_set_stream_no_init`).
 2. **Two ISAs and four run modes:** ARM native, RISC-V native, ARM guest on
    RISC-V root, RISC-V guest on ARM root — ARM `SHT_REL` and RISC-V
    `SHT_RELA`.
@@ -2063,6 +2071,8 @@ Project extensions to `reloc`:
 - `0004` split code/data with separate run addresses;
 - `0005` module groups (libraries/cycles);
 - `0006` `ext_first` symbol lookup order;
+- `0007` streamed split set (`measure_split_set_no_init`,
+  `load_split_set_stream_no_init`);
 - plus a common-ELF-reader fix for Thumb `JUMP24`.
 
 ## Why not `scl::static`?
@@ -2136,15 +2146,15 @@ Using `scl::reloc` means:
   with the special flags (`-fno-pic`, ARM `-mlong-calls`, RISC-V
   `-mno-relax`, etc.), and linked/relocated at `exec` on a cache miss (streamed into the app store;
   a cache hit needs no relocation);
-- **benefit:** no GOT/PLT, direct code, arbitrary placement in
-  Flash/PSRAM/SRAM, two ISAs, guest apps, multi-process, symbol-resolved
+- **benefit:** no GOT/PLT, direct code, arbitrary placement (here:
+  Flash XIP), two ISAs, guest apps, multi-process, symbol-resolved
   libraries, shared library units, cycles, and per-process globals — all
   with a small, patchable loader.
 
 In short: **`scl::static` is built for one main PIC firmware plus PIC `.so`
 libraries with GOT patching; this project needs a loader that can place
-ordinary relocatable code at a run-time-chosen address (Flash XIP, PSRAM,
-SRAM), resolve symbols per app/guest against custom OS/supervisor export
+ordinary relocatable code at a run-time-chosen address (here Flash XIP),
+resolve symbols per app/guest against custom OS/supervisor export
 tables, load multiple modules with cycles, and defer constructors to the
 app’s own thread/core. `scl::reloc` is the loader whose design matches those
 needs with the fewest modifications.**

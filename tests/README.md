@@ -10,7 +10,7 @@ date: "21 December 2026"
 ## What this folder contains
 
 - `rp2350-unix-lite/` — the OS kernel, FAT driver, linker scripts, app ABI
-  and the libunix runtime, plus the ARM/RISC-V built-in PIC apps and the
+  and the libunix runtime, plus the ARM/RISC-V built-in apps (non-PIC relocatable ELF) and the
   guest supervisor sources.
 - `rp2350-unix-mixt/` — the app and shared-library test corpus, the portable
   Linux host gate (`host/`), the big code/data test (`bigcpp/`), the

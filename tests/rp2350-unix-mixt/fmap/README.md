@@ -12,7 +12,7 @@ date: "21 December 2026"
 `fmap.c` checks the flash data-file API: `sys_flash_map` returns an XIP
 pointer to `FMAP.DAT`, while `sys_flash_mmap` / `sys_flash_mmap_rw` create
 private VRAM views (read-only and copy-on-write). The boot test creates the
-data file; `Makefile` builds the app. `fmap.c` exercises XIP mapping, read-only VRAM views and copy-on-write writable views of a flash data file, checking contents and isolation from the stored file.
+data file in the PSRAM build only (here: `flash put FMAP.DAT` on the WeAct); `Makefile` builds the app. `fmap.c` exercises XIP mapping, read-only VRAM views and copy-on-write writable views of a flash data file, checking contents and isolation from the stored file.
 
 The current implementation files in this folder are `Makefile`, `fmap.c`. The sources are fixture applications built as relocatable ELF apps (or standalone pushed apps) and exercised either on board through the shell/self-test or on Linux through the host shim. Each fixture defines `main()` or `app_entry` and reports failures through deterministic output and/or exit codes.
 
@@ -32,4 +32,4 @@ files enabled (WeAct / PSRAM board builds), run `fmap-arm.elf` or
 `fmap-riscv.elf` after `FMAP.DAT` is present; the host shim also supports it
 using an ordinary file. See `docs/new_app.md` for the file API. Build the fixture, ensure `FMAP.DAT` exists in the app store or host run directory, and execute it on enabled profiles or the Linux host gate; keep file-layout checks aligned with the store implementation.
 
-Build with the folder Makefile or the image CMake flow, then run via `exec`/`spawn` on the relevant root (and as a guest where applicable), or through `./shell.sh --root arm|riscv --test` with the fixture seeded. After code/runtime changes, rerun the host gate and both board roots; update expected markers/counts only when behavior changes intentionally.
+Build with the folder Makefile (CMake does not build it), put the ELF on the card (`--app`, `--push` or a card reader), then run via `exec`/`spawn` on the relevant root (and as a guest where applicable); `./shell.sh --test` does not run it. After code/runtime changes, rerun the host gate and both board roots; update expected markers/counts only when behavior changes intentionally.

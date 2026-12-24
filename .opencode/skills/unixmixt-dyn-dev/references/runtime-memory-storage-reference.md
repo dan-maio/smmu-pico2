@@ -32,10 +32,10 @@ Verified against current `tests/rp2350-unix-lite/main.cpp`,
 
 - Linker `RAM` ends: ARM `0x2007C000` (496 KB); RISC-V `0x2007A000`
   (488 KB). Final 8 KB of 520 KB (`0x20080000`–`0x20081FFF`) unused by map.
-  - ARM roots: `rv_sup.bin` 5,788 B in 8 KB slot at `0x2007C000` (entry
+  - ARM roots: `rv_sup.bin` 5,712 B in 8 KB slot at `0x2007C000` (entry
     `0x2007C200`), `rv_sup_xip.bin` 33,864 B at `0x102F0000` (64 KB slot),
     mailbox 1 KB `0x2007F000`, stack top `0x20080000`.
-  - RISC-V roots: `arm_sup.bin` ~19 KB (19,140 B pico2 / 19,148 B WeAct) in
+  - RISC-V roots: `arm_sup.bin` ~19 KB (19,064 B pico2 / 19,072 B WeAct) in
     20 KB slot `0x2007A000`; mailbox `0x2007F000`; stack top `0x20080000`.
 - `pico2` ARM: µOS++ heap 32 KB + boot stack 8 KB in linker script;
   `__StackTop` `0x20077af0`, spare 17,680 B to `0x2007C000`.
@@ -52,8 +52,9 @@ Verified against current `tests/rp2350-unix-lite/main.cpp`,
     floor; block free returns frames. Frame consistency/poison checks in
     `free`.
 - **Static SRAM MMU/cache state:** 48 page tables = 96 KB, 32 KB swap
-  bitmap, 24 KB SRAM cache-globals region; process table ~3 KB per slot
-  (`max_procs` 3 `pico2` / 5 WeAct).
+  bitmap, 24 KB SRAM cache-globals region. Process descriptors are not
+  static: each (~0.9 KB) comes from the SRAM pool at exec (at most
+  `max_procs` 3 `pico2` / 5 WeAct; bound `MAX_PROC_SLOTS` 16).
 - **Process memory:**
   - Active streamed flash cache: app + ordinary library code in `FK_APP`
     flash extent; initial globals/lib_hdr in 24 KB SRAM cache-globals
@@ -97,8 +98,8 @@ Upstream PSRAM layout in old design docs is reference only.
 - Cache key: file name/hash, ISA, size/CRC32, OS build ID (exports,
   supervisors, `rv_sup_xip`), and shared-unit extents/generations; frame
   has globals block offset (`data_blk`, SRAM cache block offset biased by 1
-  on no-PSRAM). Max 48 cached app entries; one cached instance per app;
-  second exec falls back to normal loader. Eviction order when full: cached
+  on no-PSRAM). Max 48 cached app entries; a running copy is never
+  shared: a second instance gets its own entry (there is no RAM loader). Eviction order when full: cached
   apps, library-file copies, units (not in use). Stale/unreadable directory
   entries dropped at boot.
 - `flash_data_files`: enabled `weact-rp2350` (`flash put`, `sys_flash_map`,
@@ -132,15 +133,14 @@ Upstream PSRAM layout in old design docs is reference only.
   streamed flash cache (patch 0007), SRAM cache-globals region, fixed-VA
   `.unix_share` `FK_LIBSHARE`, cached `.lib` `FK_LIBFILE`, WeAct data files.
 - **Not implemented / reference analysis:** unified OS/PSRAM managers,
-  dynamic process table, persistent learned sizes, stack-overflow trap,
+  persistent learned sizes, stack-overflow trap,
   elastic swap, etc. Check `docs/dynamic_design.md` §5/§10.5 annotations.
 
 ## 4. Loader, libraries, C++ runtime
 
 - `scl::reloc` patches 0001–0007; apps/libraries `ET_REL` (`-r`,
   `apps/app_elf.ld`, `--force-group-allocation`; RISC-V EH uses
-  `app_elf_eh.ld` + crtbegin/crtend). `load_split_no_init`,
-  `load_split_set_no_init(ext_first)`, and patch 0007
+  `app_elf_eh.ld` + crtbegin/crtend). The OS uses patch 0007
   `measure_split_set_no_init` / `load_split_set_stream_no_init` (stream
   code/exidx/exports to ascending run-address sink into flash extent;
   writable data goes to RAM globals block); `MAX_SECTIONS=64`, `MAX_SET=16`
@@ -156,7 +156,7 @@ Upstream PSRAM layout in old design docs is reference only.
 - C++ runtime in OS/supervisors: full libsupc++ + ARM EHABI unwinder (ARM
   root/`arm_sup`), full libsupc++ + libgcc DWARF unwinder (RISC-V root,
   `rv_sup` XIP at `0x102F0000`); per-thread/task exception state/heap;
-  `DL_EXIDX_MAX = max(16, 4*max_procs)` (16 pico2 / 20 WeAct); RISC-V
+  `DL_EXIDX_MAX = max(16, 4*max_proc_slots)` (64 on both); RISC-V
   unwind lists per process/task dropped at exit; RISC-V EH modules use
   `app_elf_eh.ld` + crtbegin/crtend.
 - Guest supervisors: raw fixed SRAM binaries; mailbox task slot 80 B,
@@ -198,7 +198,7 @@ Upstream PSRAM layout in old design docs is reference only.
   --test` **19/19**, `test-shell.py` **46/46** for `weact-arm`,
   `weact-riscv`, `pico2-arm`, `pico2-riscv` with default 64 seeds. `test-shell.py` checks frames `N/N` (56/56
   ARM, 48/48 pico2 RV, 46/46 WeAct RV idle), SHM `0x61f00000`, `shm_cpp`,
-  `shx` + 16 shared-library test apps, concurrent `cb`+`shx`, `vtest`,
+  `shx` + 14 shared-library test apps, concurrent `cb`+`shx`, `vtest`,
   line editing; `--mat` adds 3 long solvers; optional
   `huge` adds 2 checks when ELFs on card.
 - Optional `huge` fixture: `tests/rp2350-unix-mixt/huge/` (8,000 functions
@@ -224,4 +224,4 @@ Upstream PSRAM layout in old design docs is reference only.
 | Flash app store | pico2 1 MB `0x10300000` (data off); WeAct 12 MB `0x10400000` (data on) |
 | Seed set / limits | 64 files; app ≤ app-store size (1 MB/12 MB); `.lib` ≤1 MB; push ≤128/120 KB |
 | Image ends | pico2 `0x100f0e38`/`0x10102238`; WeAct `0x100f1950`/`0x10102d78` |
-| Supervisors | `rv_sup` 5,788 B @`0x2007C000`, `rv_sup_xip` 33,864 B @`0x102F0000`; `arm_sup` ~19 KB @`0x2007A000` |
+| Supervisors | `rv_sup` 5,712 B @`0x2007C000`, `rv_sup_xip` 33,864 B @`0x102F0000`; `arm_sup` ~19 KB @`0x2007A000` |
