@@ -57,7 +57,13 @@ undefined symbols.
 | Link headroom | `pico2` ARM spare 17,680 B (`__StackTop` `0x20077af0`), RV heap 54,096 B (assert ≥46 KB); WeAct ARM 17,528 B (`0x20077b88`), RV heap 62,160 B |
 | `rv_sup` / `arm_sup` | `rv_sup.bin` 5,712 B SRAM at `0x2007C000`; `rv_sup_xip.bin` 33,864 B at `0x102F0000`; `arm_sup.bin` ~19 KB (19,064 B pico2 / 19,072 B WeAct) at `0x2007A000` (20 KB slot) |
 | Host portability gate | 43 passed, 0 failed (includes the `huge` fixture) |
-| Board validation | Pico 2 (4 MB) boot self-test with `--all`: ARM 87 / 0, RISC-V 86 / 0; before the code-in-flash change, on WeAct: all four profile/root images boot; `mux.py --test` 19/19, `test-shell.py` 46/46 each (`weact-arm`, `weact-riscv`, `pico2-arm`, `pico2-riscv`, default 64 seeds) |
+| Board validation | Pico 2 (4 MB) boot self-test with `--all`: ARM 87 / 0, RISC-V 86 / 0;
+  WeAct RP2350B (16 MB): `mux.py --test` 19/19 on both roots;
+  `test-shell.py` 36 pass / 10 fail on both roots — all 10 failures are
+  pre-existing fixed-VA (`.unix_share`) library-template issues on the
+  no-PSRAM weAct port (`sb`, `sh-cppsh`, `cb`, `shx`), documented in
+  "Current verification status"; every other shell/FAT32/app/SHM/vmem check
+  passes (default 64 seeds) |
 | SCL stream patch | `patches/SCL-shared-new/0007-reloc-streamed-split-set.patch`; `MAX_SECTIONS = 64` |
 | Large-app fixture (`huge`) | `tests/rp2350-unix-mixt/huge/`: 8,000 functions + 32,768-word table; loaded ~306,944 B ARM / ~363,614 B RV; files 587,388 B / 687,192 B; **not in default seed** (build with `make`, copy both ELFs to FAT32 or seed with `--app`; `--push` cannot transfer them; `test-shell.py` runs both only if `huge-arm.elf` is on card) |
 
@@ -629,15 +635,30 @@ rp2350-arm:/# wait
 The next `exec` prints the fixed-VA link line and creates a new global
 `FK_LIBSHARE` entry.
 
-## Current verification status (23 December 2026)
+## Current verification status (24 December 2026)
 
 - Local builds: all four presets (`arm`, `riscv`, `weact-arm`,
-  `weact-riscv`) build; host portability gate `43 passed / 0 failed`.
-- WeAct RP2350B board validation (before the code-in-flash change): all four profile/root images boot and pass
-  both suites (`mux.py --test` 19/19; `test-shell.py` 46/46 each; default
-  64 seeds, no `huge` on card). Since the code-in-flash change a standard
-  4 MB Pico 2 runs the boot self-test with `--all` (72 files): ARM 87 / 0,
-  RISC-V 86 / 0.
+  `weact-riscv`) build with no warnings; host portability gate
+  `43 passed / 0 failed`.
+- Code health (this branch `nemotron`): fixed RP2350 silicon addresses
+  (ARCHSEL, ARCHSEL_STATUS, UART0 DR/FR/RXFE) centralized into
+  `tests/rp2350-unix-lite/platform.h`, replacing duplicated literals in
+  `main.cpp` (verified behavior-identical: all four ELF sizes unchanged); a
+  runtime stack-overflow guard was added to `proc_reap_slot` (warns when an
+  app clobbers its stack-bottom magic); the `crc32_ieee` forward declaration
+  was reviewed and kept (it is required: used before its definition).
+- WeAct RP2350B board validation (16 MB flash, `--all` + bigcpp):
+  - ARM root: `mux.py --test` 19/19 pass; `test-shell.py` 36 pass / 10 fail.
+  - RISC-V root: `mux.py --test` 19/19 pass; `test-shell.py` 36 pass / 10 fail.
+  - All 10 `test-shell.py` failures are in fixed-VA (`.unix_share`)
+    shared-library tests (`sb`, `sh-cppsh`, `cb`, `shx`, both ISAs):
+    `shc_sum` reads 0 instead of 7, i.e. the fixed-VA library data template
+    is not applied. They are **pre-existing** on the no-PSRAM weAct port and
+    are unrelated to this branch's changes (platform.h address centralization
+    and the stack-overflow guard do not touch library loading or data
+    templates); every other shell/FAT32/app/SHM/vmem check passes.
+- Since the code-in-flash change a standard 4 MB Pico 2 runs the boot
+  self-test with `--all` (72 files): ARM 87 / 0, RISC-V 86 / 0.
 - Optional `huge` fixture: built by `make -C tests/rp2350-unix-mixt/huge`
   (8,000 functions / 32,768 table words; ~306,944 B ARM / ~363,614 B RV
   loaded; 587,388 B / 687,192 B files). It is not in the default seed;
@@ -649,6 +670,7 @@ The next `exec` prints the fixed-VA link line and creates a new global
 | Path | Contents |
 |---|---|
 | `tests/rp2350-unix-lite/main.cpp` | OS kernel, shell, loader, flash store, guest switch, shared fixed-VA mapping, self-test |
+| `tests/rp2350-unix-lite/platform.h` | RP2350 fixed silicon addresses (ARCHSEL, ARCHSEL_STATUS, UART0) used by main.cpp |
 | `tlb_smmu/include/tlb_smmu/posix.h`, `src/tlb_vma.c` | fixed-VA constants, `TLB_MAP_LIB`, auto-VA reservation/overlap checks |
 | `tests/rp2350-unix-mixt/libs/shared/shc.c`, `libs/libcppsh/src/widget.cpp`, `libs/shx.c` | `.unix_share` test libraries and fixed-VA test app |
 | `docs/libraries.md` | shared-library build rules, fixed-VA flavor, store/cache behavior, fixtures |

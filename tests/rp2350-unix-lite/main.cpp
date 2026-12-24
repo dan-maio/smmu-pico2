@@ -55,6 +55,7 @@
 #include "fat32.h"
 #include "rv_sup/rv_bridge.h" /* the same mailbox serves both guests */
 #include "unix_abi.h"
+#include "platform.h"          /* RP2350 fixed silicon addresses */
 /* SCL's scl::reloc loads .ELF apps (ET_REL objects, docs/cpp_apps_design.md). */
 #include <span>
 #include <string_view>
@@ -6764,9 +6765,9 @@ rx_push_byte_l (unsigned ch, uint8_t b)
 static void
 uart0_rx_pump_l (void)
 {
-  constexpr uint32_t kUart0Dr = 0x40070000u;
-  constexpr uint32_t kUart0Fr = 0x40070018u;
-  constexpr uint32_t kFrRxfe  = 1u << 4;
+  constexpr uint32_t kUart0Dr = RP2350_UART0_DR;
+  constexpr uint32_t kUart0Fr = RP2350_UART0_FR;
+  constexpr uint32_t kFrRxfe  = RP2350_UART_FR_RXFE;
 
   while ((rp2350::reg (kUart0Fr) & kFrRxfe) == 0u)
     {
@@ -7464,7 +7465,7 @@ core1_enter_guest (void)
   std::memset (GUEST_BRIDGE, 0, sizeof (rv_bridge_t));
 
   /* 4. ARCHSEL: Core 0 stays native, Core 1 becomes the guest ISA. */
-  constexpr uint32_t kOtpArchsel = 0x40120158u;
+  constexpr uint32_t kOtpArchsel = RP2350_ARCHSEL;
   rp2350::reg (kOtpArchsel)      = ARCHSEL_GUEST;
   cpu_sync_i ();
 
@@ -7496,7 +7497,7 @@ core1_enter_guest (void)
   g_core1_is_guest = true;
   g_guest_switches++;
   shprintf ("  [hetero] Core 1 switched: " NATIVE_CPU " -> " GUEST_CPU " (ARCHSEL=0x%lx)\n",
-            static_cast<unsigned long> (rp2350::reg (0x4012015Cu) & 3u));
+            static_cast<unsigned long> (rp2350::reg (RP2350_ARCHSEL_STATUS) & 3u));
   return 0;
 }
 
@@ -7536,7 +7537,7 @@ core1_leave_guest (void)
   g_guest_switches++;
   shprintf ("  [hetero] Core 1 restored: " GUEST_CPU " -> " NATIVE_CPU " SMP "
             "(ARCHSEL=0x%lx, guest_traps=%lu)\n",
-            static_cast<unsigned long> (rp2350::reg (0x4012015Cu) & 3u),
+            static_cast<unsigned long> (rp2350::reg (RP2350_ARCHSEL_STATUS) & 3u),
             static_cast<unsigned long> (guest_faults));
 }
 
@@ -8557,6 +8558,20 @@ proc_reap_slot (unsigned slot, uint8_t* out_cpu_mask = nullptr,
 {
   proc_slot_t* p = proc_at (slot);
   memstat_note (p, killed);
+  /* Stack-overflow runtime guard: µOS++ fills a thread's stack with
+   * kStackMagic at start; if the bottom word is clobbered the app ran
+   * past its stack. memstat already records usage post-hoc; this flags
+   * an overflow at reap time (native apps only, guests share this slot
+   * but their stack is filled by the supervisor). */
+  if (!p->is_guest && p->stack_lo != nullptr && p->stack_sz >= 4u
+      && *reinterpret_cast<const uint32_t*> (p->stack_lo) != kStackMagic)
+    {
+      shprintf ("  stack overflow: '%s' clobbered its stack bottom "
+                "(0x%08lx != magic 0x%08lx)\n",
+                p->name,
+                static_cast<unsigned long> (*reinterpret_cast<const uint32_t*> (p->stack_lo)),
+                static_cast<unsigned long> (kStackMagic));
+    }
   if (p->is_guest)
     {
       if (out_cpu_mask)
@@ -8693,9 +8708,9 @@ is_all_digits (const char* s)
 static bool
 uart0_poll_ctrl_c (void)
 {
-  constexpr uint32_t kUart0Dr = 0x40070000u;
-  constexpr uint32_t kUart0Fr = 0x40070018u;
-  constexpr uint32_t kFrRxfe  = 1u << 4;
+  constexpr uint32_t kUart0Dr = RP2350_UART0_DR;
+  constexpr uint32_t kUart0Fr = RP2350_UART0_FR;
+  constexpr uint32_t kFrRxfe  = RP2350_UART_FR_RXFE;
   bool               got_c    = false;
   while ((rp2350::reg (kUart0Fr) & kFrRxfe) == 0u)
     {
@@ -9284,7 +9299,7 @@ cmd_ps (void)
 static void
 cmd_arch (void)
 {
-  uint32_t st = rp2350::reg (0x4012015Cu) & 3u;
+  uint32_t st = rp2350::reg (RP2350_ARCHSEL_STATUS) & 3u;
   shprintf ("  ARCHSEL_STATUS : 0x%lx  (Core 0: %s | Core 1: %s)\n",
             static_cast<unsigned long> (st),
             (st & 1u) ? "Hazard3 RV32" : "ARM Cortex-M33",
@@ -11203,9 +11218,9 @@ bigcpp_selftest (void)
 static void
 interactive_uart_loop (void)
 {
-  constexpr uint32_t kUart0Dr  = 0x40070000u;
-  constexpr uint32_t kUart0Fr  = 0x40070018u;
-  constexpr uint32_t kFrRxfe   = 1u << 4;
+  constexpr uint32_t kUart0Dr  = RP2350_UART0_DR;
+  constexpr uint32_t kUart0Fr  = RP2350_UART0_FR;
+  constexpr uint32_t kFrRxfe   = RP2350_UART_FR_RXFE;
   constexpr unsigned kHistMax  = 16u;
   constexpr unsigned kLineMax  = 118u;
 
