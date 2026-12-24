@@ -639,12 +639,14 @@ struct os_alloc_scope
 /* -------------------------------------------------------------------------
  * .ELF apps (docs/cpp_apps_design.md, step 1: native apps on the ARM root)
  *
- * An .ELF app is an ET_REL object (g++ ... -r). exec reads it into the
- * PSRAM app area (or, without PSRAM, into the SRAM pool), SCL's scl::reloc
- * places its code there and its globals into the process's pool block, and
- * links its imports against g_app_exports[] (the C++ runtime the OS gives
- * apps). The process's own thread runs its constructors before app_entry
- * and its destructors after. The heap follows the globals in the block.
+ * An .ELF app is an ET_REL object (g++ ... -r). exec reads it from the SD
+ * card through a byte source; SCL's scl::reloc streams its code into a
+ * flash extent of the app store and its globals into a block of the cache
+ * globals region (SRAM without PSRAM, flash_cache_globals_kb), and links
+ * its imports against g_app_exports[] (the C++ runtime the OS gives apps)
+ * and the OS's other tables. The process's own thread runs its
+ * constructors before app_entry and its destructors after. Heap and stack
+ * are separate blocks of the SRAM pool.
  * ------------------------------------------------------------------------- */
 
 /* The C++ runtime of native .ELF apps (heap, new/delete, atexit, guards,
@@ -1864,11 +1866,11 @@ app_export_resolve (void*, std::string_view name)
  * Libraries (.LIB files, docs/libraries.md). A library is built like an
  * app, without crt0; a native app uses one by calling it: at exec, its
  * imports that the OS does not give are looked up in the .LIB files of its
- * ISA on the SD root (NAME.LIB: ARM, NAME-RV.LIB: RISC-V), and so are the
- * imports of the libraries found, in turn. They are loaded as one group
- * (scl::reloc: they may import each other, cycles too): code after the
- * app's in its app-area block, globals in the slot's library window
- * (os_config.json: lib_window_base + slot x lib_window_kb, PSRAM).
+ * ISA on the SD root, and so are the imports of the libraries found, in
+ * turn. They are linked as one group (scl::reloc: they may import each
+ * other, cycles too). Without PSRAM every ordinary library is linked into
+ * the app's own flash extent, its globals in the app's globals block;
+ * only .unix_share units are shared (fixed VA).
  * ------------------------------------------------------------------------- */
 
 constexpr unsigned kMaxLibs     = 16u; /* in one app's group */
@@ -2789,12 +2791,11 @@ scl_error_name (loader::error e)
 /* -------------------------------------------------------------------------
  * The PSRAM app area (docs/psram_flash_apps_design.md, step 1): 512 KB of
  * PSRAM between the L2 page tables (0-512 KB) and the swap tier (1-8 MB),
- * unused before. exec reads an app's file into the top of its largest free
- * gap and places the app's code there (code, constants, unwind tables); the
- * app's globals, heap and stacks stay in its SRAM slot. Accessed through the
- * cached alias only, so both cores see the same bytes. A few blocks at once
- * (one per running app, the file while it loads, sdbench's scratch): a small
- * table of used blocks, sorted by address, first fit.
+ * unused before; not used on the boards without PSRAM (PICO2_NO_PSRAM).
+ * It holds no code (code runs only from flash): temporary blocks and the
+ * globals blocks of the apps in the flash store. Accessed through the
+ * cached alias only, so both cores see the same bytes. A small table of
+ * used blocks, sorted by address, first fit.
  * ------------------------------------------------------------------------- */
 
 /* Flash: the kernel image from the start, the app store (steps 4 and 5)
@@ -3072,10 +3073,10 @@ blk_used (blk_area_t& a)
   return u;
 }
 
-/* The PSRAM app area, in two parts: the code area (loaded apps, library
- * files, temporary buffers) below, and a separate cache-data area above
+/* The PSRAM app area, in two parts: the lower area (temporary buffers,
+ * library headers and lists) below, and a separate cache-data area above
  * for the fixed globals blocks of cached apps. Keeping them apart stops
- * many small cached globals blocks from fragmenting the code area. */
+ * many small cached globals blocks from fragmenting the lower area. */
 constexpr unsigned kMaxCachedApps = 48u;
 constexpr uint32_t kCacheDataBytes = 256u * 1024u;
 constexpr uint32_t kCodeAreaBytes  = kAppAreaBytes - kCacheDataBytes;
@@ -3708,8 +3709,8 @@ flash_park_core1 (void)
           sysclock.sleep_for (1);
         }
       /* The guest did not reach its supervisor loop (a long-running app):
-       * do not write flash behind its back; the caller loads the app the
-       * usual way instead. */
+       * do not write flash behind its back; the link fails and exec
+       * refuses the app ("cannot run ... from flash"). */
       guest_bridge_dump ("flash park timed out");
       GUEST_BRIDGE->sup_halt_req = 0u;
       cpu_mb ();
@@ -6192,8 +6193,9 @@ app_link_stream (const char* filename, std::span<loader::byte_source* const> src
 
 /* Fill a cache entry for the app `app` (flen bytes, CRC crc), then set the
  * slot up to run from flash. Code is streamed into the extent (no RAM copy
- * of the code, no whole-file RAM copy); globals go to the fixed PSRAM cache
- * data block. 0: cached and ready; 1: not cached (fall back); -1: error. */
+ * of the code, no whole-file RAM copy); globals go to a fixed block of the
+ * cache globals region (SRAM without PSRAM). 0: cached and ready; 1: not
+ * cached (exec refuses the app, cache_note says why); -1: error. */
 static int __attribute__ ((noinline))
 cache_build (unsigned slot, const char* filename, const elf_view& app, uint32_t flen,
              uint32_t crc, uint16_t machine, const app_needs_t& nd, bool guest)
@@ -6523,7 +6525,7 @@ cache_build (unsigned slot, const char* filename, const elf_view& app, uint32_t 
 }
 
 /* Start an app from its cache entry (cache_lookup reserved its globals
- * block). 0: ready; 1: fall back to the normal loader. */
+ * block). 0: ready; 1: failed (exec refuses the app). */
 static int __attribute__ ((noinline))
 cache_start (unsigned slot, const char* filename, const cache_hit_t& hit,
              const app_needs_t& nd, bool guest)
@@ -7257,7 +7259,8 @@ proc_trampoline (void* arg)
 
   p->seen_cpu[port_cpu_id () & 1u] = 1u;
 
-  /* Synchronize instruction stream before jumping into dynamically loaded SRAM code! */
+  /* Synchronize the instruction stream before jumping into the app's code
+   * (just written to flash). */
   cpu_sync_i ();
 
   uintptr_t     entry_addr = p->code_base + p->entry_off;
@@ -9067,8 +9070,10 @@ cmd_free (void)
               static_cast<unsigned long> ((kPoolBytes - u) >> 10),
               static_cast<unsigned long> (lg >> 10));
   }
-  shprintf ("  VRAM Win   :  256 MB   %4lu L2     256 MB  (2-level L1->PSRAM L2)\n",
-            static_cast<unsigned long> (st.l2_in_use));
+  shprintf ("  VRAM Win   :   %u MB   %4lu L2      %u MB  (2-level L1->SRAM L2)\n",
+            static_cast<unsigned> (VRAM_WINDOW_MB),
+            static_cast<unsigned long> (st.l2_in_use),
+            static_cast<unsigned> (VRAM_WINDOW_MB));
   {
     /* Flash: the kernel image (OpenOCD), and the app store reserved above
      * it (docs/psram_flash_apps_design.md: the code cache and data files,
@@ -9865,7 +9870,8 @@ flash_evtest (void)
   uint8_t* b = file_load_blk ("calc-arm.elf", 4u, &n);
   if (b == nullptr)
     {
-      shprintf ("  evtest: calc-arm.elf is not on the card (shell.sh --all)\n");
+      shprintf ("  evtest: calc-arm.elf is not on the card (make -C tests/rp2350-unix-mixt/calc,\n"
+                "  then shell.sh --app tests/rp2350-unix-mixt/calc/calc-arm.elf)\n");
       return -1;
     }
   char name[16];

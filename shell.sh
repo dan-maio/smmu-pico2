@@ -94,9 +94,11 @@ while [ $# -gt 0 ]; do
     --board|--profile)
       shift
       BOARD_PROFILE="${1:-pico2}"
+      export MMU_BOARD_PROFILE="$BOARD_PROFILE"   # xfer.py (--push/--pull/--cmd below)
       shift ;;
     --board=*|--profile=*)
       BOARD_PROFILE="${1#*=}"
+      export MMU_BOARD_PROFILE="$BOARD_PROFILE"
       shift ;;
     -a|--attach)
       MODE="attach"
