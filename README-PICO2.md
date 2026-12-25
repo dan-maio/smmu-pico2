@@ -62,9 +62,9 @@ no RAM loader: an app that cannot be placed in flash does not run
 | SRAM cache globals | **24 KB** (`flash_cache_globals_kb=24`) | **24 KB** (`flash_cache_globals_kb=24`) |
 | Page-table pool / VRAM window | 48 × 2 KB = **96 KB SRAM** / **32 MB** (SHM at `0x61F00000`) | same 48 tables / 32 MB |
 | Fixed shared-VA data window | **4 MB** `0x61B00000`–`0x61EFFFFF` | **4 MB** `0x61B00000`–`0x61EFFFFF` |
-| Default seed set | **64 files** (`APPS=all`; `--all` adds `bigcpp`: 72) | **64 files** (72 with `--all`) |
+| Default seed set | **64 files** (`APPS=all`; `--all` adds `bigcpp`, `guard`, `files`: 76) | **64 files** (76 with `--all`) |
 | PSRAM | none | none |
-| Image end (`--all`, 72 files) | ARM `0x1011add4`, RISC-V `0x1012c1b8` | ARM `0x1011b8ec`, RISC-V `0x1012cd08` |
+| Image end (`--all`, 76 files) | ARM `0x1013b32c`, RISC-V `0x1014d8c0` | ARM `0x1013be54`, RISC-V `0x1014e410` |
 
 Native app/worker threads are created with a one-shot placement hint for
 an idle online core (then immediately restored to `AFF=0+1`), so two apps
@@ -189,7 +189,7 @@ partition layout.
   (`fmif`, `myl1`, `myl2`, `prov`, `cons`, `shc`, `cbk`, `alt1`, `alt2`,
   `shp`, `shq`, `cppsh`, `m` × both ISAs). The mat test apps declare a 16 KB stack; all
   other apps use the profile defaults. `--all` adds `bigcpp` (the app and
-  its three libraries, both ISAs: 72 files).
+  its three libraries, both ISAs: 76 files).
 
 ### microSD from `sd-card-pico2`
 
@@ -256,7 +256,7 @@ Images:
 
 - Pico 2 ARM: `build/arm/rp2350-unix-lite.elf` — image used through
   `0x100f0e94`, with `rv_sup_xip` separately at `0x102F0000` (the `--all`
-  build with 72 seeded files ends at ARM `0x1011add4` / RISC-V `0x1012c1b8`)
+  build with 76 seeded files ends at ARM `0x1013b32c` / RISC-V `0x1014d8c0`)
 - Pico 2 RISC-V: `build/riscv/rp2350-unix-mixt-rv.elf` — image used through
   `0x10102298`
 - WeAct ARM: `build/weact-arm/rp2350-unix-lite.elf` — image used through
@@ -418,7 +418,7 @@ Then put both files on the board in one of two ways:
 When `huge-arm.elf` is on the card, `test-shell.py` detects it via `ls` and
 runs both `huge-arm.elf` and `huge-riscv.elf` (expecting `HUGE: 0 failed`);
 without it those two checks are skipped. The Linux host gate always builds
-and runs the portable `huge` fixture (43 passed / 0 failed).
+and runs the portable `huge` fixture (44 passed / 0 failed).
 
 ## Hardware validation
 
@@ -426,7 +426,8 @@ Raspberry Pi Pico 2 (W25Q32, 4 MB flash, no PSRAM), Raspberry Pi Debug
 Probe, SPI0 microSD with a raw swap partition, `--all` (72 files), 22
 December 2026, first boot after flashing:
 
-- Boot self-test: ARM root 87 / 0, RISC-V root 86 / 0. It includes
+- Boot self-test: ARM root 87 / 0, RISC-V root 86 / 0 (with the 76 files
+  of 25 December 2026: 144 / 0 on both). It includes
   `bigcpp` natively and as a guest, cold (flash store cleared: the app and
   its three libraries linked from the SD card into flash) and three times
   cached, 24 checks each.

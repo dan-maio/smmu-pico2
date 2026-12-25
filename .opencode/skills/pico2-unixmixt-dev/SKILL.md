@@ -177,7 +177,7 @@ There are two root ISAs and two board/resource profiles:
 - `APPS=all` currently means 64 files (14 built-ins + 6 mat/smp_mat
   solvers + 2 `shm_cpp` apps + 16 shared-library test apps + 26 `.lib`
   fixtures), plus `README.TXT` written separately.
-- `--all` seeds 72 files: those 64 plus `bigcpp-{arm,riscv}.elf` and its 3
+- `--all` seeds 76 files: those 64 plus `bigcpp-{arm,riscv}.elf` and its 3
   libraries per ISA (`tests/rp2350-unix-mixt/bigcpp/`).
 - Keep both `os_config.json` and `os_config-weact-rp2350.json` compatible
   with shared code; profile-specific behavior must key off `CFG_*` /

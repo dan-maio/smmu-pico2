@@ -87,9 +87,9 @@ commit the PDFs whose Markdown changed and restore the others
      image ends ARM `0x100f19ac`, RV `0x10102de8`; ARM spare 17,528 B;
      RV heap 62,160 B.
    - Both: 520 KB SRAM, no PSRAM, microSD SPI0 GPIO16–19 @12 MHz, UART0
-     GPIO0/1, LED GPIO25, `PICO2_NO_PSRAM=1`; `rv_sup.bin` 5,712 B at
-     `0x2007C000`, `rv_sup_xip.bin` 33,864 B at `0x102F0000` (ARM roots),
-     `arm_sup.bin` ~19 KB (19,064 B `pico2` / 19,072 B WeAct) at
+     GPIO0/1, LED GPIO25, `PICO2_NO_PSRAM=1`; `rv_sup.bin` 6,308 B at
+     `0x2007C000`, `rv_sup_xip.bin` 34,100 B at `0x102F0000` (ARM roots),
+     `arm_sup.bin` ~19 KB (19,272 B `pico2` / 19,280 B WeAct) at
      `0x2007A000` (20 KB slot), mailbox `0x2007F000`, stack top `0x20080000`.
    - Seed set (`APPS=all`, default): 64 files = 14 built-in apps (7 × 2
      ISAs) + 6 mat/smp_mat solvers + 2 `shm_cpp` apps + 16 shared-library
@@ -104,7 +104,7 @@ commit the PDFs whose Markdown changed and restore the others
      120 KB WeAct. `test-shell.py` runs both optional checks only when
      `huge-arm.elf` is present on the card; the Linux host gate always runs
      the portable host `huge` binary.
-   - Host gate: 43 passed / 0 failed (includes `huge`; includes `shm_cpp`,
+   - Host gate: 44 passed / 0 failed (includes `huge`; includes `shm_cpp`,
      solvers, library fixtures/test apps).
    - Board validation on WeAct RP2350B: all four profile/root images boot;
      `mux.py --test` 19/19 and `test-shell.py` 46/46 default
@@ -152,7 +152,7 @@ commit the PDFs whose Markdown changed and restore the others
 
 ```sh
 make -C tests/rp2350-unix-mixt/host          # build apps, .so fixtures, test apps
-make -C tests/rp2350-unix-mixt/host test     # run full gate (43 passed / 0 failed)
+make -C tests/rp2350-unix-mixt/host test     # run full gate (44 passed / 0 failed)
 ```
 - `host/unix_host.h` maps libunix: guard `#ifdef __linux__` →
   `host/unix_host.h`, `#else` → `unix.h`; host shim provides pthreads,
@@ -175,7 +175,7 @@ cmake --preset weact-riscv && cmake --build --preset weact-riscv -j4
 ```
 - Optional full standalone/lib build: `make -C tests/rp2350-unix-mixt/huge`,
   `make -C tests/rp2350-unix-mixt/libs`, etc; `shell.sh --all` seeds the
-  64 CMake built-ins plus `bigcpp` and its 3 libraries per ISA (72 files).
+  64 CMake built-ins plus `bigcpp` and its 3 libraries per ISA (76 files).
 - Inspect images with `xpacks/.bin/{arm-none-eabi,riscv-none-elf}-size`,
   `readelf`, `nm`, map files; check `__flash_image_end` and `rv_sup_xip` fit
   below `app_store_base` / linker asserts.

@@ -79,7 +79,7 @@ the decisions that were open at the time.
 | µOS++ heap | 32 KB (`0x2006daf0`–`0x20075af0`) | `unix.ld` |
 | boot stack | 8 KB (`0x20075af0`–`0x20077af0`) | `unix.ld` |
 | spare to `rv_sup` slot | 17,680 B (`0x20077af0`–`0x2007C000`) | link assertion / `unix.ld` |
-| top reserve: `rv_sup` 8 KB slot (uses 5,712 B) at `0x2007C000`, 4 KB gap, mailbox 1 KB at `0x2007F000`, guest stack 3 KB | 16 KB (to `0x20080000`) | `rv_sup.ld`, `unix.ld`, `rv_bridge.h` |
+| top reserve: `rv_sup` 8 KB slot (uses 6,308 B) at `0x2007C000`, 4 KB gap, mailbox 1 KB at `0x2007F000`, guest stack 3 KB | 16 KB (to `0x20080000`) | `rv_sup.ld`, `unix.ld`, `rv_bridge.h` |
 
 The 32 KB swap bitmap (1 bit per 4 KB slot, 1 GB max) stays in SRAM on the
 no-PSRAM profiles. On `weact-rp2350` the ARM root has the same 224 KB `s_sram` storage (56 frames)
@@ -90,8 +90,8 @@ spare (`__StackTop` `0x20077b88`); its ARM descriptors are 896 B because
 184 KB on WeAct (46 frames; pool 120 KB), the same 24 KB cache and 48 SRAM
 page tables; µOS++ heap available above `.bss` is 54,096 B on `pico2`
 (`_Heap_Begin` `0x2006ccb0` to `arm_sup` reserve `0x2007a000`; link asserts
-≥ 46 KB) and 62,160 B on WeAct. `arm_sup` is 19,064 B `pico2` / 19,072 B
-WeAct in its 20 KB slot `0x2007A000`; `rv_sup_xip` is 33,864 B in a 64 KB
+≥ 46 KB) and 62,160 B on WeAct. `arm_sup` is 19,272 B `pico2` / 19,280 B
+WeAct in its 20 KB slot `0x2007A000`; `rv_sup_xip` is 34,100 B in a 64 KB
 slot at `0x102F0000`.
 
 **So, of 520 KB SRAM, the large users are**: `s_sram` storage 224 KB (pico2 ARM;
@@ -162,7 +162,7 @@ hardware or protocol.
 | heap | `pico2` 4 KB / WeAct 6 KB default; native grows (up to 7 regions), guest grows via RPC up to 4 regions | S | loader, `rv_rt.c`, `arm_rt.c` | learned + growing guests (§5.7, §5.8) |
 | thread stack | `pico2` 2 KB / WeAct 3 KB default | S | loader | learned / separate pool block |
 | input ring | 64 B per process | S | `rx_buf` | could be a pool block; low priority |
-| `rv_sup` / `arm_sup` SRAM | 8 KB at `0x2007C000` (uses 5,712 B) / 20 KB at `0x2007A000` (19,064 B `pico2`, 19,072 B WeAct) | X | linked there | no: the guest core runs it at that address |
+| `rv_sup` / `arm_sup` SRAM | 8 KB at `0x2007C000` (uses 6,308 B) / 20 KB at `0x2007A000` (19,272 B `pico2`, 19,280 B WeAct) | X | linked there | no: the guest core runs it at that address |
 | mailbox, guest stack | `0x2007F000`, stack top `0x20080000` | X | `guest_bridge.h` | the base stays; its contents can point to pool memory |
 | VRAM window | 32 MB per space (`0x60000000`–`0x61FFFFFF`); upstream 256 MB | X | the design of the soft MMU | no |
 | SRAM, flash, 2 cores | 520 KB, 4 MB (`pico2`) / 16 MB (WeAct) | X | hardware | no |

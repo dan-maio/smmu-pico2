@@ -100,9 +100,9 @@ sections; use their *as implemented* / *Implemented* notes.
   keeps floor `frames_min_kb` 64 KB and lends the rest to the pool; cached
   apps use a pool block for heap + stack; code is only in flash. No PSRAM heap/app area; PSRAM keys
   in JSON are validation-only and unused (`PICO2_NO_PSRAM=1`).
-- **Guest supervisors/mailbox:** `rv_sup.bin` 5,712 B at `0x2007C000` +
-  `rv_sup_xip.bin` 33,864 B at `0x102F0000` (ARM roots); `arm_sup.bin`
-  ~19 KB (19,064 B `pico2` / 19,072 B WeAct) at `0x2007A000` (20 KB slot);
+- **Guest supervisors/mailbox:** `rv_sup.bin` 6,308 B at `0x2007C000` +
+  `rv_sup_xip.bin` 34,100 B at `0x102F0000` (ARM roots); `arm_sup.bin`
+  ~19 KB (19,272 B `pico2` / 19,280 B WeAct) at `0x2007A000` (20 KB slot);
   mailbox `0x2007F000` (1 KB), stack top `0x20080000`, ARM RAM ends
   `0x2007C000`, RISC-V RAM ends `0x2007A000`.
 - **Code only in flash:** no RAM loader, no code paging, no overlays; big
@@ -227,7 +227,7 @@ cmake --preset riscv       && cmake --build --preset riscv -j4
 cmake --preset weact-arm   && cmake --build --preset weact-arm -j4
 cmake --preset weact-riscv && cmake --build --preset weact-riscv -j4
 
-# host-Linux portability gate (43 passed / 0 failed)
+# host-Linux portability gate (44 passed / 0 failed)
 make -C tests/rp2350-unix-mixt/host test
 
 # board tests (user runs hardware unless authorized; WeAct = default test board)

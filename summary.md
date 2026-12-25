@@ -52,12 +52,12 @@ undefined symbols.
 | SRAM pools / cache globals | 160/128 KB pico2, 160/120 KB WeAct; 24 KB SRAM cache-globals region; 32 KB swap bitmap |
 | PSRAM | **none** (`PICO2_NO_PSRAM=1`); PSRAM keys retained only for validation |
 | Flash app store | `pico2`: 1 MB at `0x10300000`–`0x103FFFFF` (streamed app cache, `.lib` cache, shared units; data files off); WeAct: 12 MB at `0x10400000`–`0x10FFFFFF` (plus data files on) |
-| Seeded files (default `APPS=all`; `--all` adds `bigcpp` + 3 libraries per ISA: 72) | **64 files**: 14 built-in apps + 6 mat/smp_mat solvers + 2 `shm_cpp` apps + 16 shared-library test apps + 26 `.lib` fixtures (13/ISA); `README.TXT` separate |
+| Seeded files (default `APPS=all`; `--all` adds `bigcpp` + 3 libraries per ISA, `guard` and `files`: 76) | **64 files**: 14 built-in apps + 6 mat/smp_mat solvers + 2 `shm_cpp` apps + 16 shared-library test apps + 26 `.lib` fixtures (13/ISA); `README.TXT` separate |
 | Kernel image ends (64 seeds) | `pico2` ARM `0x100f0e94`, RV `0x10102298`; WeAct ARM `0x100f19ac`, RV `0x10102de8`; `rv_sup_xip` at `0x102F0000` (64 KB slot) |
 | Link headroom | `pico2` ARM spare 17,680 B (`__StackTop` `0x20077af0`), RV heap 54,096 B (assert ≥46 KB); WeAct ARM 17,528 B (`0x20077b88`), RV heap 62,160 B |
-| `rv_sup` / `arm_sup` | `rv_sup.bin` 5,712 B SRAM at `0x2007C000`; `rv_sup_xip.bin` 33,864 B at `0x102F0000`; `arm_sup.bin` ~19 KB (19,064 B pico2 / 19,072 B WeAct) at `0x2007A000` (20 KB slot) |
-| Host portability gate | 43 passed, 0 failed (includes the `huge` fixture) |
-| Board validation | Pico 2 (4 MB) boot self-test with `--all`: ARM 87 / 0, RISC-V 86 / 0;
+| `rv_sup` / `arm_sup` | `rv_sup.bin` 6,308 B SRAM at `0x2007C000`; `rv_sup_xip.bin` 34,100 B at `0x102F0000`; `arm_sup.bin` ~19 KB (19,272 B pico2 / 19,280 B WeAct) at `0x2007A000` (20 KB slot) |
+| Host portability gate | 44 passed, 0 failed (includes the `huge` fixture) |
+| Board validation | Pico 2 (4 MB) boot self-test with `--all`: ARM 144 / 0, RISC-V 144 / 0;
   WeAct RP2350B (16 MB): `mux.py --test` 19/19 on both roots;
   `test-shell.py` 46 pass / 0 fail on both roots (the fixed-VA
   `.unix_share` library-template bug, `sb`/`sh-cppsh`/`cb`/`shx`, was
@@ -446,7 +446,7 @@ PSRAM only), `FK_LIBSHARE` (global fixed-VA).
   UART input. Cached code executes XIP from flash (slower on an XIP-cache
   miss than SRAM) and cannot execute from VRAM.
 - **Validation:** host gate 43/43 (with `bigcpp`); Pico 2 (4 MB) boot
-  self-test with `--all` (72 files): ARM 87 / 0, RISC-V 86 / 0, including
+  self-test with `--all` (76 files): ARM 144 / 0, RISC-V 144 / 0, including
   `bigcpp` native and guest (`docs/big_code_and_data.md`). Before the
   code-in-flash change: WeAct RP2350B all four profile/root
   images boot and pass `mux.py --test` 19/19 and `test-shell.py` 46/46
@@ -536,7 +536,7 @@ Run the host-Linux portability/logic gate (apps, libraries, shims):
 
 ```sh
 make -C tests/rp2350-unix-mixt/host test
-# expected: Host tests: 43 passed, 0 failed
+# expected: Host tests: 44 passed, 0 failed
 ```
 
 Regenerate docs figures/PDFs if docs change (`docs/build-pdf.sh`; commit
@@ -636,11 +636,11 @@ rp2350-arm:/# wait
 The next `exec` prints the fixed-VA link line and creates a new global
 `FK_LIBSHARE` entry.
 
-## Current verification status (24 December 2026)
+## Current verification status (25 December 2026)
 
 - Local builds: all four presets (`arm`, `riscv`, `weact-arm`,
   `weact-riscv`) build with no warnings; host portability gate
-  `43 passed / 0 failed`.
+  `44 passed / 0 failed`.
 - Code health (this branch `nemotron`): fixed RP2350 silicon addresses
   (ARCHSEL, ARCHSEL_STATUS, UART0 DR/FR/RXFE) centralized into
   `tests/rp2350-unix-lite/platform.h`, replacing duplicated literals in
@@ -665,7 +665,7 @@ The next `exec` prints the fixed-VA link line and creates a new global
     through a SRAM block (`share_extra`) for `FK_LIBSHARE` units; the
     boot self-test and every other shell/FAT32/app/SHM/vmem check pass.
 - Since the code-in-flash change a standard 4 MB Pico 2 runs the boot
-  self-test with `--all` (72 files): ARM 87 / 0, RISC-V 86 / 0.
+  self-test with `--all` (76 files): ARM 144 / 0, RISC-V 144 / 0.
 - Optional `huge` fixture: built by `make -C tests/rp2350-unix-mixt/huge`
   (8,000 functions / 32,768 table words; ~306,944 B ARM / ~363,614 B RV
   loaded; 587,388 B / 687,192 B files). It is not in the default seed;

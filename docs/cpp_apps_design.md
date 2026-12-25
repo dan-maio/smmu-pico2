@@ -24,7 +24,7 @@ memory it costs. How to write and build an app step by step is in
 | RISC-V C apps | guests on Core 1 (`rv_sup`) | native |
 | ARM C++ apps (globals, `new`, exceptions, RTTI) | native, runtime in the OS | guests, runtime in `arm_sup` |
 | RISC-V C++ apps (globals, `new`, exceptions, RTTI) | guests, runtime in `rv_sup` (Section 7.3) | native, runtime in the OS (Section 7.3) |
-| Board | Both no-PSRAM profiles (`pico2` 4 MB, `weact-rp2350` 16 MB) use the lean boot (`PICO2_NO_PSRAM=1`): runs a short self-test instead of the full one (`bigcpp`, `exec -l`; with `--all` 87 pass / 0 fail ARM, 86 / 0 RISC-V), seeds 64 files (72 with `--all`), enters shell. WeAct hardware validation (18 December): `mux.py --test` 19/19 and `test-shell.py` 46/46 on ARM and RISC-V | same lean boot; RISC-V `.data.amo` AMO init fixed for no-PSRAM startup; WeAct RISC-V validated 46/46 |
+| Board | Both no-PSRAM profiles (`pico2` 4 MB, `weact-rp2350` 16 MB) use the lean boot (`PICO2_NO_PSRAM=1`): runs a short self-test instead of the full one (`bigcpp`, `exec -l`; with `--all` 144 pass / 0 fail ARM, 144 / 0 RISC-V on the Pico 2), seeds 64 files (76 with `--all`), enters shell. WeAct hardware validation (18 December): `mux.py --test` 19/19 and `test-shell.py` 46/46 on ARM and RISC-V | same lean boot; RISC-V `.data.amo` AMO init fixed for no-PSRAM startup; WeAct RISC-V validated 46/46 |
 
 Numbers marked *measured* come from the code or from builds with the
 project's compilers (`xpacks/.bin`).
@@ -320,7 +320,7 @@ libsupc++ and libgcc's DWARF unwinder (`unwind-dw2.o`, `unwind-dw2-fde.o`).
 
 | | RISC-V root (native RISC-V apps) | ARM root (RISC-V guests on Core 1) |
 |---|---|---|
-| where | `main.cpp`, `ELF_NATIVE_RT` (the kernel links libsupc++ of the `rv32imc/ilp32` multilib) | `tests/rp2350-unix-lite/rv_sup/rv_rt.c`: 8 KB of SRAM at `0x2007C000`; libsupc++ and the unwinder in flash at `0x102F0000` (`rv_sup_xip.bin`, 33,864 B, in the ARM root's image) |
+| where | `main.cpp`, `ELF_NATIVE_RT` (the kernel links libsupc++ of the `rv32imc/ilp32` multilib) | `tests/rp2350-unix-lite/rv_sup/rv_rt.c`: 8 KB of SRAM at `0x2007C000`; libsupc++ and the unwinder in flash at `0x102F0000` (`rv_sup_xip.bin`, 34,100 B, in the ARM root's image) |
 | export table | `g_app_exports[]` + `APP_RT_SYMBOLS` (the ARM-only names left out) | `shared/rv_sup_exports.h` (85 names), table built by `rv_exports.c` |
 | heap | per slot, grows from the SRAM pool | per slot; grows by up to 4 regions from Core 0 (`RV_RPC_HEAP_GROW`) |
 | heap lock, guards | µOS++ mutexes | none: cooperative |
@@ -454,7 +454,7 @@ No PSRAM is present on the `pico2` (4 MB) or `weact-rp2350` (16 MB)
 profiles. `weact-rp2350` uses `max_procs = 5`, 12/6/3 KB defaults and a
 120 KB RISC-V pool (184 KB arena, 46 frames), with 17,528 B ARM spare and
 62,160 B RISC-V heap. The lean image runs a short self-test instead of
-the full one (`bigcpp`, `exec -l`) and seeds the 64-file set (72 with
+the full one (`bigcpp`, `exec -l`) and seeds the 64-file set (76 with
 `--all`) plus README.TXT. A new static SRAM buffer must leave enough
 µOS++ heap for boot and scheduler stacks (the RISC-V link refuses less than
 46 KB).
@@ -477,7 +477,7 @@ the full one (`bigcpp`, `exec -l`) and seeds the 64-file set (72 with
 
 | | ARM root | RISC-V root |
 |---|---|---|
-| boot | lean boot: short self-test (`bigcpp`, `exec -l`; with `--all` 87 pass / 0 fail), then the shell; streamed flash cache active | same (86 pass / 0 fail with `--all`); `.data.amo` AMO init fixed for no-PSRAM startup |
+| boot | lean boot: short self-test (`bigcpp`, `exec -l`; with `--all` 144 pass / 0 fail), then the shell; streamed flash cache active | same (144 pass / 0 fail with `--all`); `.data.amo` AMO init fixed for no-PSRAM startup |
 | `mux.py --test` | WeAct 19/19 (dynamic PTYs, SHM, keyboard/kill, `free` arena frames) | WeAct 19/19 |
 | `test-shell.py` | WeAct 46/46 (shell/FAT32, `vtest`, `shm_cpp`, `shx`, 14 shared-library app tests; `--mat` optional) | WeAct 46/46 |
 

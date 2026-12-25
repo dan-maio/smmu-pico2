@@ -181,9 +181,9 @@ artifacts win; the main reconciliations are listed in Section 12.
 | `.lib` file cache | enabled | enabled |
 | App store | **1 MB at `0x10300000`** | **12 MB at `0x10400000`** |
 | Default seeded files (`APPS=all`) | **64** (38 apps + 26 `.lib`; + `README.TXT`) | **64** (same) |
-| Default 64-seed image end | ARM `0x100f0e94`, RISC-V `0x10102298` | ARM `0x100f19ac`, RISC-V `0x10102de8` |
+| Default 64-seed image end (before 25 December 2026) | ARM `0x100f0e94`, RISC-V `0x10102298` | ARM `0x100f19ac`, RISC-V `0x10102de8` |
 | Link headroom | ARM 17,680 B spare (`__StackTop` `0x20077af0`); RISC-V heap 54,096 B | ARM 17,528 B (`0x20077b88`); RISC-V heap 62,160 B |
-| Board validation (boot self-test, `--all`) | 87 pass / 0 fail ARM, 86 / 0 RISC-V | 87 / 0 ARM, 86 / 0 RISC-V |
+| Board validation (boot self-test, `--all`) | 144 pass / 0 fail ARM, 144 / 0 RISC-V (25 December 2026) | 87 / 0 ARM, 86 / 0 RISC-V (earlier build, not retested) |
 
 > **In plain English — ARM vs RISC-V in one build.**
 > The RP2350 has two CPU “sockets”; each socket can boot as Arm Cortex-M33
@@ -215,14 +215,14 @@ guest-supervisor/mailbox area at top of the lower 512 KB.
 | µOS++ heap | 32 KB `0x2006daf0`–`0x20075af0` | 54,096 B `0x2006ccb0`–`0x2007a000` | 32 KB `0x2006db88`–`0x20075b88` | 62,160 B `0x2006ad30`–`0x2007a000` |
 | boot stack / IRQ stack | 8 KB boot (`0x20075af0`–`0x20077af0`) | 8 KB IRQ + 8 KB boot (`0x20068cb0`–`0x2006ccb0`) | 8 KB boot (`0x20075b88`–`0x20077b88`) | 8 KB IRQ + 8 KB boot (`0x20066d30`–`0x2006ad30`) |
 | spare to top reserve | 17,680 B to `0x2007c000` | none separately; heap is the remainder | 17,528 B to `0x2007c000` | none separately; heap is the remainder |
-| top reserve | 16 KB `0x2007c000`–`0x20080000`: `rv_sup` 8 KB slot (`0x2007c000`, 5,712 B), 4 KB gap, mailbox 1 KB `0x2007f000`, guest stack 3 KB | 24 KB `0x2007a000`–`0x20080000`: `arm_sup` 20 KB slot (19,064 B), mailbox 1 KB, guest stack 3 KB | same 16 KB | 24 KB: `arm_sup` 20 KB slot (19,072 B), mailbox, guest stack |
+| top reserve | 16 KB `0x2007c000`–`0x20080000`: `rv_sup` 8 KB slot (`0x2007c000`, 6,308 B), 4 KB gap, mailbox 1 KB `0x2007f000`, guest stack 3 KB | 24 KB `0x2007a000`–`0x20080000`: `arm_sup` 20 KB slot (19,272 B), mailbox 1 KB, guest stack 3 KB | same 16 KB | 24 KB: `arm_sup` 20 KB slot (19,280 B), mailbox, guest stack |
 | top 8 KB | `0x20080000`–`0x20081fff` unused | same | same | same |
 
 Other `.bss` around the large objects includes the shared exidx register
 arrays, guest-proxy stack (4 KB), scan tables, `tlb_g`, Core 1/shell
 stacks, SHM table and cache/store/loader state. The exact addresses are in
 each build's `rp2350-unix-lite.map` / `rp2350-unix-mixt-rv.map` file; the
-table above is from the current `--all` (72-seed) builds.
+table above is from the current `--all` (76-seed) builds.
 
 > **In plain English — why SRAM is split into an “arena” and a “pool”.**
 > All of these objects are in the same physical SRAM chip, but only a
@@ -259,7 +259,7 @@ Flash.
 | Flash range | `pico2` (4 MB) | `weact-rp2350` (16 MB) |
 |---|---|---|
 | Kernel image | `0x10000000`–`0x100f0e94` ARM (963.6 KiB), `0x10102298` RISC-V (1032.6 KiB) with default 64 seeds | `0x10000000`–`0x100f19ac` ARM (966.4 KiB), `0x10102de8` RISC-V (1035.5 KiB) |
-| `rv_sup_xip` slot | `0x102f0000`–`0x10300000`, 64 KB slot; **33,864 B used** (ARM root only) | same `0x102f0000`; same 33,864 B |
+| `rv_sup_xip` slot | `0x102f0000`–`0x10300000`, 64 KB slot; **34,100 B used** (ARM root only) | same `0x102f0000`; same 34,100 B |
 | Gap / free flash | headroom between kernel end and `0x102f0000`, then `0x102f8448`–`0x10300000` (~30 KB before store) | much larger gap before `0x102f0000` and then to `0x10400000` |
 | App store | **1 MB** `0x10300000`–`0x103fffff` | **12 MB** `0x10400000`–`0x10ffffff` |
 | Directory copies | two 16 KB copies at `0x10300000` and `0x10304000` | two 16 KB copies at `0x10400000` and `0x10404000` |
@@ -860,7 +860,7 @@ ABI and no privilege isolation in SRAM.
 6. In the `PICO2_NO_PSRAM` lean boot, the full upstream PSRAM/flash
    self-test is compiled out: after printing the compact status block it
    runs a short self-test (`bigcpp_selftest`, `exec_l_selftest`) and prints
-   `RESULT:` (with `--all`: 87 pass on ARM, 86 on RISC-V); then interactive
+   `RESULT:` (with `--all`: 144 pass on ARM, 144 on RISC-V); then interactive
    builds (`INTERACTIVE_SHELL=ON`, the preset default) enter the shell;
    non-interactive builds exit.
    The guest supervisor (`rv_sup` + `rv_sup_xip` on ARM root, or
@@ -887,7 +887,7 @@ differences are a small set of names and a few startup/launch details:
 | Kernel cores | 2 × Cortex-M33 | 2 × Hazard3 RV32 |
 | `ARCHSEL` normal | `0x0` (Arm + Arm) | `0x3` (RV + RV) |
 | `ARCHSEL` with guest | `0x2` (Core 1 = RISC-V) | `0x1` (Core 1 = Arm) |
-| Guest supervisor | `rv_sup.bin` **5,712 B** at `0x2007C000` (8 KB slot); its C++ runtime `rv_sup_xip.bin` **33,864 B** at `0x102F0000` (64 KB slot) | `arm_sup.bin` **19,064 B** (`pico2`) / **19,072 B** (WeAct) at `0x2007A000` (20 KB slot); includes C++ runtime |
+| Guest supervisor | `rv_sup.bin` **6,308 B** at `0x2007C000` (8 KB slot); its C++ runtime `rv_sup_xip.bin` **34,100 B** at `0x102F0000` (64 KB slot) | `arm_sup.bin` **19,272 B** (`pico2`) / **19,280 B** (WeAct) at `0x2007A000` (20 KB slot); includes C++ runtime |
 | Kernel code placement | `.text`/rodata **Flash XIP**; `.data`, hot `libtlb_smmu` code, SRAM flash writer, `.psram_ram` if any copied to SRAM | same pattern (Flash XIP; hot MMU code/data and `.data.amo` in SRAM) |
 | Native apps | `*-arm.elf` | `*-riscv.elf` |
 | Guest apps | `*-riscv.elf` | `*-arm.elf` |
@@ -1085,8 +1085,8 @@ mailbox round trip (use `sys_vread`/`sys_vwrite` for bulk data).
 | Shared memory | 16 named segments, 1 MB total region, names < 24 chars |
 | FAT32 names / transfer | 63-char long names; push limit 128 KB `pico2` / 120 KB WeAct per file; seeded `.lib` ≤ 1 MB; seeded app ≤ app-store size |
 | UART | 115200 8N1; one line; 8 app windows; 64 B input ring per app |
-| Host portability gate | **43 passed / 0 failed** (includes `huge` fixture and stream-reloc tests) |
-| Board validation | Pico 2 and WeAct RP2350B boot self-test (`--all`): **87 / 0** ARM, **86 / 0** RISC-V |
+| Host portability gate | **44 passed / 0 failed** (includes `huge` fixture and stream-reloc tests) |
+| Board validation | Boot self-test (`--all`): Pico 2 (25 December 2026): **144 / 0** on both roots; WeAct RP2350B, earlier build: **87 / 0** ARM, **86 / 0** RISC-V |
 
 # 5. Module D — SCL: the runtime ELF linker/loader
 
@@ -1335,7 +1335,7 @@ for global sharing.
 | App store | `pico2`: 1 MB, data files off; WeAct: 12 MB, data files on; in both: two 16 KB directory copies, 256 × 64 B slots incl. superblock (255 usable entries per copy), 4 KB extents, last 4 KB scratch, max 48 cached app entries, 24 KB fixed SRAM cache globals |
 | Max libraries per app group | 16 entries (app + 15 libraries); library files on card are listed dynamically (no fixed 24-file cap) |
 | `huge` fixture | optional, not in default seed: 8,000 functions + 32,768-word table; loaded ~306,944 B ARM / ~363,614–363,616 B RISC-V; files **587,388 B / 687,192 B**; built by `make -C tests/rp2350-unix-mixt/huge`; copy to FAT32 or seed with `--app` (not `--push`) |
-| Validation | host gate **43 passed / 0 failed**; Pico 2 and WeAct boot self-test (`--all`) **87 / 0** ARM, **86 / 0** RISC-V; `huge` optional checks run only if `huge-arm.elf` is on card, no default 44-check board pass recorded with `huge` |
+| Validation | host gate **44 passed / 0 failed**; boot self-test (`--all`) Pico 2 (25 December 2026): **144 / 0** on both roots; WeAct RP2350B, earlier build: **87 / 0** ARM, **86 / 0** RISC-V; `huge` optional checks run only if `huge-arm.elf` is on card, no default 44-check board pass recorded with `huge` |
 
 # 6. How the four modules cooperate during one `exec`
 
@@ -1459,13 +1459,13 @@ no-PSRAM 12 MHz SPI0 build and must not be quoted as Pico 2 results.
 | SD swap copy | implemented as CPU-driven SPI0 multi-block transfer; no dedicated Pico 2 ms-per-page measurement recorded |
 | `sdbench` command | exists: 256 KB write/read + word verify over SPI0; no baseline result recorded here |
 | Flash sector erase | documented up to **~81 ms** per sector in the upstream documentation; flash writer parks Core 1 per XIP-off sector |
-| Host portability + stream-reloc gate | **43 passed / 0 failed** (`make -C tests/rp2350-unix-mixt/host test`) |
-| Boot self-test on Pico 2 and WeAct RP2350B (`--all`) | **87 / 0** ARM, **86 / 0** RISC-V on both boards |
+| Host portability + stream-reloc gate | **44 passed / 0 failed** (`make -C tests/rp2350-unix-mixt/host test`) |
+| Boot self-test (`--all`) | Pico 2 (25 December 2026): **144 / 0** on both roots; WeAct RP2350B, earlier build: **87 / 0** ARM, **86 / 0** RISC-V |
 | Optional `huge` fixture | built by `make -C tests/rp2350-unix-mixt/huge`; loaded ~306,944 B ARM / ~363,614 B RV; files 587,388 B / 687,192 B; `test-shell.py` runs both checks only when `huge-arm.elf` is on card; not in default 64-seed board baseline |
 
 > **In plain English — “measured” vs “documented”.**
 > The numbers in this table are of two kinds: measured/tested facts from
-> the host and board runs (43/43, 87/0, 86/0), and architecture/timing
+> the host and board runs (44/44, 144/0, 144/0), and architecture/timing
 > values carried over from the project's earlier documentation. The host
 > gate is a Linux test suite that checks the portable app/library logic
 > and stream loader; it does not touch the RP2350 hardware. Board tests
@@ -1615,6 +1615,6 @@ longer documents:
    bitmap + 24 KB cache globals in SRAM, 4 MB fixed-VA window limit,
    optional 1 GB SD swap, 15 libraries and 64 sections per module, and
    64 default seeded files.
-10. Verification is a 43-test host gate plus the boot self-test on
-    Pico 2 and WeAct RP2350B (`--all`: 87/0 ARM, 86/0 RISC-V); upstream
+10. Verification is a 44-test host gate plus the boot self-test on
+    Pico 2 and WeAct RP2350B (`--all`: Pico 2 144/0 on both roots; WeAct, earlier build, 87/0 ARM, 86/0 RISC-V); upstream
     PSRAM-speed benchmarks do not apply to this 12 MHz SPI0/no-PSRAM port.

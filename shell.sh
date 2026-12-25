@@ -231,7 +231,7 @@ if [ "$MODE" = "flash" ]; then
     echo "NOTE: ${BOARD_NAME} lean build seeds all built-in apps, mat solvers and shared-library tests (no PSRAM)." >&2
     APPS="all"
     # bigcpp: big code + big data + shared libraries, linked into flash from the card.
-    for d in bigcpp; do
+    for d in bigcpp guard files; do
       make -s -C "$TOOLS_DIR/$d"
       for f in "$(pwd)/$TOOLS_DIR/$d"/*.elf "$(pwd)/$TOOLS_DIR/$d"/*.lib; do
         [ -e "$f" ] || continue

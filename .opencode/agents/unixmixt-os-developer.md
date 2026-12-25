@@ -92,9 +92,9 @@ Read the docs relevant to the change, remembering which are historical:
   Static `.bss`: arena, 96 KB tables, 32 KB swap bitmap, 24 KB cache
   globals, process descriptors (~0.9 KB each, from the pool), kernel data/stacks; 520 KB total,
   linker RAM ends `0x2007C000` ARM / `0x2007A000` RV.
-- **Guest supervisors/mailbox:** `rv_sup.bin` 5,712 B at `0x2007C000` +
-  `rv_sup_xip.bin` 33,864 B at `0x102F0000` (ARM roots); `arm_sup.bin`
-  ~19 KB (19,064 B pico2 / 19,072 B WeAct) at `0x2007A000` (20 KB slot);
+- **Guest supervisors/mailbox:** `rv_sup.bin` 6,308 B at `0x2007C000` +
+  `rv_sup_xip.bin` 34,100 B at `0x102F0000` (ARM roots); `arm_sup.bin`
+  ~19 KB (19,272 B pico2 / 19,280 B WeAct) at `0x2007A000` (20 KB slot);
   mailbox `0x2007F000` (1 KB; task slot 80 B, max 11 tasks); stack top
   `0x20080000`.
 - **Streamed flash cache (both):** SCL patch 0007 streams app + ordinary
@@ -169,7 +169,7 @@ Read the docs relevant to the change, remembering which are historical:
   regenerate tracked `BUILD_AND_TEST_COMMANDS.pdf` when its Markdown
   changes; do not commit other generated PDFs.
 - **Verification:** host gate
-  `make -C tests/rp2350-unix-mixt/host test` (43 passed / 0 failed) for
+  `make -C tests/rp2350-unix-mixt/host test` (44 passed / 0 failed) for
   app/lib/host changes; `python3 -m py_compile` edited scripts;
   `git diff --check` text files only; board tests user-run:
   `./shell.sh --board weact-rp2350 --root arm|riscv --test` (WeAct 19/19

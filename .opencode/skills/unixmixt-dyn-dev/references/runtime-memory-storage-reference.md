@@ -32,10 +32,10 @@ Verified against current `tests/rp2350-unix-lite/main.cpp`,
 
 - Linker `RAM` ends: ARM `0x2007C000` (496 KB); RISC-V `0x2007A000`
   (488 KB). Final 8 KB of 520 KB (`0x20080000`–`0x20081FFF`) unused by map.
-  - ARM roots: `rv_sup.bin` 5,712 B in 8 KB slot at `0x2007C000` (entry
-    `0x2007C200`), `rv_sup_xip.bin` 33,864 B at `0x102F0000` (64 KB slot),
+  - ARM roots: `rv_sup.bin` 6,308 B in 8 KB slot at `0x2007C000` (entry
+    `0x2007C200`), `rv_sup_xip.bin` 34,100 B at `0x102F0000` (64 KB slot),
     mailbox 1 KB `0x2007F000`, stack top `0x20080000`.
-  - RISC-V roots: `arm_sup.bin` ~19 KB (19,064 B pico2 / 19,072 B WeAct) in
+  - RISC-V roots: `arm_sup.bin` ~19 KB (19,272 B pico2 / 19,280 B WeAct) in
     20 KB slot `0x2007A000`; mailbox `0x2007F000`; stack top `0x20080000`.
 - `pico2` ARM: µOS++ heap 32 KB + boot stack 8 KB in linker script;
   `__StackTop` `0x20077af0`, spare 17,680 B to `0x2007C000`.
@@ -193,7 +193,7 @@ Upstream PSRAM layout in old design docs is reference only.
   apps/fixtures/test apps as Linux binaries/shared objects using
   `host/unix_host.h`; finite apps incl. `huge`, signal apps, SHM pairs,
   `shm_cpp` loop/timeout/'x', solvers (1000×1000 C/C++), library fixtures/
-  tests. Current gate: **43 passed, 0 failed**.
+  tests. Current gate: **44 passed, 0 failed**.
 - **Board validation (WeAct RP2350B):** all four images boot; `mux.py
   --test` **19/19**, `test-shell.py` **46/46** for `weact-arm`,
   `weact-riscv`, `pico2-arm`, `pico2-riscv` with default 64 seeds. `test-shell.py` checks frames `N/N` (56/56
@@ -224,4 +224,4 @@ Upstream PSRAM layout in old design docs is reference only.
 | Flash app store | pico2 1 MB `0x10300000` (data off); WeAct 12 MB `0x10400000` (data on) |
 | Seed set / limits | 64 files; app ≤ app-store size (1 MB/12 MB); `.lib` ≤1 MB; push ≤128/120 KB |
 | Image ends | pico2 `0x100f0e94`/`0x10102298`; WeAct `0x100f19ac`/`0x10102de8` |
-| Supervisors | `rv_sup` 5,712 B @`0x2007C000`, `rv_sup_xip` 33,864 B @`0x102F0000`; `arm_sup` ~19 KB @`0x2007A000` |
+| Supervisors | `rv_sup` 6,308 B @`0x2007C000`, `rv_sup_xip` 34,100 B @`0x102F0000`; `arm_sup` ~19 KB @`0x2007A000` |

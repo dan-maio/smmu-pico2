@@ -82,7 +82,7 @@ make -C tests/rp2350-unix-mixt/host test     # apps/libraries on Linux, bigcpp i
   0xd04/0xd0c), never through the UART.
 - The boot self-test is short on these boards (`PICO2_NO_PSRAM`): it ends,
   then the board waits in the interactive shell. with `--all` on the card (`bigcpp` runs at the end, about 2
-  minutes), `s_pass` stops at **87 on the ARM root, 86 on the
+  minutes), `s_pass` stops at **144 on the ARM root, 144 on the
   RISC-V root**, with `s_fail` 0: that is a complete pass, not a hang.
   `g_current_check` holds the name of the last check; read it over SWD
   before calling the board stuck. The full tests are the UART ones

@@ -4,7 +4,7 @@ subtitle: "A plain-English guide to the ARM root, the RISC-V root, building, fla
 date: "22 December 2026"
 ---
 
-> **Board profiles note:** This tree builds two no-PSRAM profiles from the same source and the selected JSON: **`pico2`** (default; standard Raspberry Pi Pico 2, RP2350A, 520 KB SRAM, 4 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config.json`) and **`weact-rp2350`** (WeAct RP2350B, 520 KB SRAM, 16 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config-weact-rp2350.json`). Both use microSD on **SPI0 GPIO16-19 (12 MHz)**; PSRAM-dependent features (PSRAM app area, PSRAM fast swap tier, PSRAM heap, PSRAM library windows) are **disabled** by `PICO2_NO_PSRAM=1`. Both profiles enable the **streamed flash app cache** (SCL patch 0007; code/exports in flash XIP, globals in the 24 KB SRAM cache-globals region) and the **FK_LIBFILE `.lib` cache**; `weact-rp2350` also enables **flash data files** (`flash put`, `sys_flash_map`/`mmap`) in its 12 MB app store at `0x10400000`, while `pico2` keeps data files disabled and uses its 1 MB app store at `0x10300000` for app/unit/libfile entries. Both have a **32 MB VRAM window** with **48 SRAM 2 KB page tables (96 KB)**, SHM at `0x61F00000` (1 MB) and the 4 MB fixed shared-library data window at `0x61B00000`–`0x61EFFFFF`. Both share one SRAM arena between TLB frames and the process pool with a 64 KB TLB floor (`frames_min_kb=64`). Unless stated otherwise, numbers below are the `pico2` profile: `max_procs = 3`, defaults 8 KB main stack / 4 KB heap / 2 KB thread stack, SRAM configured pools 160 KB ARM / 128 KB RISC-V, TLB/pool arena 224 KB ARM / 192 KB RISC-V (56 / 48 × 4 KB frames when the pool is empty), 64 seeded files (`APPS=all`; `--all` adds `bigcpp` and its libraries: 72). The `weact-rp2350` profile has `max_procs = 5`, defaults 12/6/3 KB, `uos_threads_per_proc = 2`, SRAM configured pools 160 KB ARM / 120 KB RISC-V, TLB/pool arena 224 KB ARM / 184 KB RISC-V (56 / 46 × 4 KB frames when the pool is empty), 16 MB Flash, and a 12 MB app store at `0x10400000`; 64 seeded files (`APPS=all`; `--all` adds `bigcpp` and its libraries: 72). Default 64-seed image ends: `pico2` ARM `0x100f0e94`, RISC-V `0x10102298`; `weact-rp2350` ARM `0x100f19ac`, RISC-V `0x10102de8`; the `--all` (72-seeded-file) build ends at `0x1011add4` (pico2 ARM) / `0x1012c1b8` (pico2 RISC-V); `rv_sup_xip` is in a 64 KB slot at `0x102F0000`. See [`README-PICO2.md`](../README-PICO2.md) for the full profile summary. Build with `cmake --preset weact-arm` / `weact-riscv` or `./shell.sh --board weact-rp2350 --root arm|riscv`.
+> **Board profiles note:** This tree builds two no-PSRAM profiles from the same source and the selected JSON: **`pico2`** (default; standard Raspberry Pi Pico 2, RP2350A, 520 KB SRAM, 4 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config.json`) and **`weact-rp2350`** (WeAct RP2350B, 520 KB SRAM, 16 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config-weact-rp2350.json`). Both use microSD on **SPI0 GPIO16-19 (12 MHz)**; PSRAM-dependent features (PSRAM app area, PSRAM fast swap tier, PSRAM heap, PSRAM library windows) are **disabled** by `PICO2_NO_PSRAM=1`. Both profiles enable the **streamed flash app cache** (SCL patch 0007; code/exports in flash XIP, globals in the 24 KB SRAM cache-globals region) and the **FK_LIBFILE `.lib` cache**; `weact-rp2350` also enables **flash data files** (`flash put`, `sys_flash_map`/`mmap`) in its 12 MB app store at `0x10400000`, while `pico2` keeps data files disabled and uses its 1 MB app store at `0x10300000` for app/unit/libfile entries. Both have a **32 MB VRAM window** with **48 SRAM 2 KB page tables (96 KB)**, SHM at `0x61F00000` (1 MB) and the 4 MB fixed shared-library data window at `0x61B00000`–`0x61EFFFFF`. Both share one SRAM arena between TLB frames and the process pool with a 64 KB TLB floor (`frames_min_kb=64`). Unless stated otherwise, numbers below are the `pico2` profile: `max_procs = 3`, defaults 8 KB main stack / 4 KB heap / 2 KB thread stack, SRAM configured pools 160 KB ARM / 128 KB RISC-V, TLB/pool arena 224 KB ARM / 192 KB RISC-V (56 / 48 × 4 KB frames when the pool is empty), 64 seeded files (`APPS=all`; `--all` adds `bigcpp` and its libraries, `guard` and `files`: 76). The `weact-rp2350` profile has `max_procs = 5`, defaults 12/6/3 KB, `uos_threads_per_proc = 2`, SRAM configured pools 160 KB ARM / 120 KB RISC-V, TLB/pool arena 224 KB ARM / 184 KB RISC-V (56 / 46 × 4 KB frames when the pool is empty), 16 MB Flash, and a 12 MB app store at `0x10400000`; 64 seeded files (`APPS=all`; `--all` adds `bigcpp` and its libraries, `guard` and `files`: 76). Default 64-seed image ends (measured before 25 December 2026): `pico2` ARM `0x100f0e94`, RISC-V `0x10102298`; `weact-rp2350` ARM `0x100f19ac`, RISC-V `0x10102de8`; the `--all` (76-seeded-file) build ends at `0x1013b32c` (pico2 ARM) / `0x1014d8c0` (pico2 RISC-V); `rv_sup_xip` is in a 64 KB slot at `0x102F0000`. See [`README-PICO2.md`](../README-PICO2.md) for the full profile summary. Build with `cmake --preset weact-arm` / `weact-riscv` or `./shell.sh --board weact-rp2350 --root arm|riscv`.
 
 
 *Branch `code-in-flash` (22 December 2026): code and libraries run only from flash (XIP); app and `.lib` files stay on the SD card until `exec` links them into the flash app store; big data goes to VMEM. The earlier code-VMEM paging, overlays and RAM code loader were removed (`docs/big_code_and_data.md`). Dynamic process admission is implemented up to `MAX_PROC_SLOTS = 16`; `max_procs` caps it (3 on `pico2`, 5 on WeAct).*
@@ -111,7 +111,7 @@ reset the probe's internal UART ring buffer automatically on open (Section 6.5.8
 | `ARCHSEL` with a guest app running | `0x2` (Core 1 = RISC-V) | `0x1` (Core 1 = Arm) |
 | Native apps | ARM `.elf` (`*-arm.elf`, `e_machine` 40) | RISC-V `.elf` (`*-riscv.elf`, `e_machine` 243) |
 | Guest apps | RISC-V `.elf` (`*-riscv.elf`) | ARM `.elf` (`*-arm.elf`) |
-| Guest supervisor | `rv_sup.bin` (5,712 B in the current build) at `0x2007C000`, and `rv_sup_xip.bin` (33,864 B) in flash at `0x102F0000` (the C/C++ runtime of RISC-V guests) | `arm_sup.bin` (~19 KB: 19,064 B `pico2`, 19,072 B WeAct in the current build, with the C++ runtime of ARM guests) at `0x2007A000` (20 KB slot) |
+| Guest supervisor | `rv_sup.bin` (6,308 B in the current build) at `0x2007C000`, and `rv_sup_xip.bin` (34,100 B) in flash at `0x102F0000` (the C/C++ runtime of RISC-V guests) | `arm_sup.bin` (~19 KB: 19,272 B `pico2`, 19,280 B WeAct in the current build, with the C++ runtime of ARM guests) at `0x2007A000` (20 KB slot) |
 | Wake-up between cores (IPI) | SIO FIFO interrupt | CLINT `msip` software interrupt |
 | Shell prompt | `rp2350-arm:/# ` | `rp2350-riscv:/# ` |
 | Banner line | `RP2350-UnixLite Pico 2 -- ARM ROOT (2x ARM Cortex-M33, 250 MHz, no PSRAM)` | `RP2350-UnixLite Pico 2 -- RISC-V ROOT (2x Hazard3 RV32, 250 MHz, no PSRAM)` |
@@ -128,7 +128,7 @@ CMake builds (`weact-rp2350` has its own values below and in
 `README-PICO2.md`); before the code-in-flash change the CMake images of all four profile/root
 combinations were flashed and validated on a WeAct RP2350B board (19/19
 `mux.py --test`, 46/46 `test-shell.py` each); now a Pico 2 runs the boot
-self-test with `--all` at 87 / 0 ARM and 86 / 0 RISC-V.
+self-test with `--all` at 144 / 0 ARM and 144 / 0 RISC-V.
 
 **SRAM use** (no-PSRAM build, default 64-file seed set). ARM root (`pico2`):
 RAM is 496 KB (`0x20000000`–`0x2007C000`); the next 16 KB
@@ -432,7 +432,7 @@ reading the same port split the bytes between them.
 
 ```sh
 ./shell.sh --root arm                                   # all seeded files (default)
-./shell.sh --root arm --all                             # also bigcpp and its libraries (72 files)
+./shell.sh --root arm --all                             # also bigcpp and its libraries (76 files)
 ./shell.sh --root arm --apps "hello-arm mat-arm mat-riscv"     # only these apps
 ./shell.sh --root riscv --app ../myapp-arm.elf              # only your app
 ./shell.sh --root arm --apps "hello-arm hello-riscv" --app ~/x/a-arm.elf --app ~/x/b-arm.elf
@@ -532,7 +532,8 @@ Prompt `rp2350-arm:/# ` (ARM root) or `rp2350-riscv:/# ` (RISC-V root), full lin
 | `exec [-l lib]... <bin> [arg]` | start one app in the background (native or guest, decided by its header); `-l`: that library file answers first (`docs/libraries.md`) |
 | `spawn <b1> [b2..]` | start up to `max_procs` apps at once (3 `pico2` / 5 WeAct) |
 | `ps` | processes: PID, ARCH, TTY, threads, affinity, ASID, state |
-| `kill <pid>`, `kill <name>`, `kill all` (several allowed) | ask apps to stop (they see `should_stop()`), then reap them |
+| `maps <pid or name>` | the memory of a process: code, globals, heap, stacks, and each mapping in the window with how much of it is in SRAM frames and in the swap |
+| `kill <pid>`, `kill <name>`, `kill all` (several allowed), `kill -9 ...` | ask apps to stop (they see `should_stop()`), then reap them; one that has not ended after 10 s, or any with `-9`, is ended by force |
 | `wait` | wait until all apps have finished (`Ctrl-C` aborts) |
 | `shm`, `shm rm <name>`, `shm clear` | list / remove shared-memory segments |
 | `flash` (or `flash ls`), `flash rm <name> [...]`, `flash clear`, `flash put <file> [name]`, `flash test`, `flash check`, `flash stress`/`pctest`/`evtest` | flash app-store commands (active on both no-PSRAM profiles): lists/drops/clears streamed `FK_APP`/`FK_LIBFILE`/`FK_LIBSHARE` entries; `flash put`/data files are enabled on `weact-rp2350` (`flash_data_files=1`) and disabled on `pico2` (`=0`); diagnostics use the same flash writer |
@@ -572,6 +573,37 @@ rp2350-arm:/# kill all
 rp2350-arm:/# shm rm ipc0
 rp2350-arm:/# spawn mat-arm.elf mat-riscv.elf       # the two solvers together, one window each
 ```
+
+### Files, pipes and redirection
+
+A command line can send an app's descriptor 1 to a file or to another app:
+
+| Form | Meaning |
+|---|---|
+| `cmd > file`, `cmd >> file` | write its output to a new file, or add it to the end of one |
+| `exec app < file` | descriptor 0 reads the file |
+| `cmd \| app \| app` | a 1 KB pipe between each two; native and guest apps can be mixed; the first may be a shell command (`cat F \| app`) |
+
+Leave a space on both sides of `|`, `<`, `>` and `>>`. A file has many readers or one
+writer (else `EBUSY`), and an open file cannot be removed. An app that writes to a pipe
+nobody reads any more is asked to stop.
+
+### When an app misbehaves
+
+An access outside its memory, an illegal instruction, a stack overflow or a
+bad pointer given to the OS ends **that app**, with a line such as
+
+```text
+[guard-arm.elf] fault: bus error at 0x65432100, pc 0x1031724a (its code + 0x24a): ended (pid 3)
+```
+
+The exit code is -11 (0xfffffff5), for a guest -99 (0xffffff9d), after `kill -9` it is -9.
+`kill` asks; an app that has not ended after 10 s is ended by force. `kill -9` does not ask.
+Limits: a fault while the kernel is locked, or in OS code that holds a mutex, still stops
+the system (what the mutex protects may be half changed); a guest's stack has no
+overflow check; on the RISC-V root an overflow is seen only at the next thread switch,
+so the app may already have written below its stack; apps run privileged, so a wild write into the OS's own SRAM is not
+caught. The test app is `tests/rp2350-unix-mixt/guard`.
 
 ## 6.5 Terminals per app: the serial line, multiplexing and `mux.py`
 
@@ -1046,6 +1078,7 @@ from `exec NAME args`).
 | Atomics | `atomic_add(addr, delta)` | correct between Arm and RISC-V apps; use it for counters in shared memory |
 | Block copy | `vread(va, dst, len)`, `vwrite(va, src, len)` | copy a whole block between VRAM and a stack buffer in **one** call; returns 0 on success (Section 8.4) |
 | Files | `write_file(name83, data, len)`, `read_file(name83, dst, max, &got)` | FAT32 partition 1 |
+| Files and pipes | `call(op, a, b, c)`: open, close, read, write, lseek, pipe, unlink, size, madvise | descriptors shared by native and guest apps, 8 per process; 0 and 1 are the terminal unless the shell gave a file or a pipe; a negative result is `-errno`. libunix has them as `open`, `read`, ... |
 | Identity | `getpid`, `getcpu`, `getasid`, `cycles` | `getcpu` tells which core runs you now |
 | Threads | `thread_create(fn, arg)` (returns 1), `thread_join(1)` | one extra thread per app, **native apps only**; a guest app gets `-1` |
 | Time / control | `sleep_ms`, `yield`, `should_stop` | |

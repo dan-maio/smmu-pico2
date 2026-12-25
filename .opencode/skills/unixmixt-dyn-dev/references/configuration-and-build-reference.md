@@ -138,9 +138,9 @@ ISA flags:
   (`pico2` 1,048,576 B; WeAct 12,582,912 B); `.lib` ≤1 MiB; FAT name `[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)?`
   ≤63 chars; no duplicate/`README.TXT`.
 - **SRAM layout:** 520 KB; linker RAM ends `0x2007C000` ARM / `0x2007A000`
-  RV. `rv_sup.bin` 5,712 B at `0x2007C000` (8 KB slot; entry `0x2007C200`),
-  `rv_sup_xip.bin` 33,864 B at `0x102F0000`; `arm_sup.bin` ~19 KB (19,064 B
-  pico2 / 19,072 B WeAct) at `0x2007A000` (20 KB slot); mailbox
+  RV. `rv_sup.bin` 6,308 B at `0x2007C000` (8 KB slot; entry `0x2007C200`),
+  `rv_sup_xip.bin` 34,100 B at `0x102F0000`; `arm_sup.bin` ~19 KB (19,272 B
+  pico2 / 19,280 B WeAct) at `0x2007A000` (20 KB slot); mailbox
   `0x2007F000`; guest stack top `0x20080000`. ARM spare 17,680 B (`pico2`,
   `__StackTop 0x20077af0`) / 17,528 B (WeAct, `0x20077b88`); RV µOS++ heap
   54,096 B (pico2, `0x2006ccb0`–`0x2007A000`) / 62,160 B (WeAct,

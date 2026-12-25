@@ -179,7 +179,7 @@ Run the two automated UART tests (`mux.py --test` then `test-shell.py`):
 ./shell.sh --board weact-rp2350 --root riscv --test
 ```
 
-`--test` implies `--all` (72 seeded files: built-in apps, solvers,
+`--test` implies `--all` (76 seeded files: built-in apps, solvers,
 `shm_cpp`, shared-library test apps, `.lib` fixtures, and `bigcpp` with its
 three libraries per ISA).
 
@@ -388,7 +388,7 @@ set, so it is not run by default.
 streamed flash cache: 8,000 functions and a 32,768-word table; loaded code
 is about 306,944 B ARM / 363,614 B RISC-V, and the ELF files are 587,388 B
 ARM / 687,192 B RISC-V (larger than the old PSRAM app area and the SRAM
-pool). **It is not in the 64-file default or the 72-file `--all` seed set,
+pool). **It is not in the 64-file default or the 76-file `--all` seed set,
 so it is absent from the board after a normal flash.** `huge.c` compiles for Linux via
 `host/unix_host.h` (always exercised by the host gate, 43/43) and its
 target `Makefile` builds both ISAs on the PC:
