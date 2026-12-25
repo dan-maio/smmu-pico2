@@ -57,7 +57,7 @@ undefined symbols.
 | Link headroom | `pico2` ARM spare 17,680 B (`__StackTop` `0x20077af0`), RV heap 54,096 B (assert ≥46 KB); WeAct ARM 17,528 B (`0x20077b88`), RV heap 62,160 B |
 | `rv_sup` / `arm_sup` | `rv_sup.bin` 6,308 B SRAM at `0x2007C000`; `rv_sup_xip.bin` 34,100 B at `0x102F0000`; `arm_sup.bin` ~19 KB (19,272 B pico2 / 19,280 B WeAct) at `0x2007A000` (20 KB slot) |
 | Host portability gate | 44 passed, 0 failed (includes the `huge` fixture) |
-| Board validation | Pico 2 (4 MB) boot self-test with `--all`: ARM 144 / 0, RISC-V 144 / 0;
+| Board validation | Pico 2 (4 MB) boot self-test with `--all`: ARM 145 / 0, RISC-V 145 / 0;
   WeAct RP2350B (16 MB): `mux.py --test` 19/19 on both roots;
   `test-shell.py` 46 pass / 0 fail on both roots (the fixed-VA
   `.unix_share` library-template bug, `sb`/`sh-cppsh`/`cb`/`shx`, was
@@ -446,7 +446,7 @@ PSRAM only), `FK_LIBSHARE` (global fixed-VA).
   UART input. Cached code executes XIP from flash (slower on an XIP-cache
   miss than SRAM) and cannot execute from VRAM.
 - **Validation:** host gate 43/43 (with `bigcpp`); Pico 2 (4 MB) boot
-  self-test with `--all` (76 files): ARM 144 / 0, RISC-V 144 / 0, including
+  self-test with `--all` (76 files): ARM 145 / 0, RISC-V 145 / 0, including
   `bigcpp` native and guest (`docs/big_code_and_data.md`). Before the
   code-in-flash change: WeAct RP2350B all four profile/root
   images boot and pass `mux.py --test` 19/19 and `test-shell.py` 46/46
@@ -665,7 +665,7 @@ The next `exec` prints the fixed-VA link line and creates a new global
     through a SRAM block (`share_extra`) for `FK_LIBSHARE` units; the
     boot self-test and every other shell/FAT32/app/SHM/vmem check pass.
 - Since the code-in-flash change a standard 4 MB Pico 2 runs the boot
-  self-test with `--all` (76 files): ARM 144 / 0, RISC-V 144 / 0.
+  self-test with `--all` (76 files): ARM 145 / 0, RISC-V 145 / 0.
 - Optional `huge` fixture: built by `make -C tests/rp2350-unix-mixt/huge`
   (8,000 functions / 32,768 table words; ~306,944 B ARM / ~363,614 B RV
   loaded; 587,388 B / 687,192 B files). It is not in the default seed;

@@ -64,7 +64,7 @@ no RAM loader: an app that cannot be placed in flash does not run
 | Fixed shared-VA data window | **4 MB** `0x61B00000`–`0x61EFFFFF` | **4 MB** `0x61B00000`–`0x61EFFFFF` |
 | Default seed set | **64 files** (`APPS=all`; `--all` adds `bigcpp`, `guard`, `files`: 76) | **64 files** (76 with `--all`) |
 | PSRAM | none | none |
-| Image end (`--all`, 76 files) | ARM `0x1013b32c`, RISC-V `0x1014d8c0` | ARM `0x1013be54`, RISC-V `0x1014e410` |
+| Image end (`--all`, 76 files) | ARM `0x1013b4c8`, RISC-V `0x1014daf0` | ARM `0x1013bff0`, RISC-V `0x1014e660` |
 
 Native app/worker threads are created with a one-shot placement hint for
 an idle online core (then immediately restored to `AFF=0+1`), so two apps
@@ -256,7 +256,7 @@ Images:
 
 - Pico 2 ARM: `build/arm/rp2350-unix-lite.elf` — image used through
   `0x100f0e94`, with `rv_sup_xip` separately at `0x102F0000` (the `--all`
-  build with 76 seeded files ends at ARM `0x1013b32c` / RISC-V `0x1014d8c0`)
+  build with 76 seeded files ends at ARM `0x1013b4c8` / RISC-V `0x1014daf0`)
 - Pico 2 RISC-V: `build/riscv/rp2350-unix-mixt-rv.elf` — image used through
   `0x10102298`
 - WeAct ARM: `build/weact-arm/rp2350-unix-lite.elf` — image used through
@@ -427,7 +427,7 @@ Probe, SPI0 microSD with a raw swap partition, `--all` (72 files), 22
 December 2026, first boot after flashing:
 
 - Boot self-test: ARM root 87 / 0, RISC-V root 86 / 0 (with the 76 files
-  of 25 December 2026: 144 / 0 on both). It includes
+  of 25 December 2026: 145 / 0 on both). It includes
   `bigcpp` natively and as a guest, cold (flash store cleared: the app and
   its three libraries linked from the SD card into flash) and three times
   cached, 24 checks each.

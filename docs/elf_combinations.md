@@ -402,7 +402,7 @@ main differences remain the runtime (OS vs supervisor), fault transport
 
 On both no-PSRAM profiles the lean boot (`PICO2_NO_PSRAM=1`) skips the
 full upstream PSRAM/flash self-test, runs a short one (with `--all`:
-144 pass ARM / 144 RISC-V, ending with `bigcpp` and `exec -l`) and enters
+145 pass ARM / 145 RISC-V, ending with `bigcpp` and `exec -l`) and enters
 the interactive shell after
 initializing clocks/UART/LED, Core 1 SMP, SD/FAT32, the streamed flash app
 store, the 32 MB VRAM window with 48 SRAM 2 KB page tables (96 KB), and
