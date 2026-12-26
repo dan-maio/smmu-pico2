@@ -303,7 +303,7 @@ the µOS++ tests:
 | `micro-os-plus-iii-riscv` | `smp` | `micro-os-plus::riscv` (RISC-V root) |
 
 Then it commits the local patches of `patches/micro-os-plus-iii/` (8) and
-`patches/micro-os-plus-iii-riscv/` (1), on a branch named `tlb-smmu-local`
+`patches/micro-os-plus-iii-riscv/` (2), on a branch named `tlb-smmu-local`
 in each clone (all of them: `patches.md`):
 - `scheduler::cpu_online()`, CPU hot-plug: Core 1 leaves scheduling for a
   guest app and joins it again afterwards (Section 5);
@@ -602,10 +602,18 @@ The exit code is -11 (0xfffffff5), for a guest -99 (0xffffff9d), after `kill -9`
 `kill` asks; an app that has not ended after 10 s is ended by force. `kill -9` does not ask.
 Limits: a fault while the kernel is locked, or in OS code that holds a mutex, still stops
 the system (what the mutex protects may be half changed); a guest's stack has no
-overflow check; on the RISC-V root an overflow is seen only at the next thread switch,
-so the app may already have written below its stack; an app that runs privileged (all,
+overflow check; an app that runs privileged (all,
 unless they ask for user mode, below) can write into the OS's own SRAM, and that is not
 caught. The test app is `tests/rp2350-unix-mixt/guard`.
+
+A stack overflow is caught at once on both roots, in each thread of a native app: on ARM
+by `PSPLIM`, on RISC-V by a PMP guard. The guard is PMP entry 2, which Hazard3's
+`PMPCFGM0` applies to M-mode too: it refuses the 64 bytes at the bottom of the running
+thread's stack. Below them is the area where that thread's trap frame goes (kernel patch
+riscv-0002), so the fault does not write on the stack that overflowed. That costs about
+230 bytes of each stack. A function with more than about 200 bytes of locals may still
+jump over the guard; µOS++'s magic word at the very bottom then still shows it at the next
+thread switch.
 
 ### User mode: an app without privilege
 
@@ -650,7 +658,7 @@ This is the first stage. Not in it yet:
 - a second thread (`sys_thread_create` returns -1);
 - `malloc`, `new`, `atexit`, C++ exceptions and the µOS++ API: they are direct calls into
   the OS, which end an app in user mode;
-- on the RISC-V root a stack overflow is seen when the app touches the 32 bytes below its
+- on the RISC-V root a stack overflow of an app in user mode is seen when it touches the 32 bytes below its
   stack; a jump past them may land in another block of the same app;
 - on the ARM root a deliberate attack is not fully excluded: a switch saves up to 100 bytes below the
   app's stack pointer with privilege. For the app's real stack they stay in its block, but

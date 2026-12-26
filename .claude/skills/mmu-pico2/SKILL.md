@@ -54,7 +54,7 @@ GPIO16-19 (12 MHz by default); UART0 GPIO0/1. Details:
 
 - `cmake/os-config.cmake` turns the JSON profile into `gen/os_config.h`.
 - `patches/` — local patches applied to the dependencies by
-  `scripts/clone-deps.sh`: µOS++ kernel 8, RISC-V port 1, SCL 7,
+  `scripts/clone-deps.sh`: µOS++ kernel 8, RISC-V port 2, SCL 7,
   common-elf-reader 1 (`patches.md` explains each).
 
 ## User mode (`docs/TLB-SMMU-MIXT.md`, 6.4)
