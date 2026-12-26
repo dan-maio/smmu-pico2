@@ -93,7 +93,7 @@ unless a step says otherwise.
 | Stack 8 KB, heap 4 KB, second-thread stack 2 KB on `pico2` (12/6/3 KB on `weact-rp2350`), unless declared with `UNIX_APP_NEEDS` (Section 13.1; `mat-arm`/`mat-riscv` declare 16 KB stack) | `exec` sizes the app's heap/stack from the declaration |
 | A file name `name-arm.elf` / `name-riscv.elf` (at most 63 characters; with libraries `name-lib1-lib2-arm.elf`), e.g. `tpc-riscv.elf` | the convention for every app (`libraries.md`); the board's FAT32 code reads long names in the root folder |
 | Check `sys_should_stop()` in long loops | that is how `kill` and Ctrl-C stop an app |
-| Runs with full privilege, unless started with `exec -u` or declared with `UNIX_APP_NEEDS (.flags = UNIX_NEEDS_USER)` (native apps) | in user mode only its own memory can be used; `malloc`/`new`, a second thread and (ARM root) the µOS++ API, except timers, work; no C++ exceptions yet (`TLB-SMMU-MIXT.md`, 6.4) |
+| Runs with full privilege, unless started with `exec -u` or declared with `UNIX_APP_NEEDS (.flags = UNIX_NEEDS_USER)` (native apps) | in user mode only its own memory can be used; `malloc`/`new` and a second thread work; on the ARM root also C++ exceptions and the µOS++ API, except timers (`TLB-SMMU-MIXT.md`, 6.4) |
 | **Portable to host Linux:** guard `unix.h` / `unix_abi.h` with `#ifdef __linux__` and include `tests/rp2350-unix-mixt/host/unix_host.h` on Linux; guard `UNIX_APP_NEEDS`; keep target-only behavior in small `#ifdef __linux__` blocks | every app and library must also build and run on the Linux host (`make -C tests/rp2350-unix-mixt/host test`; Section 2.1) |
 
 **Threads exist only for apps of the root's ISA.** A guest app runs on

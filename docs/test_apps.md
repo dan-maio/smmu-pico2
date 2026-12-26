@@ -100,7 +100,7 @@ Each exists as `-arm` and `-riscv` unless said otherwise.
 | `tpc` | both | two threads, a mailbox in VMEM, `sys_atomic_add` | `exec tpc-arm.elf` on its own root (a guest runs the main thread only) | 0 |
 | `tsnd`, `trcv` | both | sender and receiver through two mailboxes in the shared memory `tpcs` | `spawn tsnd-arm.elf trcv-riscv.elf` (any pair), then `shm rm tpcs` | PING/PONG done |
 | `cppdemo` | ARM | global constructors and destructors, `new`/`delete`, virtual functions | `exec cppdemo-arm.elf` | PASS lines |
-| `cppeh` | ARM | `throw`/`catch`, destructors while unwinding, RTTI, `.ARM.exidx` | `exec cppeh-arm.elf` | 0 |
+| `cppeh` | ARM | `throw`/`catch`, destructors while unwinding, RTTI, `.ARM.exidx` | `exec cppeh-arm.elf`; user mode: `exec -u cppeh-arm.elf` | 0 |
 | `uosapi` | ARM | the µOS++ API from an app: clocks, mutexes, semaphores, event flags, queues, threads | `exec uosapi-arm.elf`, native only (ARM root); user mode: `exec -u uosapi-arm.elf` (no timer) | 0 |
 | `fmap` | both | maps the flash data file `FMAP.DAT`: XIP, read-only and copy-on-write views | after `flash put FMAP.DAT` (the self-test does it): `exec fmap-arm.elf` | 0 |
 | `big` | both | 1000 generated functions and a 16 KB table | `exec big-riscv.elf` | 0 |
