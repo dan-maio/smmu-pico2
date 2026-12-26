@@ -669,11 +669,34 @@ again (`tlb_port_user_access`). An overflow of the second thread's stack runs in
 own memory below it (other heap blocks, the main stack) before it faults: only the app's
 memory is damaged.
 
+On the ARM root the **µOS++ API** (`uosapi`) works in user mode too, through a fault gate:
+
+- µOS++'s code, with the OS's functions an app reaches through it (the import wrappers, the
+  memory resource's and `app_thread`'s virtual functions), is linked into one range
+  (`__uos_gated_start`..`__uos_gated_end`, `unix.ld`). The MPU leaves that range out of what
+  the app may execute.
+- A jump there from user mode is an instruction fault. If the address is the start of one of
+  those functions (a sorted table built at boot from `gen/uos_exports.S`), the handler sends
+  the thread to the gate as an `svc` does, and the call runs with privilege on the OS stack:
+  r0-r3 and 4 words of the app's stack, the result in r0-r1.
+- Inline µOS++ code in the app reads µOS++'s objects (`sysclock`,
+  `memory::default_resource`): such a read, and the counters of the memory resource, are done
+  by the MemManage handler for it (`tlb_port_user_mem`), nothing else of the OS.
+- `scheduler::lock ()` / `locked ()` called from user mode only keep the state for that
+  thread: an app never holds the kernel's spinlock with interrupts masked. What it calls
+  inside takes the lock itself.
+- A µOS++ thread the app makes runs in user mode, with its own state and OS stack; its stack
+  must be in the app's memory.
+- Timers are refused (their function would run in the tick interrupt), with a message.
+- The arguments are not checked (the gate does not know how many a function takes): this
+  stops mistakes, not an attack.
+- Each heap block is one MPU region, so in user mode the heap grows in steps 4 times bigger.
+
 Not in it yet:
 
 - guests, on either root;
-- C++ exceptions and the µOS++ API: they are direct calls into the OS, which end an app in
-  user mode;
+- C++ exceptions, and the µOS++ API on the RISC-V root: they are direct calls into the OS,
+  which end an app in user mode;
 - on the RISC-V root a stack overflow of an app in user mode is seen when it touches the 32 bytes below its
   stack; a jump past them may land in another block of the same app;
 - on the ARM root a deliberate attack is not fully excluded: a switch saves up to 100 bytes below the
