@@ -4,7 +4,7 @@ subtitle: "How an app and its libraries run: from Flash to exit"
 date: "18 December 2026"
 ---
 
-> **Board profiles note:** This tree builds two no-PSRAM profiles from the same source and the selected JSON: **`pico2`** (default; standard Raspberry Pi Pico 2, RP2350A, 520 KB SRAM, 4 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config.json`) and **`weact-rp2350`** (WeAct RP2350B, 520 KB SRAM, 16 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config-weact-rp2350.json`). Both use microSD on **SPI0 GPIO16-19 (12 MHz)**; PSRAM-dependent features (PSRAM app area, PSRAM fast swap tier, PSRAM heap, PSRAM library windows) are **disabled** by `PICO2_NO_PSRAM=1`. Both profiles enable the **streamed flash app cache** (SCL patch 0007; code/exports in flash XIP, globals in the 24 KB SRAM cache-globals region) and the **FK_LIBFILE `.lib` cache**; `weact-rp2350` also enables **flash data files** (`flash put`, `sys_flash_map`/`mmap`) in its 12 MB app store at `0x10400000`, while `pico2` keeps data files disabled and uses its 1 MB app store at `0x10300000` for app/unit/libfile entries. Both have a **32 MB VRAM window** with **48 SRAM 2 KB page tables (96 KB)**, SHM at `0x61F00000` (1 MB) and the 4 MB fixed shared-library data window at `0x61B00000`–`0x61EFFFFF`. Both share one SRAM arena between TLB frames and the process pool with a 64 KB TLB floor (`frames_min_kb=64`). Unless stated otherwise, numbers below are the `pico2` profile: `max_procs = 3`, defaults 8 KB main stack / 4 KB heap / 2 KB thread stack, SRAM configured pools 160 KB ARM / 128 KB RISC-V, arena 224 KB ARM / 192 KB RISC-V (56 / 48 × 4 KB frames when the pool is empty), 64 seeded files (`APPS=all`; `--all` adds `bigcpp` and its libraries, `guard` and `files`: 76). The `weact-rp2350` profile has `max_procs = 5`, defaults 12/6/3 KB, `uos_threads_per_proc = 2`, SRAM configured pools 160 KB ARM / 120 KB RISC-V, arena 224 KB ARM / 184 KB RISC-V (56 / 46 frames), 16 MB Flash, and a 12 MB app store at `0x10400000`; 64 seeded files (`APPS=all`; `--all` adds `bigcpp` and its libraries, `guard` and `files`: 76). Default 64-seed image ends (measured before 25 December 2026): `pico2` ARM `0x100fd968`, RISC-V `0x10110658`; `weact-rp2350` ARM `0x100fe468`, RISC-V `0x101111c8`; the `--all` (76-seeded-file) build ends at `0x1013b4c8` / `0x1014daf0` (pico2 ARM / RISC-V) and `0x1013bff0` / `0x1014e660` (WeAct); `rv_sup_xip` is in a 64 KB slot at `0x102F0000`. See [`README-PICO2.md`](README-PICO2.md) for the full profile summary. Build with `cmake --preset weact-arm` / `weact-riscv` or `./shell.sh --board weact-rp2350 --root arm|riscv`.
+> **Board profiles note:** This tree builds two no-PSRAM profiles from the same source and the selected JSON: **`pico2`** (default; standard Raspberry Pi Pico 2, RP2350A, 520 KB SRAM, 4 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config.json`) and **`weact-rp2350`** (WeAct RP2350B, 520 KB SRAM, 16 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config-weact-rp2350.json`). Both use microSD on **SPI0 GPIO16-19 (12 MHz)**; PSRAM-dependent features (PSRAM app area, PSRAM fast swap tier, PSRAM heap, PSRAM library windows) are **disabled** by `PICO2_NO_PSRAM=1`. Both profiles enable the **streamed flash app cache** (SCL patch 0007; code/exports in flash XIP, globals in the 24 KB SRAM cache-globals region) and the **FK_LIBFILE `.lib` cache**; `weact-rp2350` also enables **flash data files** (`flash put`, `sys_flash_map`/`mmap`) in its 12 MB app store at `0x10400000`, while `pico2` keeps data files disabled and uses its 1 MB app store at `0x10300000` for app/unit/libfile entries. Both have a **32 MB VRAM window** with **48 SRAM 2 KB page tables (96 KB)**, SHM at `0x61F00000` (1 MB) and the 4 MB fixed shared-library data window at `0x61B00000`–`0x61EFFFFF`. Both share one SRAM arena between TLB frames and the process pool with a 64 KB TLB floor (`frames_min_kb=64`). Unless stated otherwise, numbers below are the `pico2` profile: `max_procs = 3`, defaults 8 KB main stack / 4 KB heap / 2 KB thread stack, SRAM configured pools 160 KB ARM / 128 KB RISC-V, arena 224 KB ARM / 192 KB RISC-V (56 / 48 × 4 KB frames when the pool is empty), 64 seeded files (`APPS=all`; `--all` adds `bigcpp` and its libraries, `guard` and `files`: 76). The `weact-rp2350` profile has `max_procs = 5`, defaults 12/6/3 KB, `uos_threads_per_proc = 2`, SRAM configured pools 160 KB ARM / 128 KB RISC-V, arena 224 KB ARM / 192 KB RISC-V (56 / 48 frames), 16 MB Flash, and a 12 MB app store at `0x10400000`; 64 seeded files (`APPS=all`; `--all` adds `bigcpp` and its libraries, `guard` and `files`: 76). Default 64-seed image ends (measured before 25 December 2026): `pico2` ARM `0x100fd9d0`, RISC-V `0x101106b8`; `weact-rp2350` ARM `0x100fe4d0`, RISC-V `0x10111228`; the `--all` (76-seeded-file) build ends at `0x1013b4c8` / `0x1014daf0` (pico2 ARM / RISC-V) and `0x1013bff0` / `0x1014e660` (WeAct); `rv_sup_xip` is in a 64 KB slot at `0x102F0000`. See [`README-PICO2.md`](README-PICO2.md) for the full profile summary. Build with `cmake --preset weact-arm` / `weact-riscv` or `./shell.sh --board weact-rp2350 --root arm|riscv`.
 
 > **Document scope on Pico 2 / WeAct:** both no-PSRAM profiles
 > (`PICO2_NO_PSRAM=1`) enable the **streamed flash app cache**
@@ -79,7 +79,7 @@ Roughly, the 4 MB Flash is used as:
 
 ```text
 0x10000000  Kernel image: vectors, IMAGE_DEF, OS code/rodata, seed arrays
-            (default 64 files end at 0x100fd968 ARM / 0x10110658 RISC-V)
+            (default 64 files end at 0x100fd9d0 ARM / 0x101106b8 RISC-V)
 0x102F0000  64 KB slot (ARM root): rv_sup_xip C++ runtime in flash (~33.8 KB)
 0x10300000  1 MB app store (pico2): two 16 KB directory copies + extents
             for streamed app/unit code (FK_APP), FK_LIBFILE .lib copies and
@@ -145,7 +145,7 @@ streamed flash cache:
   `weact-rp2350` 12 MB at `0x10400000`); code runs XIP from flash, and the
   initial globals template is stored in the extent. The process's globals
   live in a block of the 24 KB SRAM cache-globals region; heap and main stack
-  come from one SRAM pool block (160/128 KB `pico2`, 160/120 KB WeAct).
+  come from one SRAM pool block (160/128 KB `pico2`, 160/128 KB WeAct).
   `.unix_share` libraries are global `FK_LIBSHARE` units mapped at the 4 MB
   fixed-VA data window `0x61B00000`–`0x61EFFFFF`.
 - An app that cannot be placed in flash does not run (no RAM loader).
@@ -1496,7 +1496,7 @@ the first `.lib` on the card that defines them.
   root folder).
 - Put them on the card by:
   - `./shell.sh --push path/name-arm.elf` (one-time upload over UART; limit
-    128 KB `pico2` / 120 KB `weact-rp2350` because `rx` borrows a free SRAM
+    128 KB on both boards because `rx` borrows a free SRAM
     pool block; the optional `huge` fixture is larger and must be copied via
     card reader or seeded with `--app`);
   - `./shell.sh --root arm --app path/name-arm.elf` (embed in firmware, on
@@ -1732,10 +1732,10 @@ strip with `--localize-symbols=loc-riscv.txt --localize-symbol=__dso_handle`.
   - active streamed cache: app files are limited by the selected app store
     (1 MB `pico2` / 12 MB `weact-rp2350`); globals need a block in the 24 KB
     SRAM cache-globals region and heap + stack in the SRAM pool
-    (160/128 KB `pico2`, 160/120 KB WeAct); the 64-file default seed fits;
+    (160/128 KB `pico2`, 160/128 KB WeAct); the 64-file default seed fits;
 
   - library file size built into image (`--app`/`--all`) up to **1 MB**;
-    `--push` limited to **128 KB** `pico2` / **120 KB** `weact-rp2350` (the
+    `--push` limited to **128 KB** on both boards (the
     selected profile's smaller pool);
   - upstream PSRAM-board limits (retained for reference): 64 KB PSRAM library
     window per slot and 256 KB PSRAM app-area code part;
@@ -1763,7 +1763,7 @@ cd tests/rp2350-unix-mixt
 Then deploy and run:
 
 ```sh
-# one-time upload (fits the pool-block limit: 128 KB pico2 / 120 KB WeAct)
+# one-time upload (fits the pool-block limit: 128 KB on both boards)
 ./shell.sh --push tests/rp2350-unix-mixt/x-arm.elf
 # or embed in firmware (also works for large libs up to 1 MB):
 ./shell.sh --root arm --app tests/rp2350-unix-mixt/x-arm.elf

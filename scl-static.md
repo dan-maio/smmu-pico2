@@ -57,7 +57,7 @@ analysis covers the whole `exec` path, apps included, and refers to
 | App store | 1 MB at `0x10300000` (:120, :124) | 12 MB at `0x10400000` (:124, :128) |
 | Flash data files | off (`flash_data_files` 0, :128) | on (:132) |
 | Processes at once | 3 (`max_procs`, :34) | 5 (:38) |
-| SRAM process pool, ARM / RISC-V root | 160 / 128 KB (:54, :58) | 160 / 120 KB (:58, :62) |
+| SRAM process pool, ARM / RISC-V root | 160 / 128 KB (:54, :58) | 160 / 128 KB (:58, :62) |
 | TLB frame floor | 64 KB (`frames_kb`, :26) | 64 KB (:30) |
 | Cache-globals region (SRAM) | 24 KB (`flash_cache_globals_kb`, :132) | 24 KB (:136) |
 | VMEM window | 32 MB, 48 L2 tables of 2 KB in SRAM (:62, :66) | the same (:66, :70) |

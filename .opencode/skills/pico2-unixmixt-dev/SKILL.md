@@ -82,8 +82,8 @@ There are two root ISAs and two board/resource profiles:
   `references/configuration-and-build-reference.md` for every key, CMake
   option, validation rule, generated file and shell option.
 - **weact-rp2350:** 16 MB flash; same 48-table 32 MB window and 4 MB fixed
-  shared-VA window; floor 64 KB, arena 224 KB ARM / 184 KB RISC-V
-  (56 / 46 × 4 KB frames); pools 160/120 KB; at most 5 processes; 12 MB app store at `0x10400000`; streamed flash
+  shared-VA window; floor 64 KB, arena 224 KB ARM / 192 KB RISC-V
+  (56 / 48 × 4 KB frames); pools 160/128 KB; at most 5 processes; 12 MB app store at `0x10400000`; streamed flash
   app cache, `.lib` cache and flash data files; 24 KB SRAM
   cache-globals region (`flash_cache_globals_kb=24`). Cached app/library
   code runs XIP from flash; writable globals live in the 24 KB SRAM cache
@@ -94,9 +94,9 @@ There are two root ISAs and two board/resource profiles:
   rewritten to FAT32 at every boot. Seeded files count is currently 64
   (`APPS=all`); keep docs/counts/addresses consistent if you change it.
 - Kernel image ends and `.xip` slot addresses are link-time facts:
-  - `pico2`: ARM `0x100fd968`, RISC-V `0x10110658`, `rv_sup_xip` at
+  - `pico2`: ARM `0x100fd9d0`, RISC-V `0x101106b8`, `rv_sup_xip` at
     `0x102F0000`
-  - `weact-rp2350`: ARM `0x100fe468`, RISC-V `0x101111c8`
+  - `weact-rp2350`: ARM `0x100fe4d0`, RISC-V `0x10111228`
   - Update these addresses in docs/figures whenever the image changes.
 
 ### Scheduler and guests

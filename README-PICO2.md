@@ -18,7 +18,7 @@ and two JSON parameter files:
 - **`weact-rp2350`** — **WeAct RP2350B Core Board (16 MB Flash, no PSRAM)**:
   `os_config-weact-rp2350.json`, **16 MB QSPI Flash**
   (`0x10000000`–`0x10FFFFFF`), UART0 GPIO0/1, at most 5 processes, defaults
-  12/6/3 KB, SRAM pools 160/120 KB, apps run from flash (code and linked
+  12/6/3 KB, SRAM pools 160/128 KB, apps run from flash (code and linked
   libraries in flash, globals in the 24 KB SRAM cache region) and
   **flash data files** enabled in the 12 MB app store.
 
@@ -53,11 +53,11 @@ no RAM loader: an app that cannot be placed in flash does not run
 | UART0 TX / RX | GPIO0 / GPIO1 (`uart_tx_pin=0`, `uart_rx_pin=1`) | GPIO0 / GPIO1 (`uart_tx_pin=0`, `uart_rx_pin=1`) |
 | LED | GPIO25 (`led_pin=25`) | GPIO25 (`led_pin=25`) |
 | microSD | SPI0 GPIO16–19, 12 MHz | SPI0 GPIO16–19, 12 MHz |
-| SRAM TLB/pool arena | floor 64 KB (`frames_min_kb = 64`) + pool 160 KB ARM / 128 KB RV (56 / 48 frames when the pool is empty) | floor 64 KB + pool 160 KB ARM / 120 KB RV (56 / 46 frames) |
+| SRAM TLB/pool arena | floor 64 KB (`frames_min_kb = 64`) + pool 160 KB ARM / 128 KB RV (56 / 48 frames when the pool is empty) | floor 64 KB + pool 160 KB ARM / 128 KB RV (56 / 48 frames) |
 | Processes | at most **3** (`max_procs`, a cap on dynamic admission; up to 16 descriptors) | at most **5** |
 | App defaults (stack / heap / thread stack) | **8 / 4 / 2 KB** | **12 / 6 / 3 KB** |
 | µOS++ API threads per process | 1 | 2 |
-| SRAM process pool | **160 KB ARM / 128 KB RISC-V** | **160 KB ARM / 120 KB RISC-V** |
+| SRAM process pool | **160 KB ARM / 128 KB RISC-V** | **160 KB ARM / 128 KB RISC-V** |
 | Flash app cache / data files / `.lib` cache | app cache **enabled**, data files **disabled**, library-file cache **enabled** | all three enabled (`flash_data_files=1`) |
 | SRAM cache globals | **24 KB** (`flash_cache_globals_kb=24`) | **24 KB** (`flash_cache_globals_kb=24`) |
 | Page-table pool / VRAM window | 48 × 2 KB = **96 KB SRAM** / **32 MB** (SHM at `0x61F00000`) | same 48 tables / 32 MB |
@@ -148,7 +148,7 @@ partition layout.
   - 96 KB SRAM L2 page-table pool (48 tables), 24 KB SRAM cache globals
 - **WeAct profile SRAM budget** (`os_config-weact-rp2350.json`):
   - TLB floor **64 KB** (`frames_min_kb: 64`) + SRAM process pool
-    **160 KB ARM / 120 KB RISC-V** in one arena (56 / 46 frames)
+    **160 KB ARM / 128 KB RISC-V** in one arena (56 / 48 frames)
   - **24 KB SRAM cache-globals region** (`flash_cache_globals_kb: 24`)
     for cached apps' `.data`/`.bss` and library headers/globals
   - max processes: **5** (`max_procs`)
@@ -255,14 +255,14 @@ cmake --build --preset weact-riscv -j4
 Images:
 
 - Pico 2 ARM: `build/arm/rp2350-unix-lite.elf` — image used through
-  `0x100fd968`, with `rv_sup_xip` separately at `0x102F0000` (the `--all`
+  `0x100fd9d0`, with `rv_sup_xip` separately at `0x102F0000` (the `--all`
   build with 76 seeded files ends at ARM `0x1013b4c8` / RISC-V `0x1014daf0`)
 - Pico 2 RISC-V: `build/riscv/rp2350-unix-mixt-rv.elf` — image used through
-  `0x10110658`
+  `0x101106b8`
 - WeAct ARM: `build/weact-arm/rp2350-unix-lite.elf` — image used through
-  `0x100fe468`
+  `0x100fe4d0`
 - WeAct RISC-V: `build/weact-riscv/rp2350-unix-mixt-rv.elf` — image used
-  through `0x101111c8`
+  through `0x10111228`
 
 ## Flash with OpenOCD
 
@@ -298,7 +298,7 @@ Pico 2 and WeAct always flashes the matching image.
     entry is limited by the app store (1 MB Pico 2 / 12 MB WeAct) and each
     extent's sectors;
   - an app's heap and stack must fit the SRAM pool (160 KB ARM / 128 KB
-    RISC-V on `pico2`, 160 / 120 KB on WeAct); there is no RAM loader;
+    RISC-V on `pico2`, 160 / 128 KB on WeAct); there is no RAM loader;
   - `UNIX_APP_NEEDS` (`docs/new_app.md` §13.1) can shrink/grow stack/heap;
     `mat-arm.elf` and `mat-riscv.elf` ask for a 16 KB stack; seeded app
     size is checked against the app store size (`cmake/seed-apps.py --max`);
@@ -377,7 +377,7 @@ python3 tests/rp2350-unix-mixt/test-shell.py /dev/ttyACM0 --mat  # include mat
 `test-shell.py` reads the active profile's frame count and window from
 `free` on the board, then checks the shell, FAT32 file commands, `vtest`
 (1 MiB `new[]`/`delete[]` + 1 MiB `.vram_bss`), `free` (all frames free:
-`56/56` Pico 2 ARM, `48/48` Pico 2 RISC-V, `56/56` WeAct ARM, `46/46` WeAct
+`56/56` Pico 2 ARM, `48/48` Pico 2 RISC-V, `56/56` WeAct ARM, `48/48` WeAct
 RISC-V), SHM at `0x61f00000`, `shm_cpp`, all 14
 shared-library test apps (`sa`, `sb`, `sh-cppsh`, `cb`, `shx`, `myl`, `pc`
 for both ISAs). `--mat`
@@ -413,7 +413,7 @@ Then put both files on the board in one of two ways:
    `--app` embeds the files in the image, so that build differs from the
    default image (and its image-end addresses/headroom must be
    rechecked). `./shell.sh --push` cannot be used: serial transfer is capped
-   at 128 KB (`pico2`) / 120 KB (`weact-rp2350`), below these files.
+   at 128 KB on both boards, below these files.
 
 When `huge-arm.elf` is on the card, `test-shell.py` detects it via `ls` and
 runs both `huge-arm.elf` and `huge-riscv.elf` (expecting `HUGE: 0 failed`);
@@ -461,7 +461,7 @@ RP2350B (16 MB) with both profiles: `mux.py --test` 19 pass and
   app store `0x10400000` / 12 MB, streamed flash app cache and data files
   enabled with a 24 KB SRAM cache-globals region, `frames_kb =
   frames_min_kb = 64`, 5 processes, defaults 12/6/3 KB,
-  `uos_threads_per_proc` 2, pools 160 KB ARM / 120 KB RISC-V, same 48-table 32 MB window and no
+  `uos_threads_per_proc` 2, pools 160 KB ARM / 128 KB RISC-V, same 48-table 32 MB window and no
   PSRAM.
 - `cmake/os-config.cmake`, `CMakeLists.txt`, `cmake/guest-apps.cmake` — new
   config keys, `BOARD_PROFILE` JSON selector (`pico2` / `weact-rp2350`),

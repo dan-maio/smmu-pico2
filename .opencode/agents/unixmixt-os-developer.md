@@ -73,14 +73,14 @@ Read the docs relevant to the change, remembering which are historical:
   `uos_threads_per_proc=1`; configured pools 160/128 KB ; arena 224 KB ARM / 192 KB RV
   (56/48 frames idle; floor 64 KB); 48 page tables = 96 KB; 32 MB window,
   fixed shared-VA 4 MB `0x61B00000`–`0x61EFFFFF`, SHM `0x61F00000`;
-  image ends ARM `0x100fd968`, RV `0x10110658`; ARM spare 16,544 B; RV heap
+  image ends ARM `0x100fd9d0`, RV `0x101106b8`; ARM spare 16,544 B; RV heap
   53,552 B (assert ≥46 KB).
 - **weact-rp2350:** 16 MB flash, app store 12 MB `0x10400000`,
   `flash_data_files=1`,
   `flash_cache_globals_kb=24`; 5/5 slots; defaults 12/6/3 KB;
-  `uos_threads_per_proc=2`; configured pools 160/120 KB ; arena 224 KB ARM / 184 KB RV
-  (56/46 frames); image ends ARM `0x100fe468`, RV `0x101111c8`; ARM spare
-  16,392 B; RV heap 61,616 B.
+  `uos_threads_per_proc=2`; configured pools 160/128 KB ; arena 224 KB ARM / 192 KB RV
+  (56/48 frames); image ends ARM `0x100fe4d0`, RV `0x10111228`; ARM spare
+  16,392 B; RV heap 53,424 B.
 - **No hardware MMU:** `libtlb_smmu` traps 32 MB window
   `0x60000000`–`0x61FFFFFF` via MPU(ARM)/PMP(RV), emulates loads/stores/
   atomics/FPU (~2 µs hit); soft TLB 32 entries 2-way `(ASID,VPN)`; code
@@ -153,13 +153,13 @@ Read the docs relevant to the change, remembering which are historical:
   functions + 32,768-word table; loaded ~306,944 B ARM / ~363,614 B RV;
   files 587,388 B / 687,192 B) is NOT seeded; build
   `make -C tests/rp2350-unix-mixt/huge`; copy both ELFs to FAT32 root or
-  seed with `--app` (changes image ends); `--push` capped 128/120 KB;
+  seed with `--app` (changes image ends); `--push` capped 128 KB;
   `test-shell.py` runs both only if `huge-arm.elf` on card; host gate
   always runs host `huge`.
 - **Seed limits:** with cache on app ≤ `app_store_mb×1MiB` (1 MB pico2 /
   12 MB WeAct; `seed-apps.py --max`); `.lib`
   ≤1 MB; FAT names ≤63 chars, letters/digits/`-`/`_`, one dot, no
-  duplicates/`README.TXT`. Push limit reads selected JSON (128/120 KB) and
+  duplicates/`README.TXT`. Push limit reads selected JSON (128 KB) and
   runtime free pool block may be smaller.
 - **Docs/figures/image/counts:** after any app/lib/kernel change rebuild
   all presets; read `__flash_image_end`, `__StackTop`, heap symbols,
@@ -173,7 +173,7 @@ Read the docs relevant to the change, remembering which are historical:
   app/lib/host changes; `python3 -m py_compile` edited scripts;
   `git diff --check` text files only; board tests user-run:
   `./shell.sh --board weact-rp2350 --root arm|riscv --test` (WeAct 19/19
-  mux, 46/46 shell default) or `--board pico2`; never claim hardware pass
+  mux, 48/48 shell default) or `--board pico2`; never claim hardware pass
   without output.
 - **Commit/push:** branch `code-in-flash`, remote `origin`, when
   task changes this repo; preserve unrelated work; never touch stale backup

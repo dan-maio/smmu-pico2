@@ -4,7 +4,7 @@ subtitle: "A plain-English guide to the ARM root, the RISC-V root, building, fla
 date: "22 December 2026"
 ---
 
-> **Board profiles note:** This tree builds two no-PSRAM profiles from the same source and the selected JSON: **`pico2`** (default; standard Raspberry Pi Pico 2, RP2350A, 520 KB SRAM, 4 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config.json`) and **`weact-rp2350`** (WeAct RP2350B, 520 KB SRAM, 16 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config-weact-rp2350.json`). Both use microSD on **SPI0 GPIO16-19 (12 MHz)**; PSRAM-dependent features (PSRAM app area, PSRAM fast swap tier, PSRAM heap, PSRAM library windows) are **disabled** by `PICO2_NO_PSRAM=1`. Both profiles enable the **streamed flash app cache** (SCL patch 0007; code/exports in flash XIP, globals in the 24 KB SRAM cache-globals region) and the **FK_LIBFILE `.lib` cache**; `weact-rp2350` also enables **flash data files** (`flash put`, `sys_flash_map`/`mmap`) in its 12 MB app store at `0x10400000`, while `pico2` keeps data files disabled and uses its 1 MB app store at `0x10300000` for app/unit/libfile entries. Both have a **32 MB VRAM window** with **48 SRAM 2 KB page tables (96 KB)**, SHM at `0x61F00000` (1 MB) and the 4 MB fixed shared-library data window at `0x61B00000`–`0x61EFFFFF`. Both share one SRAM arena between TLB frames and the process pool with a 64 KB TLB floor (`frames_min_kb=64`). Unless stated otherwise, numbers below are the `pico2` profile: `max_procs = 3`, defaults 8 KB main stack / 4 KB heap / 2 KB thread stack, SRAM configured pools 160 KB ARM / 128 KB RISC-V, TLB/pool arena 224 KB ARM / 192 KB RISC-V (56 / 48 × 4 KB frames when the pool is empty), 64 seeded files (`APPS=all`; `--all` adds `bigcpp` and its libraries, `guard` and `files`: 76). The `weact-rp2350` profile has `max_procs = 5`, defaults 12/6/3 KB, `uos_threads_per_proc = 2`, SRAM configured pools 160 KB ARM / 120 KB RISC-V, TLB/pool arena 224 KB ARM / 184 KB RISC-V (56 / 46 × 4 KB frames when the pool is empty), 16 MB Flash, and a 12 MB app store at `0x10400000`; 64 seeded files (`APPS=all`; `--all` adds `bigcpp` and its libraries, `guard` and `files`: 76). Default 64-seed image ends (measured before 25 December 2026): `pico2` ARM `0x100fd968`, RISC-V `0x10110658`; `weact-rp2350` ARM `0x100fe468`, RISC-V `0x101111c8`; the `--all` (76-seeded-file) build ends at `0x1013b4c8` (pico2 ARM) / `0x1014daf0` (pico2 RISC-V); `rv_sup_xip` is in a 64 KB slot at `0x102F0000`. See [`README-PICO2.md`](../README-PICO2.md) for the full profile summary. Build with `cmake --preset weact-arm` / `weact-riscv` or `./shell.sh --board weact-rp2350 --root arm|riscv`.
+> **Board profiles note:** This tree builds two no-PSRAM profiles from the same source and the selected JSON: **`pico2`** (default; standard Raspberry Pi Pico 2, RP2350A, 520 KB SRAM, 4 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config.json`) and **`weact-rp2350`** (WeAct RP2350B, 520 KB SRAM, 16 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config-weact-rp2350.json`). Both use microSD on **SPI0 GPIO16-19 (12 MHz)**; PSRAM-dependent features (PSRAM app area, PSRAM fast swap tier, PSRAM heap, PSRAM library windows) are **disabled** by `PICO2_NO_PSRAM=1`. Both profiles enable the **streamed flash app cache** (SCL patch 0007; code/exports in flash XIP, globals in the 24 KB SRAM cache-globals region) and the **FK_LIBFILE `.lib` cache**; `weact-rp2350` also enables **flash data files** (`flash put`, `sys_flash_map`/`mmap`) in its 12 MB app store at `0x10400000`, while `pico2` keeps data files disabled and uses its 1 MB app store at `0x10300000` for app/unit/libfile entries. Both have a **32 MB VRAM window** with **48 SRAM 2 KB page tables (96 KB)**, SHM at `0x61F00000` (1 MB) and the 4 MB fixed shared-library data window at `0x61B00000`–`0x61EFFFFF`. Both share one SRAM arena between TLB frames and the process pool with a 64 KB TLB floor (`frames_min_kb=64`). Unless stated otherwise, numbers below are the `pico2` profile: `max_procs = 3`, defaults 8 KB main stack / 4 KB heap / 2 KB thread stack, SRAM configured pools 160 KB ARM / 128 KB RISC-V, TLB/pool arena 224 KB ARM / 192 KB RISC-V (56 / 48 × 4 KB frames when the pool is empty), 64 seeded files (`APPS=all`; `--all` adds `bigcpp` and its libraries, `guard` and `files`: 76). The `weact-rp2350` profile has `max_procs = 5`, defaults 12/6/3 KB, `uos_threads_per_proc = 2`, SRAM configured pools 160 KB ARM / 128 KB RISC-V, TLB/pool arena 224 KB ARM / 192 KB RISC-V (56 / 48 × 4 KB frames when the pool is empty), 16 MB Flash, and a 12 MB app store at `0x10400000`; 64 seeded files (`APPS=all`; `--all` adds `bigcpp` and its libraries, `guard` and `files`: 76). Default 64-seed image ends (measured before 25 December 2026): `pico2` ARM `0x100fd9d0`, RISC-V `0x101106b8`; `weact-rp2350` ARM `0x100fe4d0`, RISC-V `0x10111228`; the `--all` (76-seeded-file) build ends at `0x1013b4c8` (pico2 ARM) / `0x1014daf0` (pico2 RISC-V); `rv_sup_xip` is in a 64 KB slot at `0x102F0000`. See [`README-PICO2.md`](../README-PICO2.md) for the full profile summary. Build with `cmake --preset weact-arm` / `weact-riscv` or `./shell.sh --board weact-rp2350 --root arm|riscv`.
 
 
 *Branch `code-in-flash` (22 December 2026): code and libraries run only from flash (XIP); app and `.lib` files stay on the SD card until `exec` links them into the flash app store; big data goes to VMEM. The earlier code-VMEM paging, overlays and RAM code loader were removed (`docs/big_code_and_data.md`). Dynamic process admission is implemented up to `MAX_PROC_SLOTS = 16`; `max_procs` caps it (3 on `pico2`, 5 on WeAct).*
@@ -57,7 +57,7 @@ running:
 - its own private **27 MB virtual address space** at `0x60000000` (plus the
   4 MB fixed shared-library data window at `0x61B00000`–`0x61EFFFFF`), backed
   by the shared SRAM arena frames (TLB floor 64 KB / 16 frames; 56/48
-  Pico 2 ARM/RV, 56/46 WeAct ARM/RV frames when the pool is empty) and
+  Pico 2 ARM/RV, 56/48 WeAct ARM/RV frames when the pool is empty) and
   **1 GB of cold swap on the microSD card** (SPI0 @ 12 MHz; there is no
   PSRAM fast tier), provided by the software MMU library `libtlb_smmu`;
 - **1 MB of shared memory** at `0x61F00000` for talking to other apps, even
@@ -118,7 +118,7 @@ reset the probe's internal UART ring buffer automatically on open (Section 6.5.8
 | CMake preset → build folder | `arm` → `build/arm/` | `riscv` → `build/riscv/` |
 | ELF | `rp2350-unix-lite.elf` | `rp2350-unix-mixt-rv.elf` |
 | Lean boot (`PICO2_NO_PSRAM=1`, default `all`: 64 seeded files) | Runs the short self-test (`bigcpp`, `exec -l`), then the interactive shell; full PSRAM/flash self-test skipped; streamed flash cache active; board tests via `shell.sh --test` | Same lean boot on the RISC-V root |
-| `mux.py --test` / `test-shell.py` | `mux.py`: dynamic PTYs, SHM, keyboard/kill, dynamic `free` frame check (19/19 on WeAct); `test-shell.py`: shell/FAT32, `vtest`, `shm_cpp`, `shx`, 14 shared-library test apps (46/46 on WeAct); `--mat` adds both 1000x1000 solvers plus the native-root `smp_mat_clean` and `smp_mat_cpp` solvers; optional `huge` pair runs when present on the card | Same on the RISC-V root |
+| `mux.py --test` / `test-shell.py` | `mux.py`: dynamic PTYs, SHM, keyboard/kill, dynamic `free` frame check (19/19 on WeAct); `test-shell.py`: shell/FAT32, `vtest`, `shm_cpp`, `shx`, 14 shared-library test apps (48/48 on WeAct); `--mat` adds both 1000x1000 solvers plus the native-root `smp_mat_clean` and `smp_mat_cpp` solvers; optional `huge` pair runs when present on the card | Same on the RISC-V root |
 
 Both roots share the guest mailbox at `0x2007F000` (1 KB) and the guest
 stack top at `0x20080000`.
@@ -127,7 +127,7 @@ The SRAM figures and build sizes below are from the current Pico 2 `pico2`
 CMake builds (`weact-rp2350` has its own values below and in
 `README-PICO2.md`); before the code-in-flash change the CMake images of all four profile/root
 combinations were flashed and validated on a WeAct RP2350B board (19/19
-`mux.py --test`, 46/46 `test-shell.py` each); now a Pico 2 runs the boot
+`mux.py --test`, 48/48 `test-shell.py` each); now a Pico 2 runs the boot
 self-test with `--all` at 173 / 0 ARM and 173 / 0 RISC-V.
 
 **SRAM use** (no-PSRAM build, default 64-file seed set). ARM root (`pico2`):
@@ -141,12 +141,12 @@ linker map. The µOS++ heap is 32 KB and boot stack 8 KB (`unix.ld`);
 mailbox and stack; after `.data`/`.bss` and the irq/boot stacks the µOS++
 heap is 53,552 B (~52 KB, `0x2006ced0`–`0x2007A000`, link assert ≥46 KB).
 `weact-rp2350` has 16,392 B ARM spare (`__StackTop` `0x20077ff8`) and a
-61,616 B RISC-V heap (`0x2006af50`–`0x2007A000`). Kernel code stays in flash
+53,424 B RISC-V heap (`0x2006cf50`–`0x2007A000`). Kernel code stays in flash
 on both. Static `.bss` includes the shared SRAM arena (224/192 KB `pico2`,
-224/184 KB WeAct; 56/48 or 56/46 × 4 KB frames when idle, 64 KB TLB floor),
+224/192 KB WeAct; 56/48 or 56/48 × 4 KB frames when idle, 64 KB TLB floor),
 48 SRAM 2 KB page tables (96 KB), 32 KB swap bitmap and 24 KB SRAM cache
 globals. The apps' memory is the SRAM pool inside that arena: 160/128 KB
-`pico2`, 160/120 KB WeAct. Cached apps stream code/libraries to flash and
+`pico2`, 160/128 KB WeAct. Cached apps stream code/libraries to flash and
 use pool blocks for heap + stack. `max_procs` caps processes at 3
 (`pico2`) / 5 (WeAct); each process descriptor (about 0.9 KB) comes from
 the SRAM pool (`docs/cpp_apps_design.md` §8).
@@ -857,7 +857,7 @@ The OS keeps running meanwhile: a pushed app can be run with `exec` at once.
 
 | Way | Reflash? | Notes |
 |---|---|---|
-| `xfer.py push` (`./shell.sh --push FILE [NAME]`) | no | over the serial line; the card stays in the board; at most **128 KB** per file on `pico2`, 120 KB on WeAct (`xfer.py`: the board receives into the largest free block of its SRAM pool; running apps can leave less) |
+| `xfer.py push` (`./shell.sh --push FILE [NAME]`) | no | over the serial line; the card stays in the board; at most **128 KB** per file on both boards (`xfer.py`: the board receives into the largest free block of its SRAM pool; running apps can leave less) |
 | SD card in a PC card reader | no | partition 1 is ordinary FAT32: copy the files, put the card back, reset the board; no size limit |
 | built into the firmware (`./shell.sh --root … --app FILE`, 6.2.1) | yes | the way `hello-arm.elf` … `mat-riscv.elf` get there |
 

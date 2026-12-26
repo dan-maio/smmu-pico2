@@ -82,15 +82,15 @@ sections; use their *as implemented* / *Implemented* notes.
   (56/48 × 4 KB frames idle), TLB floor 64 KB (16 frames); 48 page tables
   = 96 KB; 32 MB VRAM window; fixed shared-VA data window 4 MB
   `0x61B00000`–`0x61EFFFFF`; SHM at `0x61F00000` (1 MB); image ends ARM
-  `0x100fd968`, RV `0x10110658`; ARM spare 16,544 B; RV heap 53,552 B
+  `0x100fd9d0`, RV `0x101106b8`; ARM spare 16,544 B; RV heap 53,552 B
   (link assert ≥46 KB).
 - **weact-rp2350:** 16 MB flash; app store **12 MB at `0x10400000`**,
   `flash_data_files=1`,
   `flash_cache_globals_kb=24`; 5 processes / 5 guest tasks; defaults
-  12/6/3 KB; `uos_threads_per_proc=2`; configured pools 160 KB ARM / 120 KB RISC-V ;
-  arena 224 KB ARM / 184 KB RV (56/46 frames); same 48 tables/32 MB window;
-  image ends ARM `0x100fe468`, RV `0x101111c8`; ARM spare 16,392 B; RV heap
-  61,616 B.
+  12/6/3 KB; `uos_threads_per_proc=2`; configured pools 160 KB ARM / 128 KB RISC-V ;
+  arena 224 KB ARM / 192 KB RV (56/48 frames); same 48 tables/32 MB window;
+  image ends ARM `0x100fe4d0`, RV `0x10111228`; ARM spare 16,392 B; RV heap
+  53,424 B.
 - **No hardware MMU:** `libtlb_smmu` traps the 32 MB window
   `0x60000000`–`0x61FFFFFF` via MPU (ARM)/PMP (RISC-V) and emulates
   accesses (~2 µs hit); code never runs from VRAM. 27 MB
@@ -180,15 +180,15 @@ sections; use their *as implemented* / *Implemented* notes.
   ARM / ~363,614 B RV; files 587,388 B / 687,192 B; build with
   `make -C tests/rp2350-unix-mixt/huge`; copy both ELFs to FAT32 root with
   card reader or seed with `--app` (changes image ends); `--push` cannot
-  transfer them (>128 KB `pico2` / 120 KB WeAct). `test-shell.py` runs both
+  transfer them (>128 KB on both boards). `test-shell.py` runs both
   `huge` apps only when `huge-arm.elf` is present; host gate always runs
   host `huge`.
 - Seeded app files are limited by the app store
   (`app_store_mb × 1 MiB`: 1 MB `pico2`, 12 MB WeAct; checked by
   `seed-apps.py --max`).
   `.lib` ≤1 MB. FAT names ≤63 chars, letters/digits/`-`/`_`, one dot, no
-  duplicates/`README.TXT`. Push limit from selected JSON: 128 KB `pico2`,
-  120 KB WeAct, and runtime free pool block may be smaller.
+  duplicates/`README.TXT`. Push limit from selected JSON: 128 KB on both
+  boards, and runtime free pool block may be smaller.
 - Read `docs/new_app.md`/`docs/libraries.md` for ABI/examples; run host gate
   for app/library edits.
 
@@ -237,14 +237,14 @@ make -C tests/rp2350-unix-mixt/host test
 ./shell.sh --board pico2 --root riscv --test
 ./shell.sh --board weact-rp2350 --root arm --mux
 ./shell.sh --test              # attach to running board
-./shell.sh --push file.elf     # serial copy (≤128/120 KB)
+./shell.sh --push file.elf     # serial copy (≤128 KB)
 ./shell.sh --cmd "free"
 ```
 
 Board serial: Raspberry Pi Debug Probe (CMSIS-DAP, 2e8a:000c); one program on port; `--mux` has split
 screen panes with independent scrollback; focus pane before sending keys;
 `--pty` uses Linux PTYs; close other serial readers. Validated on WeAct:
-`mux.py --test` 19/19, `test-shell.py` 46/46 default on all four profile/root combinations.
+`mux.py --test` 19/19, `test-shell.py` 48/48 default on all four profile/root combinations.
 
 ## 5. Fast troubleshooting
 

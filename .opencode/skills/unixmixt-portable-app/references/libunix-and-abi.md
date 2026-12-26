@@ -104,7 +104,7 @@ Verified against `tests/rp2350-unix-lite/unix_abi.h`,
   - `weact`: stack 12 KB, heap 6 KB, thread_stack 3 KB
 - Loader rounds each size up to 32 B; stacks capped at 64 KB; heap capped
   by pool. On the active cache path (both profiles) heap + main stack must
-  fit the SRAM pool (pico2 160/128 KB ARM/RV; WeAct 160/120 KB), while
+  fit the SRAM pool (pico2 160/128 KB ARM/RV; WeAct 160/128 KB), while
   code/libraries run XIP from the app store and globals live in the 24 KB
   SRAM cache region.
 - `.thread_stack` is allocated at `sys_thread_create()` (not included in

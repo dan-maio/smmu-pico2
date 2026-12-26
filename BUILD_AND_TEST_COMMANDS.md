@@ -19,11 +19,11 @@ This project builds two profiles from the same source code:
 | microSD | SPI0 GPIO16–19, 12 MHz | SPI0 GPIO16–19, 12 MHz |
 | Flash app cache / data files | app cache enabled, data files disabled | app cache and data files enabled (`flash put`, `sys_flash_map`/`mmap`) |
 | Library-file cache | enabled (`FK_LIBFILE`, 1 MB app store) | enabled (`FK_LIBFILE`, 12 MB app store) |
-| SRAM arena (TLB floor + pool) | floor 64 KB; 224 KB ARM / 192 KB RV (56 / 48 frames when the pool is empty) | floor 64 KB; 224 KB ARM / 184 KB RV (56 / 46 frames) |
+| SRAM arena (TLB floor + pool) | floor 64 KB; 224 KB ARM / 192 KB RV (56 / 48 frames when the pool is empty) | floor 64 KB; 224 KB ARM / 192 KB RV (56 / 48 frames) |
 | L2 tables / window | 48 × 2 KB = 96 KB / 32 MB | 48 × 2 KB = 96 KB / 32 MB |
 | Cache globals | 24 KB SRAM | 24 KB SRAM |
 | Processes | at most 3 | at most 5 |
-| SRAM pools | 160 KB ARM / 128 KB RISC-V | 160 KB ARM / 120 KB RISC-V |
+| SRAM pools | 160 KB ARM / 128 KB RISC-V | 160 KB ARM / 128 KB RISC-V |
 
 All commands below are run from the project directory:
 
@@ -187,7 +187,7 @@ What is tested:
 
 | Test | Checks |
 |---|---|
-| `mux.py --test` | non-blocking `exec`/`spawn`, live `ps`/`kill`, `cpus=0+1`, dynamic PTY windows, headless app, keyboard input, SHM/IPC, `shm rm`, all SRAM arena frames free (`56/56` ARM, `48/48` Pico 2 RV, `46/46` WeAct RV), 0 SD errors |
+| `mux.py --test` | non-blocking `exec`/`spawn`, live `ps`/`kill`, `cpus=0+1`, dynamic PTY windows, headless app, keyboard input, SHM/IPC, `shm rm`, all SRAM arena frames free (`56/56` ARM, `48/48` Pico 2 RV, `48/48` WeAct RV), 0 SD errors |
 | `test-shell.py` | `help`, `uname`, `echo`, FAT32 `write`/`cat`/`rm`, `exec hello`, `kill`, `spawn prod/cons`, `kill all`, `shm_cpp`, 14 shared-library test apps (both ISAs, including fixed-VA `shx`), `vtest`, `ps`, `free`, `shm` at `0x61F00000`, unknown command, backspace line editing |
 
 ## Run the test scripts alone (running board)
@@ -226,8 +226,8 @@ Expected on WeAct:
 - banner starts `WeAct RP2350B`
 - `Flash: JEDEC ..., 16 MB`
 - `Flash store: data files on; 24 KB SRAM cache globals`
-- `free` shows `56/56` frames on ARM or `46/46` on RISC-V when idle,
-  `Proc Pool` 160 KB ARM / 120 KB RISC-V, `Cache Data : 24 KB`,
+- `free` shows `56/56` frames on ARM or `48/48` on RISC-V when idle,
+  `Proc Pool` 160 KB ARM / 128 KB RISC-V, `Cache Data : 24 KB`,
   `App Store : 12288 KB`
 
 Expected on Pico 2:
@@ -411,8 +411,8 @@ or by **embedding them in a reflashed build**:
 (use `--board weact-rp2350` for WeAct). `--app` changes the image contents
 and image-end addresses/headroom versus the default (64) and `--all` (72) builds; re-check
 the link addresses if you rely on documented image ends. `./shell.sh --push`
-cannot transfer these files because the serial limit is 128 KB (`pico2`) /
-120 KB (`weact-rp2350`). On the shell:
+cannot transfer these files because the serial limit is 128 KB (both
+boards). On the shell:
 
 ```text
 exec huge-arm.elf
@@ -450,7 +450,7 @@ wait
 ```
 
 On `weact-rp2350`, `xfer.py` reads the selected profile's smaller SRAM pool
-limit (120 KB) from `os_config-weact-rp2350.json`; on `pico2` it reads the
+limit (128 KB) from `os_config-weact-rp2350.json`; on `pico2` it reads the
 128 KB RISC-V pool limit from `os_config.json`. The board still answers
 `RX_ERR` with its real limit.
 

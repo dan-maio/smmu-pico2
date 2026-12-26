@@ -425,17 +425,17 @@ Profile summary:
 | Key | `pico2` | `weact-rp2350` |
 |---|---|---|
 | Flash / app store | 4 MB / 1 MB at `0x10300000` | 16 MB / 12 MB at `0x10400000` |
-| Frames floor / usable TLB-pool arena | 64 KB floor; 224 KB ARM / 192 KB RV (56 / 48 × 4 KB) | 64 KB floor; 224 KB ARM / 184 KB RV (56 / 46 × 4 KB) |
+| Frames floor / usable TLB-pool arena | 64 KB floor; 224 KB ARM / 192 KB RV (56 / 48 × 4 KB) | 64 KB floor; 224 KB ARM / 192 KB RV (56 / 48 × 4 KB) |
 | Max processes (cap) / guest tasks | 3 / 3 | 5 / 5 |
 | Default stack / heap / thread stack | 8 / 4 / 2 KB | 12 / 6 / 3 KB |
 | µOS++ API threads per process | 1 | 2 |
-| SRAM pool ARM / RISC-V | 160 / 128 KB | 160 / 120 KB |
+| SRAM pool ARM / RISC-V | 160 / 128 KB | 160 / 128 KB |
 | L2 tables / VRAM window | 48 / 32 MB (96 KB pool) | 48 / 32 MB (96 KB pool) |
 | Flash data files | 0 | 1 |
 | SRAM cache globals | 24 KB | 24 KB |
 | Fixed shared-VA data window | 4 MB at `0x61B00000`–`0x61EFFFFF` | 4 MB at `0x61B00000`–`0x61EFFFFF` |
 | Default seeded files | 64 | 64 |
-| Image end (64 seeds) ARM / RISC-V | `0x100fd968` / `0x10110658` | `0x100fe468` / `0x101111c8` |
+| Image end (64 seeds) ARM / RISC-V | `0x100fd9d0` / `0x101106b8` | `0x100fe4d0` / `0x10111228` |
 
 The link checks in `unix.ld` / `unix_rv.ld` enforce that the kernel image
 ends below `app_store_base`, that `.rv_sup_xip` fits before the app store,

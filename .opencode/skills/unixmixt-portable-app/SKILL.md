@@ -73,7 +73,7 @@ rules). Read that too for build addresses, profiles and commit bookkeeping.
    in blocks with `sys_vread`/`sys_vwrite` (one call per tile/block, not
    per element). Keep tile/block buffers, small tables and stacks in SRAM.
    Watch the pico2 pool (160 KB ARM / 128 KB RISC-V) and `weact-rp2350`
-   pool (160 / 120 KB) plus 24 KB SRAM cache globals. On both profiles the
+   pool (160 / 128 KB) plus 24 KB SRAM cache globals. On both profiles the
    active streamed flash cache runs cached app/ordinary-library code XIP
    from the app store (pico2 1 MB at `0x10300000`; WeAct 12 MB at
    `0x10400000`), keeps globals/lib_hdr in the 24 KB SRAM cache region and

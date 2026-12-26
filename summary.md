@@ -48,13 +48,13 @@ undefined symbols.
 | Parallel processes | at most 3 `pico2` / 5 WeAct (`max_procs`, a cap on dynamic admission); defaults 8/4/2 KB vs 12/6/3 KB; `uos_threads_per_proc` 1 / 2 |
 | VRAM window | 32 MB `0x60000000`–`0x61FFFFFF`: 27 MB private/general + 4 MB fixed shared-VA `0x61B00000`–`0x61EFFFFF` + 1 MB SHM `0x61F00000`–`0x61FFFFFF` (ASID 0) |
 | Page tables | 48 × 2 KB = 96 KB in SRAM (`l2_tables=48`; 32 for window + L1/VMA tables) |
-| SRAM arena | `pico2`: 224 KB ARM (56 × 4 KB frames when the pool is empty) / 192 KB RV (48); WeAct: 224 / 184 KB (56 / 46); floor 64 KB (16 frames), the rest is the process pool |
-| SRAM pools / cache globals | 160/128 KB pico2, 160/120 KB WeAct; 24 KB SRAM cache-globals region; 32 KB swap bitmap |
+| SRAM arena | `pico2`: 224 KB ARM (56 × 4 KB frames when the pool is empty) / 192 KB RV (48); WeAct: 224 / 192 KB (56 / 48); floor 64 KB (16 frames), the rest is the process pool |
+| SRAM pools / cache globals | 160/128 KB pico2, 160/128 KB WeAct; 24 KB SRAM cache-globals region; 32 KB swap bitmap |
 | PSRAM | **none** (`PICO2_NO_PSRAM=1`); PSRAM keys retained only for validation |
 | Flash app store | `pico2`: 1 MB at `0x10300000`–`0x103FFFFF` (streamed app cache, `.lib` cache, shared units; data files off); WeAct: 12 MB at `0x10400000`–`0x10FFFFFF` (plus data files on) |
 | Seeded files (default `APPS=all`; `--all` adds `bigcpp` + 3 libraries per ISA, `guard` and `files`: 76) | **64 files**: 14 built-in apps + 6 mat/smp_mat solvers + 2 `shm_cpp` apps + 16 shared-library test apps + 26 `.lib` fixtures (13/ISA); `README.TXT` separate |
-| Kernel image ends (64 seeds) | `pico2` ARM `0x100fd968`, RV `0x10110658`; WeAct ARM `0x100fe468`, RV `0x101111c8`; `rv_sup_xip` at `0x102F0000` (64 KB slot) |
-| Link headroom | `pico2` ARM spare 16,544 B (`__StackTop` `0x20077f60`), RV heap 53,552 B (assert ≥46 KB); WeAct ARM 16,392 B (`0x20077ff8`), RV heap 61,616 B |
+| Kernel image ends (64 seeds) | `pico2` ARM `0x100fd9d0`, RV `0x101106b8`; WeAct ARM `0x100fe4d0`, RV `0x10111228`; `rv_sup_xip` at `0x102F0000` (64 KB slot) |
+| Link headroom | `pico2` ARM spare 16,544 B (`__StackTop` `0x20077f60`), RV heap 53,552 B (assert ≥46 KB); WeAct ARM 16,392 B (`0x20077ff8`), RV heap 53,424 B |
 | `rv_sup` / `arm_sup` | `rv_sup.bin` 6,308 B SRAM at `0x2007C000`; `rv_sup_xip.bin` 34,100 B at `0x102F0000`; `arm_sup.bin` ~19 KB (19,272 B pico2 / 19,280 B WeAct) at `0x2007A000` (20 KB slot) |
 | Host portability gate | 44 passed, 0 failed (includes the `huge` fixture) |
 | Board validation | Pico 2 (4 MB) boot self-test with `--all`: ARM 173 / 0, RISC-V 173 / 0;
@@ -350,7 +350,7 @@ The flavor is opt-in because it is not free or universal:
 
 Current marked fixtures: `shc` (C mutable state) and `cppsh` (C++
 constructor/vtable/new). Both pass on ARM and RISC-V native/guest builds
-(WeAct validation 19/19 mux and 46/46 shell on all four profile/root
+(WeAct validation 19/19 mux and 48/48 shell on all four profile/root
 images).
 
 ## Flash app store and cache behavior
@@ -432,12 +432,12 @@ PSRAM only), `FK_LIBSHARE` (global fixed-VA).
   block).
 - **Streaming only removes code staging:** globals, heap, main/second
   stacks, FAT cache, SCL sink/scratch and exidx workspace still need SRAM.
-  Defaults: pools 160/128 KB pico2 and 160/120 KB WeAct with a 64 KB TLB
+  Defaults: pools 160/128 KB pico2 and 160/128 KB WeAct with a 64 KB TLB
   floor, 24 KB SRAM cache globals, 48 SRAM page tables (96 KB).
 - **Current caps:** `max_procs` 3 `pico2` / 5 WeAct, guest tasks matched
   (mailbox max 11), 8 app terminals, closure at most 15 libraries, seeded
   `.lib` at most 1 MB, seeded app at most the app store (1 MB / 12 MB),
-  and `xfer.py --push` at most 128 KB `pico2` / 120 KB WeAct (board's free
+  and `xfer.py --push` at most 128 KB on both boards (board's free
   pool block may be smaller). Fixed-VA shared-library data remains limited
   to its 4 MB window and every writable data access still traps (~2.1 µs
   native hit).
@@ -449,7 +449,7 @@ PSRAM only), `FK_LIBSHARE` (global fixed-VA).
   self-test with `--all` (76 files): ARM 173 / 0, RISC-V 173 / 0, including
   `bigcpp` native and guest (`docs/big_code_and_data.md`). Before the
   code-in-flash change: WeAct RP2350B all four profile/root
-  images boot and pass `mux.py --test` 19/19 and `test-shell.py` 46/46
+  images boot and pass `mux.py --test` 19/19 and `test-shell.py` 48/48
   (default 64 seeds, so without `huge` on the card). Optional `huge`
   fixture source/ELF can be built with `make -C tests/rp2350-unix-mixt/huge`;
   it is not default seeded and no board pass with `huge` is recorded in the
@@ -551,7 +551,7 @@ Configuration lives in `os_config.json` (`pico2`) and
 `os_config-weact-rp2350.json` (WeAct), read by `cmake/os-config.cmake`,
 which validates values and writes `build/<preset>/gen/os_config.h`. Key
 values: `frames_kb = frames_min_kb = 64`, `max_procs`/`guest_max_tasks`
-at most 3 (`pico2`) or 5 (WeAct), pools 160/128 KB (pico2) or 160/120 KB
+at most 3 (`pico2`) or 5 (WeAct), pools 160/128 KB (pico2) or 160/128 KB
 (WeAct), 48 SRAM page tables (96 KB), 32 MB window, 24 KB SRAM cache
 globals, app store 1 MB `0x10300000` (pico2, data files off) or 12 MB
 `0x10400000` (WeAct, data files on); PSRAM keys unused.
@@ -590,7 +590,7 @@ Board default profile `pico2`; select WeAct with `--board weact-rp2350`.
 ./shell.sh --cmd "lib ls"
 
 # Push a single file over the serial line (no reflash; `rx` buffers it in
-# the largest free SRAM-pool block: cap 128 KB pico2 / 120 KB WeAct)
+# the largest free SRAM-pool block: cap 128 KB on both boards)
 ./shell.sh --push tests/rp2350-unix-mixt/libs/shx-arm.elf
 
 # Optional huge fixture (NOT in the default 64-file seed): build it, then
@@ -675,7 +675,7 @@ The next `exec` prints the fixed-VA link line and creates a new global
   (8,000 functions / 32,768 table words; ~306,944 B ARM / ~363,614 B RV
   loaded; 587,388 B / 687,192 B files). It is not in the default seed;
   `test-shell.py` runs both when `huge-arm.elf` is on the card; a dedicated
-  board pass with `huge` seeded is not recorded in the 46/46 baseline.
+  board pass with `huge` seeded is not recorded in the 48/48 baseline.
 
 # 7. Where to look in the tree
 

@@ -83,8 +83,8 @@ uppercase defines in `<build>/gen/os_config.h` and decimal `CFG_<KEY>`.
   ≥4 KB without PSRAM.
 - Linker asserts: kernel image end ≤ `app_store_base`; ARM `.rv_sup_xip` at
   `0x102F0000` fits before app store; RISC-V µOS++ heap ≥46 KB.
-- Current image ends (default 64 seeds): `pico2` ARM `0x100fd968`, RV
-  `0x10110658`; `weact-rp2350` ARM `0x100fe468`, RV `0x101111c8`.
+- Current image ends (default 64 seeds): `pico2` ARM `0x100fd9d0`, RV
+  `0x101106b8`; `weact-rp2350` ARM `0x100fe4d0`, RV `0x10111228`.
   `rv_sup_xip` slot `0x102F0000`–`0x10300000`.
 
 ## 4. CMake options (`CMakeLists.txt`)
@@ -143,11 +143,11 @@ ISA flags:
   pico2 / 19,280 B WeAct) at `0x2007A000` (20 KB slot); mailbox
   `0x2007F000`; guest stack top `0x20080000`. ARM spare 16,544 B (`pico2`,
   `__StackTop 0x20077f60`) / 16,392 B (WeAct, `0x20077ff8`); RV µOS++ heap
-  53,552 B (pico2, `0x2006ced0`–`0x2007A000`) / 61,616 B (WeAct,
-  `0x2006af50`–`0x2007A000`), link assert ≥46 KB.
+  53,552 B (pico2, `0x2006ced0`–`0x2007A000`) / 53,424 B (WeAct,
+  `0x2006cf50`–`0x2007A000`), link assert ≥46 KB.
 - **SRAM arena/tables:** shared `s_sram` storage
-  `(frames_kb+pool_kb)*1024`: `pico2` 224/192 KB (56/48 frames idle), WeAct 224/184 KB
-  (56/46); TLB floor 64 KB (16 frames); pools 160/128 KB pico2, 160/120 KB
+  `(frames_kb+pool_kb)*1024`: `pico2` 224/192 KB (56/48 frames idle), WeAct 224/192 KB
+  (56/48); TLB floor 64 KB (16 frames); pools 160/128 KB pico2, 160/128 KB
   WeAct; 48 SRAM page tables = 96 KB; swap bitmap 32 KB; SRAM cache-globals
   24 KB.
 - **VRAM:** 32 MB `0x60000000`–`0x61FFFFFF`: 27 MB private/general
@@ -177,7 +177,7 @@ ISA flags:
   seeded (8,000 functions + 32,768-word table; loaded ~306,944 B ARM /
   ~363,614 B RV; files 587,388 B / 687,192 B; build with
   `make -C tests/rp2350-unix-mixt/huge`, copy both ELFs to FAT32 root or
-  seed with `--app`; `--push` capped 128/120 KB; `test-shell.py` runs both
+  seed with `--app`; `--push` capped 128 KB; `test-shell.py` runs both
   only when `huge-arm.elf` is on card; host gate always runs host `huge`).
 
 ## 7. `shell.sh` and host tools
@@ -191,7 +191,7 @@ ISA flags:
   build/flash); `--test` with `--root` builds/flashes and implies `--all`.
 - Environment: `DEV`, `SYS_KHZ=250000`, `SD_SPI_MHZ=12`, `SD_PIO_SDIO=0`,
   `OPENOCD=xpacks/.bin/openocd`; `MMU_BOARD_PROFILE` passed to `xfer.py`,
-  which reads selected JSON for push limit (128 KB pico2 / 120 KB WeAct;
+  which reads selected JSON for push limit (128 KB on both boards;
   runtime `rx` uses largest free pool block and can be smaller).
 - Build/flash: configures `<preset>` with explicit `-DBOARD_PROFILE`,
   `-DSYS_KHZ`, `-DSD_SPI_MHZ`, `-DSD_PIO_SDIO`, `-DINTERACTIVE_SHELL=ON`,
@@ -201,7 +201,7 @@ ISA flags:
   checked by `Verified OK`.
 - Host tools: `mux.py` split TUI/PTY/`--test` (19/19 on WeAct),
   `term.py`, `xfer.py` (CRC32 push/pull/cmd, baud bounce), `test-shell.py`
-  (46/46 default 64 seeds;
+  (48/48 default 64 seeds;
   checks help/commands/FAT32/`shm_cpp`/`shx`+14 shared-library apps/vtest/
   line editing/SHM `0x61f00000`/free frames 56 Pico 2 ARM, 48 Pico 2 RV,
   56 WeAct ARM, 46 WeAct RV; `--mat` adds solvers; optional `huge` pair if
@@ -209,13 +209,13 @@ ISA flags:
 
 ## 8. Flash/SD/persistence and source ownership
 
-- **Flash `pico2` (4 MB):** kernel ~0.94/1.01 MB ends `0x100fd968` /
-  `0x10110658`; `rv_sup_xip` slot `0x102F0000`; 1 MB store
+- **Flash `pico2` (4 MB):** kernel ~0.94/1.01 MB ends `0x100fd9d0` /
+  `0x101106b8`; `rv_sup_xip` slot `0x102F0000`; 1 MB store
   `0x10300000`–`0x103FFFFF`: two 16 KB directory copies (253 usable entries,
   CRC superblocks), extents for streamed `FK_APP`/`FK_LIBSHARE`, raw
   `.lib` copies (`FK_LIBFILE`), last 4 KB scratch; `flash_data_files=0`.
-- **Flash `weact-rp2350` (16 MB):** kernel ends `0x100fe468` /
-  `0x101111c8`; same `rv_sup_xip`; 12 MB store `0x10400000`–`0x10FFFFFF`
+- **Flash `weact-rp2350` (16 MB):** kernel ends `0x100fe4d0` /
+  `0x10111228`; same `rv_sup_xip`; 12 MB store `0x10400000`–`0x10FFFFFF`
   with app cache, `.lib` cache, shared units and `FK_DATA` data files.
 - Both: streamed flash app cache (SCL patch 0007), cached code XIP, globals in
   24 KB SRAM cache region, `.unix_share` fixed-VA at `0x61B00000`–`0x61EFFFFF`;

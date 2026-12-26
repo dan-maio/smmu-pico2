@@ -24,7 +24,7 @@ memory it costs. How to write and build an app step by step is in
 | RISC-V C apps | guests on Core 1 (`rv_sup`) | native |
 | ARM C++ apps (globals, `new`, exceptions, RTTI) | native, runtime in the OS | guests, runtime in `arm_sup` |
 | RISC-V C++ apps (globals, `new`, exceptions, RTTI) | guests, runtime in `rv_sup` (Section 7.3) | native, runtime in the OS (Section 7.3) |
-| Board | Both no-PSRAM profiles (`pico2` 4 MB, `weact-rp2350` 16 MB) use the lean boot (`PICO2_NO_PSRAM=1`): runs a short self-test instead of the full one (`bigcpp`, `exec -l`; with `--all` 173 pass / 0 fail ARM, 173 / 0 RISC-V on the Pico 2), seeds 64 files (76 with `--all`), enters shell. WeAct hardware validation (18 December): `mux.py --test` 19/19 and `test-shell.py` 46/46 on ARM and RISC-V | same lean boot; RISC-V `.data.amo` AMO init fixed for no-PSRAM startup; WeAct RISC-V validated 46/46 |
+| Board | Both no-PSRAM profiles (`pico2` 4 MB, `weact-rp2350` 16 MB) use the lean boot (`PICO2_NO_PSRAM=1`): runs a short self-test instead of the full one (`bigcpp`, `exec -l`; with `--all` 173 pass / 0 fail ARM, 173 / 0 RISC-V on the Pico 2), seeds 64 files (76 with `--all`), enters shell. WeAct hardware validation (18 December): `mux.py --test` 19/19 and `test-shell.py` 48/48 on ARM and RISC-V | same lean boot; RISC-V `.data.amo` AMO init fixed for no-PSRAM startup; WeAct RISC-V validated 48/48 |
 
 Numbers marked *measured* come from the code or from builds with the
 project's compilers (`xpacks/.bin`).
@@ -215,8 +215,8 @@ that prints carries libgcc's soft float (about 7 KB placed) for `printf`'s
    is in the 24 KB SRAM cache-globals region; without the store `exec`
    refuses the app. The seed (`seed-apps.py --max`) allows the app store's
    size (1 MB `pico2`, 12 MB WeAct); `rx` / `tx` borrow the pool's largest
-   free block; `xfer.py` stops above the smaller root pool (128 KB `pico2`,
-   120 KB WeAct). Anything not starting with `\x7fELF` is
+   free block; `xfer.py` stops above the smaller root pool (128 KB on both
+   boards). Anything not starting with `\x7fELF` is
    refused (`is not an .ELF app`).
 2. **Native or guest:** `e_machine` 40 (ARM) or 243 (RISC-V). Of the root's
    ISA the app runs natively, else as a guest on Core 1. Any other value is
@@ -452,8 +452,8 @@ See `big_code_and_data.md` and the `bigcpp` test.
 
 No PSRAM is present on the `pico2` (4 MB) or `weact-rp2350` (16 MB)
 profiles. `weact-rp2350` uses `max_procs = 5`, 12/6/3 KB defaults and a
-120 KB RISC-V pool (184 KB arena, 46 frames), with 16,392 B ARM spare and
-61,616 B RISC-V heap. The lean image runs a short self-test instead of
+128 KB RISC-V pool (192 KB arena, 48 frames), with 16,392 B ARM spare and
+53,424 B RISC-V heap. The lean image runs a short self-test instead of
 the full one (`bigcpp`, `exec -l`) and seeds the 64-file set (76 with
 `--all`) plus README.TXT. A new static SRAM buffer must leave enough
 µOS++ heap for boot and scheduler stacks (the RISC-V link refuses less than
@@ -479,7 +479,7 @@ the full one (`bigcpp`, `exec -l`) and seeds the 64-file set (76 with
 |---|---|---|
 | boot | lean boot: short self-test (`bigcpp`, `exec -l`; with `--all` 173 pass / 0 fail), then the shell; streamed flash cache active | same (173 pass / 0 fail with `--all`); `.data.amo` AMO init fixed for no-PSRAM startup |
 | `mux.py --test` | WeAct 19/19 (dynamic PTYs, SHM, keyboard/kill, `free` arena frames) | WeAct 19/19 |
-| `test-shell.py` | WeAct 46/46 (shell/FAT32, `vtest`, `shm_cpp`, `shx`, 14 shared-library app tests; `--mat` optional) | WeAct 46/46 |
+| `test-shell.py` | WeAct 48/48 (shell/FAT32, `vtest`, `shm_cpp`, `shx`, 14 shared-library app tests; `--mat` optional) | WeAct 48/48 |
 
 The full self-test's C++ group (2 checks per app; not run by the lean boot
 of these boards): `exec cppdemo-arm.elf` / `cppeh-arm.elf`, then `wait`; the
@@ -515,9 +515,9 @@ library: they need parts of libstdc++ that are not exported.
 | file format | the compiler's relocatable object, `.elf`, long names (`name-arm.elf`, `name-riscv.elf`) |
 | loader | SCL's `scl::reloc`, cloned and patched by `scripts/clone-deps.sh` |
 | program support | on the app side, libunix (`crt0`: `main (argc, argv)`) |
-| process memory | streamed flash cache: code in the app-store extent, globals in 24 KB SRAM, heap + stack in the shared SRAM arena (pools 160/128 KB Pico 2 ARM/RV; 160/120 KB WeAct); sizes from `UNIX_APP_NEEDS` or defaults (8/4/2 KB Pico 2; 12/6/3 KB WeAct) |
+| process memory | streamed flash cache: code in the app-store extent, globals in 24 KB SRAM, heap + stack in the shared SRAM arena (pools 160/128 KB Pico 2 ARM/RV; 160/128 KB WeAct); sizes from `UNIX_APP_NEEDS` or defaults (8/4/2 KB Pico 2; 12/6/3 KB WeAct) |
 | app code | normal cached path: streamed to the flash app store (`pico2` 1 MB at `0x10300000`, `weact-rp2350` 12 MB at `0x10400000`), SCL patch 0007; globals in the 24 KB SRAM cache region. The only code mode: no RAM loader, no paging, no overlays |
-| file limit | cache path measures exact streamed layout (seeded `.elf` ≤ app-store size: 1 MB `pico2` / 12 MB `weact-rp2350`; `.lib` ≤1 MB) and requires heap + stack in the pool; pushed files ≤ the smaller root pool (128 KB `pico2`, 120 KB WeAct; `xfer.py`) |
+| file limit | cache path measures exact streamed layout (seeded `.elf` ≤ app-store size: 1 MB `pico2` / 12 MB `weact-rp2350`; `.lib` ≤1 MB) and requires heap + stack in the pool; pushed files ≤ the smaller root pool (128 KB on both boards; `xfer.py`) |
 | libgcc soft float for RISC-V | in the app (`-lgcc` with `-r`), so one `.ELF` runs on both roots |
 | C++ runtime for ARM guests | in `arm_sup` on Core 1, with the same names as the ARM root's OS |
 | C++ runtime for RISC-V apps | in the RISC-V root's OS (native) and in `rv_sup` (guests); `rv_sup`'s libsupc++ and unwinder in flash at `0x102F0000`, its core in 8 KB of SRAM |

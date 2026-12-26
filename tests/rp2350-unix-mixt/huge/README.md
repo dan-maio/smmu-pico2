@@ -29,7 +29,7 @@ Isolated app fixtures let loader, runtime, MMU/swap and SMP features be tested w
 `huge-arm.elf` / `huge-riscv.elf` are optional and not part of the default
 64-file seed (`APPS=all`) nor of `--all`; build with `make -C tests/rp2350-unix-mixt/huge` and
 pass with `--app` or copy them to the card with a card reader (`--push` is
-capped at the SRAM pool, 128/120 KB). The host portability gate runs the
+capped at the SRAM pool, 128 KB). The host portability gate runs the
 native `huge` build. Run on board with `exec huge-arm.elf` /
 `huge-riscv.elf`. Build with the folder Makefile, pass it explicitly with `--app` on board (it is not in the default 64-file seed), and run host tests after loader changes.
 

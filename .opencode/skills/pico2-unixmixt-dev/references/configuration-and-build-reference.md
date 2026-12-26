@@ -112,9 +112,9 @@ converted to uppercase defines in `<build>/gen/os_config.h` and decimal
   - ARM `.rv_sup_xip` at `0x102F0000` fits before `app_store_base`;
   - RISC-V µOS++ heap ≥ 46 KB.
 - Current image ends (default 64 seeds):
-  - `pico2`: ARM `0x100fd968`, RISC-V `0x10110658`;
+  - `pico2`: ARM `0x100fd9d0`, RISC-V `0x101106b8`;
     `rv_sup_xip` slot `0x102F0000`–`0x10300000`.
-  - `weact-rp2350`: ARM `0x100fe468`, RISC-V `0x101111c8`.
+  - `weact-rp2350`: ARM `0x100fe4d0`, RISC-V `0x10111228`.
 
 ## 4. CMake options (`CMakeLists.txt`)
 
@@ -195,8 +195,8 @@ ISA flags:
   `TLB_SRAM_L2_TABLES=48`: 32 for the 32 MB window plus per-space L1/VMA
   tables); shared SRAM arena `(frames_kb + pool_kb) × 1024` with TLB floor
   `frames_min_kb` 64 KB: pico2 224 KB ARM / 192 KB RV (56/48 frames when the
-  pool is empty), WeAct 224 KB ARM / 184 KB RV (56/46 frames). Pools
-  160/128 KB (pico2) / 160/120 KB (WeAct); both reserve 24 KB SRAM cache-globals region. Fixed shared data window is 4 MB
+  pool is empty), WeAct 224 KB ARM / 192 KB RV (56/48 frames). Pools
+  160/128 KB (pico2) / 160/128 KB (WeAct); both reserve 24 KB SRAM cache-globals region. Fixed shared data window is 4 MB
   at `0x61B00000`–`0x61EFFFFF` (page 0 = per-process `__unix_sys`, fixed
   code/data into a 32 MB window whose top 1 MB is SHM at `0x61F00000`).
 - **Virtual VRAM:** 32 MB window `0x60000000`–`0x61FFFFFF` (`vram_window_mb`
@@ -217,10 +217,10 @@ ISA flags:
   to 4 regions). Keep multi-KB buffers in VRAM via `mmap`/`sys_vmalloc`,
   not stack/heap.
 - **Flash:** pico2 4 MB `0x10000000`–`0x103FFFFF`, kernel image ends
-  `0x100fd968` (ARM) / `0x10110658` (RV), `rv_sup_xip` slot
+  `0x100fd9d0` (ARM) / `0x101106b8` (RV), `rv_sup_xip` slot
   `0x102F0000`–`0x10300000`, app store `0x10300000`–`0x103FFFFF` (1 MB).
-  WeAct 16 MB `0x10000000`–`0x10FFFFFF`, kernel ends `0x100fe468` /
-  `0x101111c8`, app store `0x10400000`–`0x10FFFFFF` (12 MB).
+  WeAct 16 MB `0x10000000`–`0x10FFFFFF`, kernel ends `0x100fe4d0` /
+  `0x10111228`, app store `0x10400000`–`0x10FFFFFF` (12 MB).
 - **SD:** Partition 1 FAT32 (4 MiB aligned, type 0x0C label RP2350DATA),
   Partition 2 optional raw swap 1 GB type 0x82 (cleaned at boot;
   `scripts/format-sdcard.sh /dev/sdX [swap_mib=1024]`, swap 16..1024 MiB).
@@ -258,7 +258,7 @@ ISA flags:
   `SD_PIO_SDIO` (0), `OPENOCD` (`xpacks/.bin/openocd`). `shell.sh` exports
   `MMU_BOARD_PROFILE` (board profile name) for `xfer.py`, which reads the
   selected `os_config*.json` for the push size limit (min of the two SRAM
-  pools = 128 KB pico2 / 120 KB WeAct; board RX may return its own limit).
+  pools = 128 KB on both boards; board RX may return its own limit).
 - Root aliases: `arm|ARM`, `riscv|rv|RV32`; board aliases:
   `pico2|PICO2*|pico2-rp2350`, `weact-rp2350|weact|WEACT*|rp2350b`.
 - `shell.sh` auto-detects `DEV` from `/dev/serial/by-id/*Raspberry_Pi_Debug_Probe*`
@@ -342,7 +342,7 @@ reconfigure. `build/.flashed` stores `<profile> <root> <sha256>`.
   (`FK_LIBFILE`), and the last 4 KB sector as scratch.
   `flash_data_files=0` (`flash put`/data APIs disabled);
   cached globals live in the 24 KB SRAM cache region.
-- **Flash weact (16 MB):** kernel ends `0x100fe468`/`0x101111c8`, same
+- **Flash weact (16 MB):** kernel ends `0x100fe4d0`/`0x10111228`, same
   `0x102F0000` `rv_sup_xip`, 12 MB app store `0x10400000`–`0x10FFFFFF` for
   `FK_APP`, `FK_LIBSHARE`, `FK_LIBFILE`, `FK_DATA`; cached
   code runs XIP, globals in 24 KB SRAM cache region; `flash put` data files

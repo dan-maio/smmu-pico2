@@ -77,15 +77,15 @@ commit the PDFs whose Markdown changed and restore the others
      (56/48 × 4 KB frames idle; floor 64 KB); 48 page tables = 96 KB;
      32 MB window, fixed shared-VA data window 4 MB
      `0x61B00000`–`0x61EFFFFF`, SHM at `0x61F00000`; image ends ARM
-     `0x100fd968`, RV `0x10110658`; ARM spare 16,544 B; RV heap 53,552 B
+     `0x100fd9d0`, RV `0x101106b8`; ARM spare 16,544 B; RV heap 53,552 B
      (link assert ≥46 KB).
    - `weact-rp2350`: 16 MB flash, app store 12 MB at `0x10400000`,
      `flash_data_files=1`,
      `flash_cache_globals_kb=24`; 5 processes / 5 guest tasks; defaults
-     12/6/3 KB; `uos_threads_per_proc=2`; configured pools 160/120 KB ; arena
-     224 KB ARM / 184 KB RV (56/46 frames); same 48 tables/32 MB window;
-     image ends ARM `0x100fe468`, RV `0x101111c8`; ARM spare 16,392 B;
-     RV heap 61,616 B.
+     12/6/3 KB; `uos_threads_per_proc=2`; configured pools 160/128 KB ; arena
+     224 KB ARM / 192 KB RV (56/48 frames); same 48 tables/32 MB window;
+     image ends ARM `0x100fe4d0`, RV `0x10111228`; ARM spare 16,392 B;
+     RV heap 53,424 B.
    - Both: 520 KB SRAM, no PSRAM, microSD SPI0 GPIO16–19 @12 MHz, UART0
      GPIO0/1, LED GPIO25, `PICO2_NO_PSRAM=1`; `rv_sup.bin` 6,308 B at
      `0x2007C000`, `rv_sup_xip.bin` 34,100 B at `0x102F0000` (ARM roots),
@@ -100,16 +100,16 @@ commit the PDFs whose Markdown changed and restore the others
      ARM / ~363,614 B RISC-V; files 587,388 B / 687,192 B. Build with
      `make -C tests/rp2350-unix-mixt/huge`; put on board by copying both
      ELFs to FAT32 Partition 1 root with a card reader or seeding with
-     `--app` (changes image ends); `--push` is capped at 128 KB `pico2` /
-     120 KB WeAct. `test-shell.py` runs both optional checks only when
+     `--app` (changes image ends); `--push` is capped at 128 KB on both
+     boards. `test-shell.py` runs both optional checks only when
      `huge-arm.elf` is present on the card; the Linux host gate always runs
      the portable host `huge` binary.
    - Host gate: 44 passed / 0 failed (includes `huge`; includes `shm_cpp`,
      solvers, library fixtures/test apps).
    - Board validation on WeAct RP2350B: all four profile/root images boot;
-     `mux.py --test` 19/19 and `test-shell.py` 46/46 default
+     `mux.py --test` 19/19 and `test-shell.py` 48/48 default
      (`weact-arm`, `weact-riscv`, `pico2-arm`, `pico2-riscv`). `test-shell.py` checks
-     `free` frames 56/56 ARM, 48/48 Pico 2 RV, 46/46 WeAct RV idle, SHM
+     `free` frames 56/56 ARM, 48/48 Pico 2 RV, 48/48 WeAct RV idle, SHM
      `0x61f00000`, `shm_cpp`, `shx`/14 shared-library app tests; `--mat`
      adds solvers.
 - Code runs only from flash (no RAM loader, no code paging, no overlays);
@@ -194,12 +194,12 @@ cmake --preset weact-riscv && cmake --build --preset weact-riscv -j4
   ./shell.sh --board pico2 --root arm --test
   ./shell.sh --board pico2 --root riscv --test
   ./shell.sh --test                 # running board only, no build/flash
-  ./shell.sh --push file.elf        # serial copy, no reflash (≤128/120 KB)
+  ./shell.sh --push file.elf        # serial copy, no reflash (≤128 KB)
   ./shell.sh --cmd "free"
   ```
 - `--test` = `mux.py --test` (19/19 on WeAct: windows per app, dynamic
   exec/kill, SHM `ipc0` at `0x61f00000`, headless `/XXX.TXT`, keyboard
-  `case`, dynamic free-frame check) then `test-shell.py` (46/46 default): shell/FAT32,
+  `case`, dynamic free-frame check) then `test-shell.py` (48/48 default): shell/FAT32,
   hello/wait, smp kill, prod+cons `shm_cpp`, vtest 1 MiB, ps/free, SHM at
   `0x61f00000`, line editing, `shx`/14 shared-library app tests, concurrent
   `cb`+`shx`; `--mat` adds 3 long solvers; optional `huge`

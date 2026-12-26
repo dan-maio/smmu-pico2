@@ -447,14 +447,20 @@ user_test (void)
   /* Several at once, with and without privilege, on both cores: each switch
    * changes the MPU and the privilege. */
   unsigned bad = 0u;
+  int      why = 0; /* the first failure: 1, 2 the exec of a spinner; else the exit code of the third */
   for (unsigned n = 0u; n < 20u; ++n)
     {
-      ok = run_shell_cmd ("exec -u " ST_G " spin") == 0 && run_shell_cmd ("exec " ST_G " spin") == 0;
-      ok = ok && beside (ST_F, "gen 50") == 0;
+      const int e1 = run_shell_cmd ("exec -u " ST_G " spin");
+      const int e2 = e1 == 0 ? run_shell_cmd ("exec " ST_G " spin") : 0;
+      rc           = e1 == 0 && e2 == 0 ? beside (ST_F, "gen 50") : 0;
+      ok           = e1 == 0 && e2 == 0 && rc == 0;
+      if (!ok && bad == 0u)
+        why = e1 != 0 ? 1 : e2 != 0 ? 2 : rc;
       (void)run_shell_cmd ("kill -9 all");
       bad += ok ? 0u : 1u;
     }
-  check (bad == 0u && g_user_procs == 0u, ST_MSG ("user mode: 20 times three apps at once (%u failed)", bad));
+  check (bad == 0u && g_user_procs == 0u,
+         ST_MSG ("user mode: 20 times three apps at once (%u failed, the first: %d)", bad, why));
   check (blk_used (pool ()) == used0 && probe[32] == 0x600DF00Du, "user mode: all the pool memory came back");
 #undef ST_F
 #undef ST_G

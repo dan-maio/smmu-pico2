@@ -187,7 +187,7 @@ globals.)
 | `max_procs` | 3 (`pico2`) / 5 (`weact-rp2350`); 6 upstream | Simultaneous process slots; `guest_max_tasks` matches |
 | Flash app store | 1 MB `pico2` at `0x10300000` (data files off) / 12 MB WeAct at `0x10400000` (data files on) | Holds cached `FK_APP`, `.lib` files, `FK_LIBSHARE` units (and data files on WeAct); shared code competes for space and `pico2` is much tighter |
 | SRAM cache globals | 24 KB on both no-PSRAM profiles | Holds cached app/per-app/ordinary-library globals + `lib_hdr_t` (`flash_cache_globals_kb = 24`) |
-| SRAM process pools | 160/128 KB `pico2` ARM/RV; 160/120 KB WeAct ARM/RV | Heap + stack of each app (code is in flash, globals in the SRAM cache region) |
+| SRAM process pools | 160/128 KB `pico2` ARM/RV; 160/128 KB WeAct ARM/RV | Heap + stack of each app (code is in flash, globals in the SRAM cache region) |
 | Fixed shared-VA data window | 4 MB `0x61B00000`–`0x61EFFFFF` | `.unix_share` globals at fixed VAs, below 1 MB SHM `0x61F00000` |
 | `lib_window_kb` (upstream PSRAM) | 64 KB per slot | Upstream per-slot GOT/data must fit after the 528-byte header; no such window on no-PSRAM profiles |
 | `lib_area_kb` (upstream PSRAM) | 512 KB | Upstream `6 × 64 KB`, cannot grow beyond the PSRAM map without moving the swap tier |
@@ -1637,7 +1637,7 @@ or a base register to indirect to per-slot addresses:
   5/7). The SMMU does not turn VRAM into executable memory.
 - **It uses SRAM frames / swap for library data.** Every touched 4 KB
   library data page in every process takes an SRAM frame from the shared
-  arena (with TLB and process pool; 224/192 KB `pico2`, 224/184 KB WeAct);
+  arena (with TLB and process pool; 224/192 KB `pico2`, 224/192 KB WeAct);
   dirty pages are evicted to SD swap (upstream: PSRAM/SD), and page
   faults can evict other pages/frames. Note the 24 KB SRAM cache-globals
   region is separate on no-PSRAM. The shared initial template is one
@@ -1847,7 +1847,7 @@ no-PSRAM `pico2` and `weact-rp2350` profiles) on top of the dyn branch:
   passes 43/43; all four CMake presets (`arm`, `riscv`, `weact-arm`,
   `weact-riscv`) build; WeAct RP2350B validation boots all four
   profile/root images and passes `mux.py --test` (19/19) and
-  `test-shell.py` (46/46 each) with the default 64 seeds (no dedicated
+  `test-shell.py` (48/48 each) with the default 64 seeds (no dedicated
   trap-cost timing benchmark yet; `huge` is optional, not default seeded).
 
 **Remaining limits in this implementation:** the initial data image of
