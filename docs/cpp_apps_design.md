@@ -24,7 +24,7 @@ memory it costs. How to write and build an app step by step is in
 | RISC-V C apps | guests on Core 1 (`rv_sup`) | native |
 | ARM C++ apps (globals, `new`, exceptions, RTTI) | native, runtime in the OS | guests, runtime in `arm_sup` |
 | RISC-V C++ apps (globals, `new`, exceptions, RTTI) | guests, runtime in `rv_sup` (Section 7.3) | native, runtime in the OS (Section 7.3) |
-| Board | Both no-PSRAM profiles (`pico2` 4 MB, `weact-rp2350` 16 MB) use the lean boot (`PICO2_NO_PSRAM=1`): runs a short self-test instead of the full one (`bigcpp`, `exec -l`; with `--all` 145 pass / 0 fail ARM, 145 / 0 RISC-V on the Pico 2), seeds 64 files (76 with `--all`), enters shell. WeAct hardware validation (18 December): `mux.py --test` 19/19 and `test-shell.py` 46/46 on ARM and RISC-V | same lean boot; RISC-V `.data.amo` AMO init fixed for no-PSRAM startup; WeAct RISC-V validated 46/46 |
+| Board | Both no-PSRAM profiles (`pico2` 4 MB, `weact-rp2350` 16 MB) use the lean boot (`PICO2_NO_PSRAM=1`): runs a short self-test instead of the full one (`bigcpp`, `exec -l`; with `--all` 173 pass / 0 fail ARM, 173 / 0 RISC-V on the Pico 2), seeds 64 files (76 with `--all`), enters shell. WeAct hardware validation (18 December): `mux.py --test` 19/19 and `test-shell.py` 46/46 on ARM and RISC-V | same lean boot; RISC-V `.data.amo` AMO init fixed for no-PSRAM startup; WeAct RISC-V validated 46/46 |
 
 Numbers marked *measured* come from the code or from builds with the
 project's compilers (`xpacks/.bin`).
@@ -448,12 +448,12 @@ See `big_code_and_data.md` and the `bigcpp` test.
 | RAM in linker script | 496 KB (`0x20000000`–`0x2007C000`); next 16 KB hold `rv_sup` 8 KB, mailbox and stack; last 8 KB of 520 KB unused | 488 KB (`0x20000000`–`0x2007A000`); next 24 KB hold `arm_sup` 20 KB, mailbox and stack; last 8 KB unused |
 | guest supervisor | `rv_sup.bin` in SRAM and `rv_sup_xip.bin` in flash at `0x102F0000` (libsupc++, DWARF unwinder, frame tables) | `arm_sup.bin` in SRAM: supervisor and C++ runtime of ARM guests |
 | C++ runtime in kernel | full libsupc++ and ARM EHABI unwinder (flash) | full libsupc++ and libgcc DWARF unwinder (flash), frame tables registered at boot |
-| SRAM arena / pools / defaults | floor 64 KB; arena 224 KB = 56 × 4 KB frames when the pool is empty; pool 160 KB; defaults 8 KB stack, 4 KB heap, 2 KB thread stack; `max_procs = 3`; spare 17,680 B to `0x2007C000` | floor 64 KB; arena 192 KB = 48 × 4 KB frames; pool 128 KB; same defaults; `max_procs = 3`; µOS++ heap = 54,096 B (~50 KB, link floor 46 KB) |
+| SRAM arena / pools / defaults | floor 64 KB; arena 224 KB = 56 × 4 KB frames when the pool is empty; pool 160 KB; defaults 8 KB stack, 4 KB heap, 2 KB thread stack; `max_procs = 3`; spare 16,544 B to `0x2007C000` | floor 64 KB; arena 192 KB = 48 × 4 KB frames; pool 128 KB; same defaults; `max_procs = 3`; µOS++ heap = 53,552 B (~50 KB, link floor 46 KB) |
 
 No PSRAM is present on the `pico2` (4 MB) or `weact-rp2350` (16 MB)
 profiles. `weact-rp2350` uses `max_procs = 5`, 12/6/3 KB defaults and a
-120 KB RISC-V pool (184 KB arena, 46 frames), with 17,528 B ARM spare and
-62,160 B RISC-V heap. The lean image runs a short self-test instead of
+120 KB RISC-V pool (184 KB arena, 46 frames), with 16,392 B ARM spare and
+61,616 B RISC-V heap. The lean image runs a short self-test instead of
 the full one (`bigcpp`, `exec -l`) and seeds the 64-file set (76 with
 `--all`) plus README.TXT. A new static SRAM buffer must leave enough
 µOS++ heap for boot and scheduler stacks (the RISC-V link refuses less than
@@ -477,7 +477,7 @@ the full one (`bigcpp`, `exec -l`) and seeds the 64-file set (76 with
 
 | | ARM root | RISC-V root |
 |---|---|---|
-| boot | lean boot: short self-test (`bigcpp`, `exec -l`; with `--all` 145 pass / 0 fail), then the shell; streamed flash cache active | same (145 pass / 0 fail with `--all`); `.data.amo` AMO init fixed for no-PSRAM startup |
+| boot | lean boot: short self-test (`bigcpp`, `exec -l`; with `--all` 173 pass / 0 fail), then the shell; streamed flash cache active | same (173 pass / 0 fail with `--all`); `.data.amo` AMO init fixed for no-PSRAM startup |
 | `mux.py --test` | WeAct 19/19 (dynamic PTYs, SHM, keyboard/kill, `free` arena frames) | WeAct 19/19 |
 | `test-shell.py` | WeAct 46/46 (shell/FAT32, `vtest`, `shm_cpp`, `shx`, 14 shared-library app tests; `--mat` optional) | WeAct 46/46 |
 

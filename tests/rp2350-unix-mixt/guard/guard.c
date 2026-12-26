@@ -15,6 +15,17 @@
  *   tspin    its second thread does, the first one waits for it
  *   sleep    sleeps for ever, and never asks if it should stop
  *
+ * and, for user mode (exec -u), what an app without privilege must not do
+ * (ADDR: hexadecimal, an address that is not the app's):
+ *
+ *   peek ADDR   reads it          poke ADDR   writes to it
+ *   osread ADDR, osvread ADDR, osadd ADDR     has the OS write to it
+ *   oswrite ADDR                              has the OS read it
+ *   svc ADDR    an svc instruction of its own (ARM)
+ *   ecall ADDR  asks for the OS's own thread switch, reads mstatus (RISC-V)
+ *   priv ADDR   tries to get privilege, then writes to it
+ *   sp ADDR     calls the OS with its stack pointer there
+ *
  * Exit code: 0 (atomic, mem: the number of wrong results); the others do
  * not return.
  */
@@ -124,10 +135,84 @@ spin (void* arg)
   return 0;
 }
 
+/* Accesses it must not be able to make. 0: it was. */
+static int
+trespass (const char* how, volatile uint32_t* at)
+{
+  uint32_t n = 0u;
+  if (strcmp (how, "peek") == 0)
+    n = *at;
+  else if (strcmp (how, "poke") == 0)
+    *at = 0xBADC0DEu;
+  else if (strcmp (how, "osread") == 0)
+    return sys_read_file ("hello-arm.elf", (void*)at, 4u, &n);
+  else if (strcmp (how, "osvread") == 0)
+    {
+      void*     v = sys_vmalloc (4096u);
+      const int r = v ? sys_vread (v, (void*)at, 4u) : 1;
+      sys_vfree (v);
+      return r;
+    }
+  else if (strcmp (how, "osadd") == 0)
+    n = sys_atomic_add (at, 1u);
+  else if (strcmp (how, "oswrite") == 0)
+    return sys_write_file ("GUARD.TMP", (const void*)at, 4u);
+#if defined(__arm__)
+  else if (strcmp (how, "svc") == 0)
+    __asm__ volatile ("svc #0x55" ::: "r12", "memory");
+  else if (strcmp (how, "priv") == 0)
+    {
+      __asm__ volatile ("mrs r3, control\n\tbic r3, r3, #1\n\tmsr control, r3\n\tisb" ::: "r3");
+      *at = 0xBADC0DEu;
+    }
+  else if (strcmp (how, "sp") == 0)
+    {
+      int (*const f) (void) = getpid;
+      __asm__ volatile ("mov r4, sp\n\tmov sp, %0\n\tblx %1\n\tmov sp, r4"
+                        ::"r"((uint32_t)(uintptr_t)at & ~7u), "r"(f)
+                        : "r0", "r1", "r2", "r3", "r4", "r12", "lr", "memory");
+    }
+#else
+  else if (strcmp (how, "ecall") == 0)
+    { /* the OS's own request to switch threads */
+      register uint32_t a7 __asm__ ("a7") = 0x554F5359u;
+      __asm__ volatile ("ecall\n\tcsrr %0, mstatus" : "+r"(a7)::"a0", "a1", "memory");
+    }
+  else if (strcmp (how, "priv") == 0)
+    {
+      __asm__ volatile ("csrs mstatus, %0" ::"r"(3u << 11));
+      *at = 0xBADC0DEu;
+    }
+  else if (strcmp (how, "sp") == 0)
+    { /* harmless: the OS never uses it */
+      int (*const f) (void) = getpid;
+      __asm__ volatile ("mv s1, sp\n\tmv sp, %0\n\tjalr %1\n\tmv sp, s1"
+                        ::"r"((uint32_t)(uintptr_t)at & ~15u), "r"(f)
+                        : "s1", "ra", "a0", "a1", "a2", "a3", "a4", "a5", "a6", "a7", "t0", "t1",
+                          "t2", "t3", "t4", "t5", "t6", "memory");
+    }
+#endif
+  else
+    return 100;
+  (void)n;
+  return 0;
+}
+
+static uint32_t
+hex (const char* s)
+{
+  uint32_t v = 0u;
+  for (; *s; ++s)
+    v = v * 16u + (uint32_t)(*s <= '9' ? *s - '0' : (*s | 32) - 'a' + 10);
+  return v;
+}
+
 int
 main (int argc, char** argv)
 {
   const char* how = argc > 1 ? argv[1] : "";
+  if (argc > 2)
+    return trespass (how, (volatile uint32_t*)(uintptr_t)hex (argv[2]));
   if (strcmp (how, "atomic") == 0)
     {
       const int t = sys_thread_create (adder, 0);

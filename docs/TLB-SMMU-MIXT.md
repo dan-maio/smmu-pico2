@@ -4,7 +4,7 @@ subtitle: "A plain-English guide to the ARM root, the RISC-V root, building, fla
 date: "22 December 2026"
 ---
 
-> **Board profiles note:** This tree builds two no-PSRAM profiles from the same source and the selected JSON: **`pico2`** (default; standard Raspberry Pi Pico 2, RP2350A, 520 KB SRAM, 4 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config.json`) and **`weact-rp2350`** (WeAct RP2350B, 520 KB SRAM, 16 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config-weact-rp2350.json`). Both use microSD on **SPI0 GPIO16-19 (12 MHz)**; PSRAM-dependent features (PSRAM app area, PSRAM fast swap tier, PSRAM heap, PSRAM library windows) are **disabled** by `PICO2_NO_PSRAM=1`. Both profiles enable the **streamed flash app cache** (SCL patch 0007; code/exports in flash XIP, globals in the 24 KB SRAM cache-globals region) and the **FK_LIBFILE `.lib` cache**; `weact-rp2350` also enables **flash data files** (`flash put`, `sys_flash_map`/`mmap`) in its 12 MB app store at `0x10400000`, while `pico2` keeps data files disabled and uses its 1 MB app store at `0x10300000` for app/unit/libfile entries. Both have a **32 MB VRAM window** with **48 SRAM 2 KB page tables (96 KB)**, SHM at `0x61F00000` (1 MB) and the 4 MB fixed shared-library data window at `0x61B00000`–`0x61EFFFFF`. Both share one SRAM arena between TLB frames and the process pool with a 64 KB TLB floor (`frames_min_kb=64`). Unless stated otherwise, numbers below are the `pico2` profile: `max_procs = 3`, defaults 8 KB main stack / 4 KB heap / 2 KB thread stack, SRAM configured pools 160 KB ARM / 128 KB RISC-V, TLB/pool arena 224 KB ARM / 192 KB RISC-V (56 / 48 × 4 KB frames when the pool is empty), 64 seeded files (`APPS=all`; `--all` adds `bigcpp` and its libraries, `guard` and `files`: 76). The `weact-rp2350` profile has `max_procs = 5`, defaults 12/6/3 KB, `uos_threads_per_proc = 2`, SRAM configured pools 160 KB ARM / 120 KB RISC-V, TLB/pool arena 224 KB ARM / 184 KB RISC-V (56 / 46 × 4 KB frames when the pool is empty), 16 MB Flash, and a 12 MB app store at `0x10400000`; 64 seeded files (`APPS=all`; `--all` adds `bigcpp` and its libraries, `guard` and `files`: 76). Default 64-seed image ends (measured before 25 December 2026): `pico2` ARM `0x100f0e94`, RISC-V `0x10102298`; `weact-rp2350` ARM `0x100f19ac`, RISC-V `0x10102de8`; the `--all` (76-seeded-file) build ends at `0x1013b4c8` (pico2 ARM) / `0x1014daf0` (pico2 RISC-V); `rv_sup_xip` is in a 64 KB slot at `0x102F0000`. See [`README-PICO2.md`](../README-PICO2.md) for the full profile summary. Build with `cmake --preset weact-arm` / `weact-riscv` or `./shell.sh --board weact-rp2350 --root arm|riscv`.
+> **Board profiles note:** This tree builds two no-PSRAM profiles from the same source and the selected JSON: **`pico2`** (default; standard Raspberry Pi Pico 2, RP2350A, 520 KB SRAM, 4 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config.json`) and **`weact-rp2350`** (WeAct RP2350B, 520 KB SRAM, 16 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config-weact-rp2350.json`). Both use microSD on **SPI0 GPIO16-19 (12 MHz)**; PSRAM-dependent features (PSRAM app area, PSRAM fast swap tier, PSRAM heap, PSRAM library windows) are **disabled** by `PICO2_NO_PSRAM=1`. Both profiles enable the **streamed flash app cache** (SCL patch 0007; code/exports in flash XIP, globals in the 24 KB SRAM cache-globals region) and the **FK_LIBFILE `.lib` cache**; `weact-rp2350` also enables **flash data files** (`flash put`, `sys_flash_map`/`mmap`) in its 12 MB app store at `0x10400000`, while `pico2` keeps data files disabled and uses its 1 MB app store at `0x10300000` for app/unit/libfile entries. Both have a **32 MB VRAM window** with **48 SRAM 2 KB page tables (96 KB)**, SHM at `0x61F00000` (1 MB) and the 4 MB fixed shared-library data window at `0x61B00000`–`0x61EFFFFF`. Both share one SRAM arena between TLB frames and the process pool with a 64 KB TLB floor (`frames_min_kb=64`). Unless stated otherwise, numbers below are the `pico2` profile: `max_procs = 3`, defaults 8 KB main stack / 4 KB heap / 2 KB thread stack, SRAM configured pools 160 KB ARM / 128 KB RISC-V, TLB/pool arena 224 KB ARM / 192 KB RISC-V (56 / 48 × 4 KB frames when the pool is empty), 64 seeded files (`APPS=all`; `--all` adds `bigcpp` and its libraries, `guard` and `files`: 76). The `weact-rp2350` profile has `max_procs = 5`, defaults 12/6/3 KB, `uos_threads_per_proc = 2`, SRAM configured pools 160 KB ARM / 120 KB RISC-V, TLB/pool arena 224 KB ARM / 184 KB RISC-V (56 / 46 × 4 KB frames when the pool is empty), 16 MB Flash, and a 12 MB app store at `0x10400000`; 64 seeded files (`APPS=all`; `--all` adds `bigcpp` and its libraries, `guard` and `files`: 76). Default 64-seed image ends (measured before 25 December 2026): `pico2` ARM `0x100fd968`, RISC-V `0x10110658`; `weact-rp2350` ARM `0x100fe468`, RISC-V `0x101111c8`; the `--all` (76-seeded-file) build ends at `0x1013b4c8` (pico2 ARM) / `0x1014daf0` (pico2 RISC-V); `rv_sup_xip` is in a 64 KB slot at `0x102F0000`. See [`README-PICO2.md`](../README-PICO2.md) for the full profile summary. Build with `cmake --preset weact-arm` / `weact-riscv` or `./shell.sh --board weact-rp2350 --root arm|riscv`.
 
 
 *Branch `code-in-flash` (22 December 2026): code and libraries run only from flash (XIP); app and `.lib` files stay on the SD card until `exec` links them into the flash app store; big data goes to VMEM. The earlier code-VMEM paging, overlays and RAM code loader were removed (`docs/big_code_and_data.md`). Dynamic process admission is implemented up to `MAX_PROC_SLOTS = 16`; `max_procs` caps it (3 on `pico2`, 5 on WeAct).*
@@ -106,7 +106,7 @@ reset the probe's internal UART ring buffer automatically on open (Section 6.5.8
 | Kernel cores | 2 × Arm Cortex-M33 | 2 × Hazard3 RV32IMAC |
 | Kernel | µOS++ IIIe SMP + `micro-os-plus-iii-cortexm` RP2350 port (kernel `cortexm-pico2` board files) | µOS++ IIIe SMP + `micro-os-plus-iii-riscv` port (kernel `riscv-pico2` board files) |
 | Kernel code runs from | XIP flash (4 MB at `0x10000000`); hot MMU code in SRAM | XIP flash (4 MB at `0x10000000`); hot MMU code in SRAM |
-| MMU library | `libtlb_smmu` for Arm (MPU trap window) | `libtlb_smmu` for RISC-V (locked PMP trap window) |
+| MMU library | `libtlb_smmu` for Arm (MPU trap window) | `libtlb_smmu` for RISC-V (PMP trap window) |
 | `ARCHSEL` normally | `0x0` (Arm + Arm) | `0x3` (RISC-V + RISC-V) |
 | `ARCHSEL` with a guest app running | `0x2` (Core 1 = RISC-V) | `0x1` (Core 1 = Arm) |
 | Native apps | ARM `.elf` (`*-arm.elf`, `e_machine` 40) | RISC-V `.elf` (`*-riscv.elf`, `e_machine` 243) |
@@ -128,20 +128,20 @@ CMake builds (`weact-rp2350` has its own values below and in
 `README-PICO2.md`); before the code-in-flash change the CMake images of all four profile/root
 combinations were flashed and validated on a WeAct RP2350B board (19/19
 `mux.py --test`, 46/46 `test-shell.py` each); now a Pico 2 runs the boot
-self-test with `--all` at 145 / 0 ARM and 145 / 0 RISC-V.
+self-test with `--all` at 173 / 0 ARM and 173 / 0 RISC-V.
 
 **SRAM use** (no-PSRAM build, default 64-file seed set). ARM root (`pico2`):
 RAM is 496 KB (`0x20000000`–`0x2007C000`); the next 16 KB
 (`0x2007C000`–`0x20080000`) hold `rv_sup`, the mailbox and its stack; the
 final 8 KB of 520 KB SRAM (`0x20080000`–`0x20081FFF`) is unused by the
 linker map. The µOS++ heap is 32 KB and boot stack 8 KB (`unix.ld`);
-17,680 B remains free between the linker stack top (`__StackTop`
-`0x20077af0`) and `0x2007C000`. RISC-V root (`pico2`): RAM is 488 KB
+16,544 B remains free between the linker stack top (`__StackTop`
+`0x20077f60`) and `0x2007C000`. RISC-V root (`pico2`): RAM is 488 KB
 (`0x20000000`–`0x2007A000`); the next 24 KB hold `arm_sup` 20 KB, the
 mailbox and stack; after `.data`/`.bss` and the irq/boot stacks the µOS++
-heap is 54,096 B (~53 KB, `0x2006ccb0`–`0x2007A000`, link assert ≥46 KB).
-`weact-rp2350` has 17,528 B ARM spare (`__StackTop` `0x20077b88`) and a
-62,160 B RISC-V heap (`0x2006ad30`–`0x2007A000`). Kernel code stays in flash
+heap is 53,552 B (~52 KB, `0x2006ced0`–`0x2007A000`, link assert ≥46 KB).
+`weact-rp2350` has 16,392 B ARM spare (`__StackTop` `0x20077ff8`) and a
+61,616 B RISC-V heap (`0x2006af50`–`0x2007A000`). Kernel code stays in flash
 on both. Static `.bss` includes the shared SRAM arena (224/192 KB `pico2`,
 224/184 KB WeAct; 56/48 or 56/46 × 4 KB frames when idle, 64 KB TLB floor),
 48 SRAM 2 KB page tables (96 KB), 32 KB swap bitmap and 24 KB SRAM cache
@@ -302,8 +302,9 @@ the µOS++ tests:
 | `micro-os-plus-iii-devices-rp2xxx` | `smp` | `micro-os-plus::soc-rp2350` (ARM root) |
 | `micro-os-plus-iii-riscv` | `smp` | `micro-os-plus::riscv` (RISC-V root) |
 
-Then it commits the six local patches of `patches/micro-os-plus-iii/`,
-on a branch named `tlb-smmu-local` in the kernel clone:
+Then it commits the local patches of `patches/micro-os-plus-iii/` (8) and
+`patches/micro-os-plus-iii-riscv/` (1), on a branch named `tlb-smmu-local`
+in each clone (all of them: `patches.md`):
 - `scheduler::cpu_online()`, CPU hot-plug: Core 1 leaves scheduling for a
   guest app and joins it again afterwards (Section 5);
 - wake placement (Section 5.4);
@@ -529,7 +530,7 @@ Prompt `rp2350-arm:/# ` (ARM root) or `rp2350-riscv:/# ` (RISC-V root), full lin
 | `ls`, `cat <f>`, `write <f> <text>`, `rm <f> [...]` | FAT32 files on partition 1; `rm` takes several names and the wildcards `*` / `?` (`rm *.LOG`) |
 | `echo <text>` | print the text |
 | `rx <f> <size>`, `tx <f>` | CRC32-checked file transfer (used by `xfer.py`) |
-| `exec [-l lib]... <bin> [arg]` | start one app in the background (native or guest, decided by its header); `-l`: that library file answers first (`docs/libraries.md`) |
+| `exec [-u] [-l lib]... <bin> [arg]` | start one app in the background (native or guest, decided by its header); `-u`: in user mode (Section 6.4); `-l`: that library file answers first (`docs/libraries.md`) |
 | `spawn <b1> [b2..]` | start up to `max_procs` apps at once (3 `pico2` / 5 WeAct) |
 | `ps` | processes: PID, ARCH, TTY, threads, affinity, ASID, state |
 | `maps <pid or name>` | the memory of a process: code, globals, heap, stacks, and each mapping in the window with how much of it is in SRAM frames and in the swap |
@@ -602,8 +603,58 @@ The exit code is -11 (0xfffffff5), for a guest -99 (0xffffff9d), after `kill -9`
 Limits: a fault while the kernel is locked, or in OS code that holds a mutex, still stops
 the system (what the mutex protects may be half changed); a guest's stack has no
 overflow check; on the RISC-V root an overflow is seen only at the next thread switch,
-so the app may already have written below its stack; apps run privileged, so a wild write into the OS's own SRAM is not
+so the app may already have written below its stack; an app that runs privileged (all,
+unless they ask for user mode, below) can write into the OS's own SRAM, and that is not
 caught. The test app is `tests/rp2350-unix-mixt/guard`.
+
+### User mode: an app without privilege
+
+`exec -u app` runs a native app (ARM or RISC-V root) in **user mode**. An app can also ask for
+it itself: `UNIX_APP_NEEDS (.flags = UNIX_NEEDS_USER);`. The other apps run as before.
+
+Such an app can use only:
+
+| Memory | Access |
+|---|---|
+| the flash | read, execute (it can read the OS's code, not change it) |
+| its globals, heap and stack (blocks of the SRAM pool) | read, write |
+| its mappings in the 32 MB window | as mapped, through the usual trap |
+
+Everything else ends the app with exit code -11: the OS's SRAM, other apps, the
+peripherals, the MPU, the boot ROM.
+
+How it works (`tests/rp2350-unix-lite/user_mode.hpp`, the same code as in
+`cortex-m33-pico2`, where it was written first):
+
+- **Privilege, ARM root:** the app's thread has `CONTROL.nPRIV = 1`. The MPU gives it regions 2 to 7
+  (the flash and up to five blocks); regions 0 and 1 are the window's trap. The kernel's
+  switch hook changes both at each thread switch.
+- **Privilege, RISC-V root:** the app runs in U-mode. Of the 8 PMP entries, entry 0 traps
+  the window, 1 opens the flash, 7 refuses everything else (also the peripherals and the
+  boot ROM, which the chip opens to U-mode by itself). Entries 2 to 6 are for the app's
+  blocks. An entry covers a power of two, a block has any size: so the OS loads the largest
+  fitting piece when the app first touches it, as a TLB does. No SRAM is lost to alignment.
+- **System calls, ARM root:** the app gets its own `unix_api_t`, whose functions all go through one
+  `svc` instruction. The handler gives privilege only to a thread that comes from that
+  address. The call then runs on a separate 4 KB stack that the app cannot reach.
+- **System calls, RISC-V root:** the same, with `ecall`. Every trap from U-mode saves the
+  registers on the OS's stack of that thread (`RISCV_USER_MODE` in the port's `trap.S`,
+  `patches/micro-os-plus-iii-riscv/`), never on the app's. This code runs from SRAM
+  (`root-rv/unix_rv.ld`), for speed.
+- **Pointers:** the OS checks each pointer it is given against the app's own memory, so an
+  app cannot make the OS read or write for it what it may not touch itself.
+
+This is the first stage. Not in it yet:
+
+- guests, on either root;
+- a second thread (`sys_thread_create` returns -1);
+- `malloc`, `new`, `atexit`, C++ exceptions and the µOS++ API: they are direct calls into
+  the OS, which end an app in user mode;
+- on the RISC-V root a stack overflow is seen when the app touches the 32 bytes below its
+  stack; a jump past them may land in another block of the same app;
+- on the ARM root a deliberate attack is not fully excluded: a switch saves up to 100 bytes below the
+  app's stack pointer with privilege. For the app's real stack they stay in its block, but
+  not if it moves its stack pointer to the very start of another of its blocks.
 
 ## 6.5 Terminals per app: the serial line, multiplexing and `mux.py`
 
@@ -879,7 +930,7 @@ shortened boot from ~40 s to ~6 s on that board), we uncovered and fixed a subtl
   `shell.sh`: ensures `term.py` / `mux.py` opens the port and completes the
   baud bounce *before* byte #1 of the boot log is sent.
 - **Immediate `FATAL:` detection** (`mux.py`): if the board prints a `FATAL:`
-  boot error, `mux.py` prints it and exits immediately instead of waiting 300 s.
+  boot error, `mux.py` prints it and exits immediately instead of waiting 600 s.
 - **Automatic probe device discovery** (`shell.sh`): resolves
   `/dev/serial/by-id/*Raspberry_Pi_Debug_Probe*` (the probe it flashes with) automatically (or accepts `--dev /dev/ttyACMx` /
   `DEV=...`), so `ttyACM0` → `ttyACM1` renumbering works seamlessly.
@@ -1087,7 +1138,7 @@ from `exec NAME args`).
 
 Your app sees 27 MB of private memory, but the chip has only 520 KB of
 SRAM. The OS makes the window `0x60000000`–`0x61FFFFFF` **untouchable** in
-hardware (an MPU region on Cortex-M33, a locked PMP region on Hazard3). Every
+hardware (an MPU region on Cortex-M33, a PMP region on Hazard3). Every
 load or store your app makes there **traps**; the OS decodes the faulting
 instruction, finds (or creates) the page through a 2-level page table and a
 per-core software TLB, brings it into one of the resident SRAM arena frames
@@ -1327,7 +1378,7 @@ VMEM (SRAM frames, then the SD swap partition), worked on in blocks with
 | `cmake --preset`: `... is missing: run scripts/clone-deps.sh first.` | µOS++ not fetched yet | run `scripts/clone-deps.sh` |
 | `cmake --preset`: `xpacks/.bin/... is missing` or `The compiler is ..., not the xPack` | tools not installed, or an old build folder | run `xpm install`, then `cmake --fresh --preset <root>` |
 | `shell.sh` stops right after "Flashing..." (older versions) | RISC-V image: OpenOCD exit code 1 after `reset run` | fixed: `shell.sh` now checks `Verified OK` |
-| `--mux`: `ERROR: board did not respond` | your own serial terminal is also open on `/dev/ttyACM0` | close it and retry; `mux.py` waits up to 300 s for the idle prompt |
+| `--mux`: `ERROR: board did not respond` | your own serial terminal is also open on `/dev/ttyACM0` | close it and retry; `mux.py` waits up to 600 s for the idle prompt |
 | Nothing on `/dev/ttyACM0` during `run.sh` | the probe is busy with OpenOCD | expected; read `run.log` or `s_pass`/`s_fail` over SWD |
 | `run.sh` ends without `RESULT:` | the shell finished on Core 1 | read `s_fail`/`s_pass` over SWD (7.4) |
 | OpenOCD cannot flash after a RISC-V run | Arm debug ports unavailable | rescue reset (7.1), then flash |

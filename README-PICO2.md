@@ -255,14 +255,14 @@ cmake --build --preset weact-riscv -j4
 Images:
 
 - Pico 2 ARM: `build/arm/rp2350-unix-lite.elf` — image used through
-  `0x100f0e94`, with `rv_sup_xip` separately at `0x102F0000` (the `--all`
+  `0x100fd968`, with `rv_sup_xip` separately at `0x102F0000` (the `--all`
   build with 76 seeded files ends at ARM `0x1013b4c8` / RISC-V `0x1014daf0`)
 - Pico 2 RISC-V: `build/riscv/rp2350-unix-mixt-rv.elf` — image used through
-  `0x10102298`
+  `0x10110658`
 - WeAct ARM: `build/weact-arm/rp2350-unix-lite.elf` — image used through
-  `0x100f19ac`
+  `0x100fe468`
 - WeAct RISC-V: `build/weact-riscv/rp2350-unix-mixt-rv.elf` — image used
-  through `0x10102de8`
+  through `0x101111c8`
 
 ## Flash with OpenOCD
 
@@ -427,7 +427,7 @@ Probe, SPI0 microSD with a raw swap partition, `--all` (72 files), 22
 December 2026, first boot after flashing:
 
 - Boot self-test: ARM root 87 / 0, RISC-V root 86 / 0 (with the 76 files
-  of 25 December 2026: 145 / 0 on both). It includes
+  of 26 December 2026: 173 / 0 on both). It includes
   `bigcpp` natively and as a guest, cold (flash store cleared: the app and
   its three libraries linked from the SD card into flash) and three times
   cached, 24 checks each.

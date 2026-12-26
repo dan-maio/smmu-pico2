@@ -97,8 +97,8 @@ Verified against `tests/rp2350-unix-lite/unix_abi.h`,
 
 - Macro in `unix.h` emits a `used` static `unix_needs_t` in section
   `.unix_needs`: magic `0x4E58554E` (`"NUXN"`), version 2 (version 1
-  accepted), fields in order `stack`, `heap`, `thread_stack`, `flags` (0),
-  reserved (bytes).
+  accepted), fields in order `stack`, `heap`, `thread_stack`, `flags` (0, or
+  `UNIX_NEEDS_USER`: user mode), reserved (bytes).
 - Missing section/zero field -> defaults from selected `os_config`:
   - `pico2`: stack 8 KB, heap 4 KB, thread_stack 2 KB
   - `weact`: stack 12 KB, heap 6 KB, thread_stack 3 KB

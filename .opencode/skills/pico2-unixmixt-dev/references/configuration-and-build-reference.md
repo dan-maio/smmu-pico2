@@ -16,8 +16,8 @@ If code/config changes, update both this file and the corresponding docs.
 - Host requirements: CMake ≥ 3.25 for `CMakePresets.json` (top-level
   `cmake_minimum_required` is 3.20), Ninja, Python 3, Git, xpm.
 - `scripts/clone-deps.sh` clones/patches under `build/xpacks/`:
-  - `@micro-os-plus/micro-os-plus-iii` (`smp-2026-11-27`) + 6 patches in
-    `patches/micro-os-plus-iii/`
+  - `@micro-os-plus/micro-os-plus-iii` (`smp-2026-11-27`) + 8 patches in
+    `patches/micro-os-plus-iii/` (the RISC-V port + 1 in `patches/micro-os-plus-iii-riscv/`)
   - `@micro-os-plus/micro-os-plus-iii-cortexm` (`smp`, ARM root)
   - `@micro-os-plus/micro-os-plus-iii-devices-rp2xxx` (`smp`, ARM root)
   - `@micro-os-plus/micro-os-plus-iii-riscv` (`smp`, RISC-V root)
@@ -112,9 +112,9 @@ converted to uppercase defines in `<build>/gen/os_config.h` and decimal
   - ARM `.rv_sup_xip` at `0x102F0000` fits before `app_store_base`;
   - RISC-V µOS++ heap ≥ 46 KB.
 - Current image ends (default 64 seeds):
-  - `pico2`: ARM `0x100f0e94`, RISC-V `0x10102298`;
+  - `pico2`: ARM `0x100fd968`, RISC-V `0x10110658`;
     `rv_sup_xip` slot `0x102F0000`–`0x10300000`.
-  - `weact-rp2350`: ARM `0x100f19ac`, RISC-V `0x10102de8`.
+  - `weact-rp2350`: ARM `0x100fe468`, RISC-V `0x101111c8`.
 
 ## 4. CMake options (`CMakeLists.txt`)
 
@@ -217,10 +217,10 @@ ISA flags:
   to 4 regions). Keep multi-KB buffers in VRAM via `mmap`/`sys_vmalloc`,
   not stack/heap.
 - **Flash:** pico2 4 MB `0x10000000`–`0x103FFFFF`, kernel image ends
-  `0x100f0e94` (ARM) / `0x10102298` (RV), `rv_sup_xip` slot
+  `0x100fd968` (ARM) / `0x10110658` (RV), `rv_sup_xip` slot
   `0x102F0000`–`0x10300000`, app store `0x10300000`–`0x103FFFFF` (1 MB).
-  WeAct 16 MB `0x10000000`–`0x10FFFFFF`, kernel ends `0x100f19ac` /
-  `0x10102de8`, app store `0x10400000`–`0x10FFFFFF` (12 MB).
+  WeAct 16 MB `0x10000000`–`0x10FFFFFF`, kernel ends `0x100fe468` /
+  `0x101111c8`, app store `0x10400000`–`0x10FFFFFF` (12 MB).
 - **SD:** Partition 1 FAT32 (4 MiB aligned, type 0x0C label RP2350DATA),
   Partition 2 optional raw swap 1 GB type 0x82 (cleaned at boot;
   `scripts/format-sdcard.sh /dev/sdX [swap_mib=1024]`, swap 16..1024 MiB).
@@ -323,7 +323,7 @@ ISA flags:
 | `shell.sh` | build/flash/reset/test/push/pull/attach orchestration |
 | `scripts/clone-deps.sh` | clones + patches µOS++ + SCL + submodule |
 | `scripts/format-sdcard.sh` | MBR FAT32 + swap partition creation (removable whole disk, root; swap 16..1024 MiB) |
-| `patches/micro-os-plus-iii/`, `patches/SCL-shared-new/`, `patches/elf32_read_parse-new/` | local dependency patches |
+| `patches/micro-os-plus-iii/`, `patches/micro-os-plus-iii-riscv/`, `patches/SCL-shared-new/`, `patches/elf32_read_parse-new/` | local dependency patches |
 
 Build dependency notes: editing an app/library source rebuilds its
 `.ELF`/`.LIB`, then `gen/seed_apps*.h` via `DEPENDS ${SEED_BINS}`, then the
@@ -342,7 +342,7 @@ reconfigure. `build/.flashed` stores `<profile> <root> <sha256>`.
   (`FK_LIBFILE`), and the last 4 KB sector as scratch.
   `flash_data_files=0` (`flash put`/data APIs disabled);
   cached globals live in the 24 KB SRAM cache region.
-- **Flash weact (16 MB):** kernel ends `0x100f19ac`/`0x10102de8`, same
+- **Flash weact (16 MB):** kernel ends `0x100fe468`/`0x101111c8`, same
   `0x102F0000` `rv_sup_xip`, 12 MB app store `0x10400000`–`0x10FFFFFF` for
   `FK_APP`, `FK_LIBSHARE`, `FK_LIBFILE`, `FK_DATA`; cached
   code runs XIP, globals in 24 KB SRAM cache region; `flash put` data files

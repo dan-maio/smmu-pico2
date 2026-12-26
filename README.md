@@ -4,7 +4,7 @@ subtitle: "How it is built, flashed and tested: xpm tools, µOS++ IIIe SMP, CMak
 date: "22 December 2026"
 ---
 
-> **Board profiles note:** This tree builds two no-PSRAM profiles from the same source and the selected JSON: **`pico2`** (default; standard Raspberry Pi Pico 2, RP2350A, 520 KB SRAM, 4 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config.json`) and **`weact-rp2350`** (WeAct RP2350B, 520 KB SRAM, 16 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config-weact-rp2350.json`). Both use microSD on **SPI0 GPIO16-19 (12 MHz)**; PSRAM-dependent features (PSRAM app area, PSRAM fast swap tier, PSRAM heap, PSRAM library windows) are **disabled** by `PICO2_NO_PSRAM=1`. Both profiles enable the **streamed flash app cache** (SCL patch 0007; code/exports in flash XIP, globals in the 24 KB SRAM cache-globals region) and the **FK_LIBFILE `.lib` cache**; `weact-rp2350` also enables **flash data files** (`flash put`, `sys_flash_map`/`mmap`) in its 12 MB app store at `0x10400000`, while `pico2` keeps data files disabled and uses its 1 MB app store at `0x10300000` for app/unit/libfile entries. Both have a **32 MB VRAM window** with **48 SRAM 2 KB page tables (96 KB)**, SHM at `0x61F00000` (1 MB) and the 4 MB fixed shared-library data window at `0x61B00000`–`0x61EFFFFF`. Both share one SRAM arena between TLB frames and the process pool with a 64 KB TLB floor (`frames_min_kb=64`). Unless stated otherwise, numbers below are the `pico2` profile: `max_procs = 3`, defaults 8 KB main stack / 4 KB heap / 2 KB thread stack, SRAM configured pools 160 KB ARM / 128 KB RISC-V, TLB/pool arena 224 KB ARM / 192 KB RISC-V (56 / 48 × 4 KB frames when the pool is empty), 64 seeded files (`APPS=all`; `--all` adds `bigcpp` and its libraries, `guard` and `files`: 76). The `weact-rp2350` profile has `max_procs = 5`, defaults 12/6/3 KB, `uos_threads_per_proc = 2`, SRAM configured pools 160 KB ARM / 120 KB RISC-V, TLB/pool arena 224 KB ARM / 184 KB RISC-V (56 / 46 × 4 KB frames when the pool is empty), 16 MB Flash, and a 12 MB app store at `0x10400000`; 64 seeded files (`APPS=all`; `--all` adds `bigcpp` and its libraries, `guard` and `files`: 76). Default 64-seed image ends (measured before 25 December 2026): `pico2` ARM `0x100f0e94`, RISC-V `0x10102298`; `weact-rp2350` ARM `0x100f19ac`, RISC-V `0x10102de8`; the `--all` (76-seeded-file) build ends at `0x1013b4c8` (pico2 ARM) / `0x1014daf0` (pico2 RISC-V); `rv_sup_xip` is in a 64 KB slot at `0x102F0000`. See [`README-PICO2.md`](README-PICO2.md) for the full profile summary. Build with `cmake --preset weact-arm` / `weact-riscv` or `./shell.sh --board weact-rp2350 --root arm|riscv`.
+> **Board profiles note:** This tree builds two no-PSRAM profiles from the same source and the selected JSON: **`pico2`** (default; standard Raspberry Pi Pico 2, RP2350A, 520 KB SRAM, 4 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config.json`) and **`weact-rp2350`** (WeAct RP2350B, 520 KB SRAM, 16 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config-weact-rp2350.json`). Both use microSD on **SPI0 GPIO16-19 (12 MHz)**; PSRAM-dependent features (PSRAM app area, PSRAM fast swap tier, PSRAM heap, PSRAM library windows) are **disabled** by `PICO2_NO_PSRAM=1`. Both profiles enable the **streamed flash app cache** (SCL patch 0007; code/exports in flash XIP, globals in the 24 KB SRAM cache-globals region) and the **FK_LIBFILE `.lib` cache**; `weact-rp2350` also enables **flash data files** (`flash put`, `sys_flash_map`/`mmap`) in its 12 MB app store at `0x10400000`, while `pico2` keeps data files disabled and uses its 1 MB app store at `0x10300000` for app/unit/libfile entries. Both have a **32 MB VRAM window** with **48 SRAM 2 KB page tables (96 KB)**, SHM at `0x61F00000` (1 MB) and the 4 MB fixed shared-library data window at `0x61B00000`–`0x61EFFFFF`. Both share one SRAM arena between TLB frames and the process pool with a 64 KB TLB floor (`frames_min_kb=64`). Unless stated otherwise, numbers below are the `pico2` profile: `max_procs = 3`, defaults 8 KB main stack / 4 KB heap / 2 KB thread stack, SRAM configured pools 160 KB ARM / 128 KB RISC-V, TLB/pool arena 224 KB ARM / 192 KB RISC-V (56 / 48 × 4 KB frames when the pool is empty), 64 seeded files (`APPS=all`; `--all` adds `bigcpp` and its libraries, `guard` and `files`: 76). The `weact-rp2350` profile has `max_procs = 5`, defaults 12/6/3 KB, `uos_threads_per_proc = 2`, SRAM configured pools 160 KB ARM / 120 KB RISC-V, TLB/pool arena 224 KB ARM / 184 KB RISC-V (56 / 46 × 4 KB frames when the pool is empty), 16 MB Flash, and a 12 MB app store at `0x10400000`; 64 seeded files (`APPS=all`; `--all` adds `bigcpp` and its libraries, `guard` and `files`: 76). Default 64-seed image ends (measured before 25 December 2026): `pico2` ARM `0x100fd968`, RISC-V `0x10110658`; `weact-rp2350` ARM `0x100fe468`, RISC-V `0x101111c8`; the `--all` (76-seeded-file) build ends at `0x1013b4c8` (pico2 ARM) / `0x1014daf0` (pico2 RISC-V); `rv_sup_xip` is in a 64 KB slot at `0x102F0000`. See [`README-PICO2.md`](README-PICO2.md) for the full profile summary. Build with `cmake --preset weact-arm` / `weact-riscv` or `./shell.sh --board weact-rp2350 --root arm|riscv`.
 
 
 # Pico 2 (no PSRAM, 4 MB Flash) port
@@ -90,8 +90,8 @@ library (`tests/rp2350-unix-mixt/`, `docs/new_app.md`).
 `weact-rp2350` ARM/RISC-V) build, flash and boot on a WeAct RP2350B
 (16 MB flash); `mux.py --test` passes 19/19 and `test-shell.py` 46/46 for
 every profile/root (before the code-in-flash change). With code only in
-flash, a standard 4 MB Pico 2 runs the boot self-test with `--all` (72
-files): ARM root 145 / 0, RISC-V root 145 / 0, `bigcpp` included
+flash, a standard 4 MB Pico 2 runs the boot self-test with `--all` (76
+files): ARM root 173 / 0, RISC-V root 173 / 0, `bigcpp` included
 (`docs/big_code_and_data.md`). The RISC-V no-PSRAM
 `.data.amo` AMO copy fix is included. The Linux host gate is 43/43.
 
@@ -267,12 +267,14 @@ UOS_RISCV_BRANCH=smp UOS_RP2XXX_BRANCH=smp  scripts/clone-deps.sh
 
 # 5. Patching the kernel
 
-## 5.1 The six patches
+## 5.1 The patches
 
 `main.cpp` needs two kernel changes that are not on the dan-maio branch, and
-the platforms' PSRAM and Core 1 launch code get three fixes, and a mutex
-built before the scheduler starts takes no kernel lock. They are kept as
-`git format-patch` files in `patches/micro-os-plus-iii/`:
+the platforms' PSRAM and Core 1 launch code get four fixes, a mutex built
+before the scheduler starts takes no kernel lock, and hooks at a context
+switch let the OS end a faulty app. They are kept as `git format-patch` files
+in `patches/micro-os-plus-iii/` (8 patches) and, for the RISC-V port,
+`patches/micro-os-plus-iii-riscv/` (1 patch):
 
 | Patch | Files | What it does |
 |---|---|---|
@@ -283,6 +285,8 @@ built before the scheduler starts takes no kernel lock. They are kept as
 | `0005-cortexm-pico2-multicore-no-on-a-volatile-guard-count.patch` | `tests/platforms/cortexm-pico2/glue/multicore.cpp` | ARM root: the Core 1 launch's guard counter no longer uses `++` on a volatile (`-Wvolatile`); the same wait. |
 | `0006-rtos-mutex-no-kernel-lock-before-the-scheduler.patch` | `src/rtos/os-core.cpp`, `src/rtos/os-mutex.cpp` | A mutex constructed before the scheduler runs (a static one, before `main`) no longer calls `resume_all ()`: its list is empty, and taking the SMP kernel lock there can deadlock on the RP2350's hardware spinlock while the other core is still in its boot ROM. |
 | `0007-rtos-hooks-at-a-context-switch-to-end-a-faulty-threa.patch` | `include/cmsis-plus/rtos/os-thread.h`, `src/rtos/os-core.cpp` | Two weak hooks at a context switch, and `thread::acquired_mutexes ()`: an app whose stack is damaged, or that must end, is sent to a clean end by editing its saved context, instead of stopping the system. |
+| `0008-riscv-pico2-core-1-starts-with-mscratch-0.patch` | the RISC-V platform for the RP2350 | Core 1 starts with `mscratch` = 0: the trap entry reads there whether the core was in U-mode. |
+| `micro-os-plus-iii-riscv/0001-port-apps-in-U-mode-...patch` | the RISC-V port's trap entry and switch | With `RISCV_USER_MODE`: a trap from U-mode puts its frame on the thread's OS stack, `sp` is saved in the frame, and a hook runs at each switch. For `exec -u` (`docs/TLB-SMMU-MIXT.md`, 6.4). |
 
 `main.cpp` calls `cpu_online (1, false)` before Core 1 switches ISA to run a
 guest app, and `cpu_online (1, true)` when Core 1 comes back. Meanwhile
@@ -296,6 +300,8 @@ After cloning, `clone-deps.sh` does this in the kernel clone:
 git switch -c tlb-smmu-local               # a local branch on the pinned commit 5ceef2e8
 git am patches/micro-os-plus-iii/*.patch   # one commit each, author and message kept
 ```
+
+The clone of `micro-os-plus-iii-riscv` gets its patch the same way.
 
 - **If a patch does not apply:** the script undoes the `git am`, deletes the
   branch and stops with an error.
@@ -560,7 +566,7 @@ stacks, and `rx` / `tx`. Smaller on RISC-V so its µOS++ heap stays usable |
 | `app_area_base`, `app_area_kb`, `app_area_align`, `app_area_blocks` | `"0x11080000"`, `512`, `32`, `96` [same] | PSRAM app-area keys retained for validation; **unused on both profiles** (`PICO2_NO_PSRAM=1`) |
 | `lib_window_base`, `lib_window_kb`, `lib_area_kb`, `psram_heap_kb` | `"0x11100000"`, `64`, `512`, `1024` [same] | PSRAM library-window/heap keys retained for validation; **unused on both profiles** (non-share libraries link with the app in flash extents; `.unix_share` units use the fixed-VA window) |
 | `flash_base`, `flash_mb` | `"0x10000000"`, `4` [`16`] | Pico 2 4 MB [`WeAct RP2350B 16 MB`] QSPI Flash |
-| `app_store_base`, `app_store_mb` | with care | must stay above the kernel image (the link checks it): with the default 64-file seed set `pico2` ends at `0x100f0e94` (ARM) / `0x10102298` (RISC-V), and on the ARM root `rv_sup` occupies the 64 KB slot at `0x102F0000`; its app store is 1 MB at `0x10300000`–`0x103FFFFF` (streamed app cache, `.lib` cache, shared units; data files disabled). `weact-rp2350` uses 12 MB at `0x10400000`–`0x10FFFFFF` (ends `0x100f19ac` / `0x10102de8`) with app cache, data files and `.lib` cache enabled |
+| `app_store_base`, `app_store_mb` | with care | must stay above the kernel image (the link checks it): with the default 64-file seed set `pico2` ends at `0x100fd968` (ARM) / `0x10110658` (RISC-V), and on the ARM root `rv_sup` occupies the 64 KB slot at `0x102F0000`; its app store is 1 MB at `0x10300000`–`0x103FFFFF` (streamed app cache, `.lib` cache, shared units; data files disabled). `weact-rp2350` uses 12 MB at `0x10400000`–`0x10FFFFFF` (ends `0x100fe468` / `0x101111c8`) with app cache, data files and `.lib` cache enabled |
 | `flash_data_files` | `0` [`1`] | `1` enables `flash put` / data files in the app store and `sys_flash_map` / `sys_flash_mmap` / `sys_flash_mmap_rw`; `0` disables them |
 | `flash_cache_globals_kb` | `24` [`24`] | SRAM region for cached apps' globals without PSRAM (must be a multiple of 4 KB) |
 
@@ -593,8 +599,8 @@ largest free block. What is left with today's values (the `--all` build):
 
 | Root | `pico2` spare SRAM | `weact-rp2350` spare SRAM |
 |---|---|---|
-| ARM | 17,680 B between the linker stack top (`__StackTop` `0x20077af0`) and RAM end `0x2007C000` (µOS++ heap 32 KB, boot stack 8 KB; arena, 48 table slots, swap bitmap and 24 KB cache globals are inside `.bss`, already counted) | 17,528 B (`__StackTop` `0x20077b88`; 224 KB ARM `s_sram` storage (64 KB TLB floor + 160 KB process pool), 48 table slots 96 KB, 24 KB SRAM cache globals in `.bss`) |
-| RISC-V | µOS++ heap = **54,096 B (~53 KB)** from `_Heap_Begin` `0x2006ccb0` to `_Heap_Limit` `0x2007A000` in the current build; link refuses less than 46 KB | µOS++ heap = **62,160 B (~62 KB)** from `_Heap_Begin` `0x2006ad30` to `_Heap_Limit` `0x2007A000`; above the 46 KB link assert |
+| ARM | 16,544 B between the linker stack top (`__StackTop` `0x20077f60`) and RAM end `0x2007C000` (µOS++ heap 32 KB, boot stack 8 KB; arena, 48 table slots, swap bitmap and 24 KB cache globals are inside `.bss`, already counted) | 16,392 B (`__StackTop` `0x20077ff8`; 224 KB ARM `s_sram` storage (64 KB TLB floor + 160 KB process pool), 48 table slots 96 KB, 24 KB SRAM cache globals in `.bss`) |
+| RISC-V | µOS++ heap = **53,552 B (~52 KB)** from `_Heap_Begin` `0x2006ced0` to `_Heap_Limit` `0x2007A000` in the current build; link refuses less than 46 KB | µOS++ heap = **61,616 B (~60 KB)** from `_Heap_Begin` `0x2006af50` to `_Heap_Limit` `0x2007A000`; above the 46 KB link assert |
 
 The RISC-V heap is used at run time (µOS++, `new`). The ARM root runs
 with 32 KB (its main/shell thread stack is 16 KB; the RISC-V root's is
@@ -622,7 +628,7 @@ static margin than Pico 2 (especially on ARM), though both build cleanly.
 | `lib_area_kb` | PSRAM-only key | `max_procs × lib_window_kb` validation remains; unused without PSRAM |
 | `flash_base` | **no** | the hardware's XIP address |
 | `flash_mb` | only to match the chip | **4 MB** on the standard Pico 2 (`pico2`), **16 MB** on the WeAct RP2350B (`weact-rp2350`). `free` and the flash writer use it; a value bigger than the chip would write past it. The linker `FLASH` length also follows it (`__os_flash_len`) |
-| `app_store_base`, `app_store_mb` | with care | must stay above the kernel image (the link checks it): with the default 64-file seed set the `pico2` image ends at `0x100f0e94` (ARM, ~0.94 MB) and `0x10102298` (RISC-V, ~1.02 MB), and on the ARM root `rv_sup`'s flash part takes the 64 KB at `0x102F0000`, so the 1 MB base `0x10300000` leaves room. `weact-rp2350` uses `0x10400000` / 12 MB (images end `0x100f19ac` / `0x10102de8`) for the active flash app cache, `.lib` cache, shared units and data files. `pico2` keeps data files disabled; its 1 MB app store holds the streamed app cache and `FK_LIBFILE` `.lib` copies. |
+| `app_store_base`, `app_store_mb` | with care | must stay above the kernel image (the link checks it): with the default 64-file seed set the `pico2` image ends at `0x100fd968` (ARM, ~0.99 MB) and `0x10110658` (RISC-V, ~1.06 MB), and on the ARM root `rv_sup`'s flash part takes the 64 KB at `0x102F0000`, so the 1 MB base `0x10300000` leaves room. `weact-rp2350` uses `0x10400000` / 12 MB (images end `0x100fe468` / `0x101111c8`) for the active flash app cache, `.lib` cache, shared units and data files. `pico2` keeps data files disabled; its 1 MB app store holds the streamed app cache and `FK_LIBFILE` `.lib` copies. |
 | `flash_data_files`, `flash_cache_globals_kb` | per profile | `pico2`: `0`, `24` (data files off; the 1 MB app store holds the apps' and libraries' flash copies). `weact-rp2350`: `1`, `24` (data files on, 12 MB app store). `flash_cache_globals_kb` must be a multiple of 4 KB |
 
 **What the file does not set.** These are fixed in the code and the
@@ -1017,8 +1023,8 @@ every limit:
   code runs XIP from flash (slower on XIP-cache miss than SRAM) and cannot
   run from VRAM.
 - **Validation:** Linux host gate 44 passed / 0 failed (including `huge`
-  and `bigcpp`). Pico 2 boot self-test with `--all`: ARM 145 / 0, RISC-V
-  145 / 0. Earlier, on a WeAct RP2350B (16 MB flash), all four profile/root
+  and `bigcpp`). Pico 2 boot self-test with `--all`: ARM 173 / 0, RISC-V
+  173 / 0. Earlier, on a WeAct RP2350B (16 MB flash), all four profile/root
   images passed `mux.py --test` 19/19 and `test-shell.py` 46/46. Optional `huge`
   fixture source is in `tests/rp2350-unix-mixt/huge/` (8,000 functions +
   32,768-word table; loaded ~306,944 B ARM / 363,614 B RISC-V; file
@@ -1052,7 +1058,8 @@ os_config.json              the OS constants for pico2: processes, SRAM pool, st
 os_config-weact-rp2350.json the OS constants for weact-rp2350 (same schema, 16 MB flash, larger SRAM resources)
 scripts/clone-deps.sh       clone + patch procedure (µOS++ and SCL)
 scripts/format-sdcard.sh    prepares the SD card (FAT32 + 1 GB swap)
-patches/micro-os-plus-iii/  the six µOS++ patches (kernel, PSRAM, multicore)
+patches/micro-os-plus-iii/  the eight µOS++ patches (kernel, PSRAM, multicore)
+patches/micro-os-plus-iii-riscv/  the RISC-V port patch (apps in U-mode)
 patches/SCL-shared-new/     the seven SCL reloc patches (load_no_init, module::used, RISC-V,
                             split code/data, module groups, ext_first lookup order,
                             streamed split-set)

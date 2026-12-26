@@ -1458,8 +1458,8 @@ Source facts (not a hypothetical MMU):
 - **Trap window and no execute:** `tlb_mpu.c` installs two ARMv8-M MPU
   regions over the configured VRAM window (`0x60000000`–`0x61FFFFFF`,
   32 MB on both active profiles; upstream 256 MB `0x60000000`–`0x6FFFFFFF`)
-  with `XN=1, AP=00`; `tlb_pmp_rv.c` installs locked no-access RISC-V PMP
-  entries. `tlb_fault_dispatch` (ARM) only accepts data-access faults
+  with `XN=1, AP=00`; `tlb_pmp_rv.c` installs a no-access RISC-V PMP
+  entry (not locked; `PMPCFGM0` applies it to M-mode). `tlb_fault_dispatch` (ARM) only accepts data-access faults
   (`MMARVALID|DACCVIOL`); RISC-V `riscv_trap_exception_hook` only accepts
   load/store mcause 5/7. **Instruction fetch from VRAM is not handled;
   code cannot run there.** Code must remain in flash XIP (or direct SRAM;

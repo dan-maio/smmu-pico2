@@ -4,7 +4,7 @@ subtitle: "Scheduling, supervisor, library and memory rules for every ARM/RISC-V
 date: "22 December 2026"
 ---
 
-> **Board profiles note:** This tree builds two no-PSRAM profiles from the same source and the selected JSON: **`pico2`** (default; standard Raspberry Pi Pico 2, RP2350A, 520 KB SRAM, 4 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config.json`) and **`weact-rp2350`** (WeAct RP2350B, 520 KB SRAM, 16 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config-weact-rp2350.json`). Both use microSD on **SPI0 GPIO16-19 (12 MHz)**; PSRAM-dependent features (PSRAM app area, PSRAM fast swap tier, PSRAM heap, PSRAM library windows) are **disabled** by `PICO2_NO_PSRAM=1`. Both profiles enable the **streamed flash app cache** (SCL patch 0007; code/exports in flash XIP, globals in the 24 KB SRAM cache-globals region) and the **FK_LIBFILE `.lib` cache**; `weact-rp2350` also enables **flash data files** (`flash put`, `sys_flash_map`/`mmap`) in its 12 MB app store at `0x10400000`, while `pico2` keeps data files disabled and uses its 1 MB app store at `0x10300000` for app/unit/libfile entries. Both have a **32 MB VRAM window** with **48 SRAM 2 KB page tables (96 KB)**, SHM at `0x61F00000` (1 MB) and the 4 MB fixed shared-library data window at `0x61B00000`–`0x61EFFFFF`. Both share one SRAM arena between TLB frames and the process pool with a 64 KB TLB floor (`frames_min_kb=64`). Unless stated otherwise, numbers below are the `pico2` profile: `max_procs = 3`, defaults 8 KB main stack / 4 KB heap / 2 KB thread stack, SRAM configured pools 160 KB ARM / 128 KB RISC-V, TLB/pool arena 224 KB ARM / 192 KB RISC-V (56 / 48 × 4 KB frames when the pool is empty), 64 seeded files (`APPS=all`; `--all` adds `bigcpp` and its libraries, `guard` and `files`: 76). The `weact-rp2350` profile has `max_procs = 5`, defaults 12/6/3 KB, `uos_threads_per_proc = 2`, SRAM configured pools 160 KB ARM / 120 KB RISC-V, TLB/pool arena 224 KB ARM / 184 KB RISC-V (56 / 46 × 4 KB frames when the pool is empty), 16 MB Flash, and a 12 MB app store at `0x10400000`; 64 seeded files (`APPS=all`; `--all` adds `bigcpp` and its libraries, `guard` and `files`: 76). Default 64-seed image ends (measured before 25 December 2026): `pico2` ARM `0x100f0e94`, RISC-V `0x10102298`; `weact-rp2350` ARM `0x100f19ac`, RISC-V `0x10102de8`; the workspace all-ten-fixture (68-seeded-file) build ends at `0x10138ed4` (pico2 ARM) / `0x1014b738` (pico2 RISC-V); `rv_sup_xip` is in a 64 KB slot at `0x102F0000`. See [`README-PICO2.md`](../README-PICO2.md) for the full profile summary. Build with `cmake --preset weact-arm` / `weact-riscv` or `./shell.sh --board weact-rp2350 --root arm|riscv`.
+> **Board profiles note:** This tree builds two no-PSRAM profiles from the same source and the selected JSON: **`pico2`** (default; standard Raspberry Pi Pico 2, RP2350A, 520 KB SRAM, 4 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config.json`) and **`weact-rp2350`** (WeAct RP2350B, 520 KB SRAM, 16 MB QSPI Flash, UART0 GPIO0/1, LED GPIO25, `os_config-weact-rp2350.json`). Both use microSD on **SPI0 GPIO16-19 (12 MHz)**; PSRAM-dependent features (PSRAM app area, PSRAM fast swap tier, PSRAM heap, PSRAM library windows) are **disabled** by `PICO2_NO_PSRAM=1`. Both profiles enable the **streamed flash app cache** (SCL patch 0007; code/exports in flash XIP, globals in the 24 KB SRAM cache-globals region) and the **FK_LIBFILE `.lib` cache**; `weact-rp2350` also enables **flash data files** (`flash put`, `sys_flash_map`/`mmap`) in its 12 MB app store at `0x10400000`, while `pico2` keeps data files disabled and uses its 1 MB app store at `0x10300000` for app/unit/libfile entries. Both have a **32 MB VRAM window** with **48 SRAM 2 KB page tables (96 KB)**, SHM at `0x61F00000` (1 MB) and the 4 MB fixed shared-library data window at `0x61B00000`–`0x61EFFFFF`. Both share one SRAM arena between TLB frames and the process pool with a 64 KB TLB floor (`frames_min_kb=64`). Unless stated otherwise, numbers below are the `pico2` profile: `max_procs = 3`, defaults 8 KB main stack / 4 KB heap / 2 KB thread stack, SRAM configured pools 160 KB ARM / 128 KB RISC-V, TLB/pool arena 224 KB ARM / 192 KB RISC-V (56 / 48 × 4 KB frames when the pool is empty), 64 seeded files (`APPS=all`; `--all` adds `bigcpp` and its libraries, `guard` and `files`: 76). The `weact-rp2350` profile has `max_procs = 5`, defaults 12/6/3 KB, `uos_threads_per_proc = 2`, SRAM configured pools 160 KB ARM / 120 KB RISC-V, TLB/pool arena 224 KB ARM / 184 KB RISC-V (56 / 46 × 4 KB frames when the pool is empty), 16 MB Flash, and a 12 MB app store at `0x10400000`; 64 seeded files (`APPS=all`; `--all` adds `bigcpp` and its libraries, `guard` and `files`: 76). Default 64-seed image ends (measured before 25 December 2026): `pico2` ARM `0x100fd968`, RISC-V `0x10110658`; `weact-rp2350` ARM `0x100fe468`, RISC-V `0x101111c8`; the workspace all-ten-fixture (68-seeded-file) build ends at `0x10138ed4` (pico2 ARM) / `0x1014b738` (pico2 RISC-V); `rv_sup_xip` is in a 64 KB slot at `0x102F0000`. See [`README-PICO2.md`](../README-PICO2.md) for the full profile summary. Build with `cmake --preset weact-arm` / `weact-riscv` or `./shell.sh --board weact-rp2350 --root arm|riscv`.
 
 # .ELF apps: the four ARM / RISC-V combinations
 
@@ -137,7 +137,7 @@ ASID and swap whichever core does it.
 | | How the access is trapped | Who serves it |
 |---|---|---|
 | Native ARM (ARM root) | MPU region, on whichever core runs the app | `libtlb_smmu` (Arm) on that core |
-| Native RISC-V (RISC-V root) | locked PMP region | `libtlb_smmu` (RISC-V) on that core |
+| Native RISC-V (RISC-V root) | PMP region | `libtlb_smmu` (RISC-V) on that core |
 | RISC-V guest (ARM root) | locked PMP window set by `rv_sup`; it emulates RV32I/C/A loads, stores, LR/SC and AMOs | sent through the mailbox to Core 0 |
 | ARM guest (RISC-V root) | two MPU regions set by `arm_sup`; it emulates Thumb-16, Thumb-32, VFP and LDREX/STREX accesses | sent through the mailbox to Core 0 |
 
@@ -313,8 +313,8 @@ is slower. `sys_vread` / `sys_vwrite` (one call per block) help most there.
   19,280 B on WeAct in the current build) in its 20 KB slot at
   `0x2007A000`, built with `--gc-sections`.
   - The RISC-V root's RAM in `unix_rv.ld` went from 496 KB to 488 KB.
-  - Its µOS++ heap is 54,096 B (~53 KB) in the current `pico2` build
-    (62,160 B on `weact-rp2350`, up to `0x2007A000`); the upstream `--all`
+  - Its µOS++ heap is 53,552 B (~52 KB) in the current `pico2` build
+    (61,616 B on `weact-rp2350`, up to `0x2007A000`); the upstream `--all`
     self-test used 56,992 B with a 41,600 B peak (9.17).
 - **QEMU results:**
   - `cppdemo-arm.elf` reports 0 failed checks, and its heap is fully freed at
@@ -402,7 +402,7 @@ main differences remain the runtime (OS vs supervisor), fault transport
 
 On both no-PSRAM profiles the lean boot (`PICO2_NO_PSRAM=1`) skips the
 full upstream PSRAM/flash self-test, runs a short one (with `--all`:
-145 pass ARM / 145 RISC-V, ending with `bigcpp` and `exec -l`) and enters
+173 pass ARM / 173 RISC-V, ending with `bigcpp` and `exec -l`) and enters
 the interactive shell after
 initializing clocks/UART/LED, Core 1 SMP, SD/FAT32, the streamed flash app
 store, the 32 MB VRAM window with 48 SRAM 2 KB page tables (96 KB), and
@@ -438,7 +438,7 @@ the cost.
 - **What:** at most 3 apps at a time by default (`max_procs = 3`,
   `guest_max_tasks = 3` in `os_config.json`; `kProcAdmitCap`, `RV_MAX_TASKS`;
   descriptors are bounded by `kMaxProcSlots` = 16).
-- **Why:** each process's descriptor (872 B ARM / 848 B RISC-V) is taken
+- **Why:** each process's descriptor (936 B ARM / 912 B RISC-V) is taken
   from the SRAM pool at admission, and the mailbox holds at most 11 guest
   tasks; process memory comes from the shared
   SRAM pool (160 KB ARM / 128 KB RISC-V).
@@ -643,18 +643,19 @@ ARM/RV frames when idle).
   - the slot heap is a simple first-fit list (no size classes);
   - in SRAM, nothing stops an app from writing into another slot or into
     the OS;
-  - no code was found that drops privilege: apps run with the kernel's
-    privilege.
+  - apps run with the kernel's privilege, except a native app started
+    with `exec -u` (user mode, `TLB-SMMU-MIXT.md` 6.4), which can reach only
+    its own memory.
 - **Why:**
-  - The MPU (ARM) and PMP (RISC-V) are used only for the virtual-memory
-    trap window.
+  - For the other apps the MPU (ARM) and PMP (RISC-V) are used only for the
+    virtual-memory trap window.
   - Running apps unprivileged would make every OS call a trap.
 - **What is isolated:** each app's virtual memory (`0x6xxxxxxx`) is
   private to it (its own ASID), and shared memory is explicit.
 - **How to relax:**
-  - MPU/PMP regions per app (its slot only) and unprivileged apps would
-    protect the OS, at the cost of a trap per OS call and region
-    reprogramming at each switch.
+  - User mode does this for native apps, with MPU regions (ARM) or PMP
+    entries (RISC-V) per app, one trap per OS call and new regions at each
+    switch. The guests do not have it yet.
   - A better allocator is easy, but the heap is small.
 
 ### 9.16 `rx` / `tx` need a free pool block
@@ -672,8 +673,8 @@ ARM/RV frames when idle).
 
 - **What:** the RISC-V root's µOS++ heap is what is left between its
   `.bss` + stacks and `arm_sup`. With the current lean Pico 2 build it is
-  **54,096 B (~53 KB)** (`_Heap_Begin` `0x2006ccb0` to `_Heap_Limit`
-  `0x2007A000`; WeAct builds 62,160 B); the link refuses below 46 KB.
+  **53,552 B (~52 KB)** (`_Heap_Begin` `0x2006ced0` to `_Heap_Limit`
+  `0x2007A000`; WeAct builds 61,616 B); the link refuses below 46 KB.
   The upstream `--all` self-test used 56,992 B with a 41,600 B peak.
 - **Why:**
   - Every static buffer, and the `arm_sup` area, comes out of it.
@@ -758,7 +759,7 @@ ARM/RV frames when idle).
    `app_entry`, then the destructors), since the libraries.
 3. **Step 2 memory (answered).** `arm_sup.bin` is about 19 KB (19,272 B
    on `pico2`, 19,280 B on WeAct) in its 20 KB area at `0x2007A000`. The RISC-V root's RAM went from 496 KB to 488 KB;
-   with the current lean Pico 2 build its µOS++ heap is 54,096 B (~53 KB,
-   from `0x2006ccb0` to `0x2007A000`; link refuses below 46 KB;
-   `weact-rp2350` builds 62,160 B).
+   with the current lean Pico 2 build its µOS++ heap is 53,552 B (~52 KB,
+   from `0x2006ced0` to `0x2007A000`; link refuses below 46 KB;
+   `weact-rp2350` builds 61,616 B).
    Static buffers must still stay small (9.17).

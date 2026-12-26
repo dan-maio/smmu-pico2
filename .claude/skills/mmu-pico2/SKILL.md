@@ -21,9 +21,10 @@ SD card at `exec`); big data lives in VMEM (`docs/big_code_and_data.md`).
 | `dyn-code-share-reloc` | code paging in a 64 KB SRAM code arena (removed again in `code-in-flash`) |
 | `code-in-flash` | code only in flash, big data in VMEM, libraries from the SD card, the `bigcpp` test |
 | `exec-lib-select` | `exec -l LIB ... APP`: the library chosen at exec (fixture `libs/alt`); merged into `code-in-flash` |
-| `main` | the latest merged stage |
+| `main` | the stages up to `code-in-flash` |
+| `nemotron` | the latest work, ahead of `main`: a fault ends only the app, `kill -9`, files and pipes, swap I/O without the lock, user mode (`exec -u`) on both roots |
 
-New work: branch from `main`. Remote: `origin` =
+New work: on `nemotron`, or branch from the stage it belongs to. Remote: `origin` =
 `/home/dan/Downloads/GIT/pico2-mmu.git` (local, bare). Never push anywhere
 else; ask before `push` unless the user just asked for it.
 
@@ -45,11 +46,31 @@ GPIO16-19 (12 MHz by default); UART0 GPIO0/1. Details:
 - `tlb_smmu/` — the software MMU (Soft-TLB, VMAs, swap, MPU/PMP trap +
   instruction emulation, ports).
 - `tests/rp2350-unix-lite/main.cpp` — OS kernel/shell/loader/self-test
-  (very large; search, don't read whole).
+  (very large; search, don't read whole). Parts of it, included once:
+  `app_end.hpp` (faults, `kill -9`), `app_files.hpp` (files, pipes),
+  `user_mode.hpp` (user mode), `selftest_sys.hpp` (their checks).
 - `tests/rp2350-unix-mixt/` — apps, libraries, guest supervisor, board
   test scripts (`mux.py`, `test-shell.py`), host tests (`host/`).
 
 - `cmake/os-config.cmake` turns the JSON profile into `gen/os_config.h`.
+- `patches/` — local patches applied to the dependencies by
+  `scripts/clone-deps.sh`: µOS++ kernel 8, RISC-V port 1, SCL 7,
+  common-elf-reader 1 (`patches.md` explains each).
+
+## User mode (`docs/TLB-SMMU-MIXT.md`, 6.4)
+
+`exec -u app`, or `UNIX_APP_NEEDS (.flags = UNIX_NEEDS_USER)`: a native app
+without privilege; the same code as in `cortex-m33-pico2` (`user_mode.hpp`).
+ARM: `CONTROL.nPRIV`, MPU regions 2-7, `svc`. RISC-V: U-mode, `ecall`; PMP
+entry 0 = the window, 1 = the flash, 2-6 = pieces of the app's blocks loaded
+on demand, 7 = refuse the rest. Not yet: guests, a second thread,
+`malloc`/`new`, C++ exceptions, the µOS++ API.
+
+- Whatever the OS does for such an app (system call, emulated access) must
+  check the app's pointers first: it runs with the OS's rights.
+- The kernel's trap entry and dispatcher of the RISC-V root run from SRAM
+  (`root-rv/unix_rv.ld`): in flash they compete with the app for the 16 KB
+  XIP cache.
 
 ## Build
 
@@ -82,7 +103,7 @@ make -C tests/rp2350-unix-mixt/host test     # apps/libraries on Linux, bigcpp i
   0xd04/0xd0c), never through the UART.
 - The boot self-test is short on these boards (`PICO2_NO_PSRAM`): it ends,
   then the board waits in the interactive shell. with `--all` on the card (`bigcpp` runs at the end, about 2
-  minutes), `s_pass` stops at **145 on the ARM root, 145 on the
+  minutes), `s_pass` stops at **173 on the ARM root, 173 on the
   RISC-V root**, with `s_fail` 0: that is a complete pass, not a hang.
   `g_current_check` holds the name of the last check; read it over SWD
   before calling the board stuck. The full tests are the UART ones

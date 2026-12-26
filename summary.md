@@ -53,11 +53,11 @@ undefined symbols.
 | PSRAM | **none** (`PICO2_NO_PSRAM=1`); PSRAM keys retained only for validation |
 | Flash app store | `pico2`: 1 MB at `0x10300000`–`0x103FFFFF` (streamed app cache, `.lib` cache, shared units; data files off); WeAct: 12 MB at `0x10400000`–`0x10FFFFFF` (plus data files on) |
 | Seeded files (default `APPS=all`; `--all` adds `bigcpp` + 3 libraries per ISA, `guard` and `files`: 76) | **64 files**: 14 built-in apps + 6 mat/smp_mat solvers + 2 `shm_cpp` apps + 16 shared-library test apps + 26 `.lib` fixtures (13/ISA); `README.TXT` separate |
-| Kernel image ends (64 seeds) | `pico2` ARM `0x100f0e94`, RV `0x10102298`; WeAct ARM `0x100f19ac`, RV `0x10102de8`; `rv_sup_xip` at `0x102F0000` (64 KB slot) |
-| Link headroom | `pico2` ARM spare 17,680 B (`__StackTop` `0x20077af0`), RV heap 54,096 B (assert ≥46 KB); WeAct ARM 17,528 B (`0x20077b88`), RV heap 62,160 B |
+| Kernel image ends (64 seeds) | `pico2` ARM `0x100fd968`, RV `0x10110658`; WeAct ARM `0x100fe468`, RV `0x101111c8`; `rv_sup_xip` at `0x102F0000` (64 KB slot) |
+| Link headroom | `pico2` ARM spare 16,544 B (`__StackTop` `0x20077f60`), RV heap 53,552 B (assert ≥46 KB); WeAct ARM 16,392 B (`0x20077ff8`), RV heap 61,616 B |
 | `rv_sup` / `arm_sup` | `rv_sup.bin` 6,308 B SRAM at `0x2007C000`; `rv_sup_xip.bin` 34,100 B at `0x102F0000`; `arm_sup.bin` ~19 KB (19,272 B pico2 / 19,280 B WeAct) at `0x2007A000` (20 KB slot) |
 | Host portability gate | 44 passed, 0 failed (includes the `huge` fixture) |
-| Board validation | Pico 2 (4 MB) boot self-test with `--all`: ARM 145 / 0, RISC-V 145 / 0;
+| Board validation | Pico 2 (4 MB) boot self-test with `--all`: ARM 173 / 0, RISC-V 173 / 0;
   WeAct RP2350B (16 MB): `mux.py --test` 19/19 on both roots;
   `test-shell.py` 46 pass / 0 fail on both roots (the fixed-VA
   `.unix_share` library-template bug, `sb`/`sh-cppsh`/`cb`/`shx`, was
@@ -76,7 +76,7 @@ creates a software MMU by turning the 32 MB VRAM window
 
 - **ARM root:** ARMv8-M MPU regions mark the window no-access; any load,
   store, FPU access or exclusive access raises `MemManage`.
-- **RISC-V root:** locked M-mode NAPOT PMP entries mark the window no-access;
+- **RISC-V root:** a NAPOT PMP entry (applied to M-mode too) marks the window no-access;
   accesses raise load/store access faults (`mcause = 5` / `7`).
 - **Guests:** Core 1 runs the guest ISA under a small supervisor
   (`rv_sup` on the ARM root, `arm_sup` on the RISC-V root). The supervisor
@@ -446,7 +446,7 @@ PSRAM only), `FK_LIBSHARE` (global fixed-VA).
   UART input. Cached code executes XIP from flash (slower on an XIP-cache
   miss than SRAM) and cannot execute from VRAM.
 - **Validation:** host gate 43/43 (with `bigcpp`); Pico 2 (4 MB) boot
-  self-test with `--all` (76 files): ARM 145 / 0, RISC-V 145 / 0, including
+  self-test with `--all` (76 files): ARM 173 / 0, RISC-V 173 / 0, including
   `bigcpp` native and guest (`docs/big_code_and_data.md`). Before the
   code-in-flash change: WeAct RP2350B all four profile/root
   images boot and pass `mux.py --test` 19/19 and `test-shell.py` 46/46
@@ -455,6 +455,10 @@ PSRAM only), `FK_LIBSHARE` (global fixed-VA).
   it is not default seeded and no board pass with `huge` is recorded in the
   default 44-check runs. `test-shell.py` runs both optional `huge` checks
   when `huge-arm.elf` is on the card.
+- **User mode, first stage** (both roots, `exec -u` or `UNIX_NEEDS_USER`): a
+  native app without privilege reaches only the flash, its own blocks and the
+  window; 28 checks in each root's self-test (`docs/TLB-SMMU-MIXT.md`, 6.4).
+  Not yet: guests, a second thread, `malloc` / `new`, the µOS++ API.
 
 # 4. How it works: one app from SD card to exit
 
@@ -462,8 +466,9 @@ PSRAM only), `FK_LIBSHARE` (global fixed-VA).
 
 ![exec and shared-library flow](docs/figures/shlib-flow.svg){width=100%}
 
-1. **`exec [-l LIB]... APP.ELF [args]`** (shell command or `spawn`; `-l`:
-   the library files searched first, `docs/libraries.md`): choose a free
+1. **`exec [-u] [-l LIB]... APP.ELF [args]`** (shell command or `spawn`;
+   `-u`: user mode, native apps; `-l`: the library files searched first,
+   `docs/libraries.md`): choose a free
    process slot (`max_procs` 3 `pico2` / 5 WeAct); open the `.elf` as a FAT
    stream source (no whole-file RAM copy on the cache path); read
    `.unix_needs` (`UNIX_APP_NEEDS`) for stack/heap/thread-stack/flags.
@@ -665,7 +670,7 @@ The next `exec` prints the fixed-VA link line and creates a new global
     through a SRAM block (`share_extra`) for `FK_LIBSHARE` units; the
     boot self-test and every other shell/FAT32/app/SHM/vmem check pass.
 - Since the code-in-flash change a standard 4 MB Pico 2 runs the boot
-  self-test with `--all` (76 files): ARM 145 / 0, RISC-V 145 / 0.
+  self-test with `--all` (76 files): ARM 173 / 0, RISC-V 173 / 0.
 - Optional `huge` fixture: built by `make -C tests/rp2350-unix-mixt/huge`
   (8,000 functions / 32,768 table words; ~306,944 B ARM / ~363,614 B RV
   loaded; 587,388 B / 687,192 B files). It is not in the default seed;

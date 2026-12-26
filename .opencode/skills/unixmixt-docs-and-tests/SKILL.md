@@ -77,15 +77,15 @@ commit the PDFs whose Markdown changed and restore the others
      (56/48 × 4 KB frames idle; floor 64 KB); 48 page tables = 96 KB;
      32 MB window, fixed shared-VA data window 4 MB
      `0x61B00000`–`0x61EFFFFF`, SHM at `0x61F00000`; image ends ARM
-     `0x100f0e94`, RV `0x10102298`; ARM spare 17,680 B; RV heap 54,096 B
+     `0x100fd968`, RV `0x10110658`; ARM spare 16,544 B; RV heap 53,552 B
      (link assert ≥46 KB).
    - `weact-rp2350`: 16 MB flash, app store 12 MB at `0x10400000`,
      `flash_data_files=1`,
      `flash_cache_globals_kb=24`; 5 processes / 5 guest tasks; defaults
      12/6/3 KB; `uos_threads_per_proc=2`; configured pools 160/120 KB ; arena
      224 KB ARM / 184 KB RV (56/46 frames); same 48 tables/32 MB window;
-     image ends ARM `0x100f19ac`, RV `0x10102de8`; ARM spare 17,528 B;
-     RV heap 62,160 B.
+     image ends ARM `0x100fe468`, RV `0x101111c8`; ARM spare 16,392 B;
+     RV heap 61,616 B.
    - Both: 520 KB SRAM, no PSRAM, microSD SPI0 GPIO16–19 @12 MHz, UART0
      GPIO0/1, LED GPIO25, `PICO2_NO_PSRAM=1`; `rv_sup.bin` 6,308 B at
      `0x2007C000`, `rv_sup_xip.bin` 34,100 B at `0x102F0000` (ARM roots),

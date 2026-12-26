@@ -314,7 +314,8 @@ the single unwinder).
   is not `<project>/xpacks/.bin/`.
 - `scripts/clone-deps.sh` clones into `build/xpacks/`:
   - `@micro-os-plus/micro-os-plus-iii` (branch `smp-2026-11-27`) plus the
-    six patches in `patches/micro-os-plus-iii/`
+    eight patches in `patches/micro-os-plus-iii/` (and one in
+    `patches/micro-os-plus-iii-riscv/`)
   - `@micro-os-plus/micro-os-plus-iii-cortexm` (`smp`)
   - `@micro-os-plus/micro-os-plus-iii-devices-rp2xxx` (`smp`)
   - `@micro-os-plus/micro-os-plus-iii-riscv` (`smp`)
@@ -434,7 +435,7 @@ Profile summary:
 | SRAM cache globals | 24 KB | 24 KB |
 | Fixed shared-VA data window | 4 MB at `0x61B00000`–`0x61EFFFFF` | 4 MB at `0x61B00000`–`0x61EFFFFF` |
 | Default seeded files | 64 | 64 |
-| Image end (64 seeds) ARM / RISC-V | `0x100f0e94` / `0x10102298` | `0x100f19ac` / `0x10102de8` |
+| Image end (64 seeds) ARM / RISC-V | `0x100fd968` / `0x10110658` | `0x100fe468` / `0x101111c8` |
 
 The link checks in `unix.ld` / `unix_rv.ld` enforce that the kernel image
 ends below `app_store_base`, that `.rv_sup_xip` fits before the app store,
