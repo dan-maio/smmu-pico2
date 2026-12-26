@@ -85,6 +85,8 @@ The default `APPS=all` seeds 64 files (Section 7.7):
   `myl2`, `prov`, `cons`, `m`, `alt1`, `alt2` for both ISAs.
 Use `--apps` to seed a smaller set, or `--app FILE` to add your own app or
 library (`tests/rp2350-unix-mixt/`, `docs/new_app.md`).
+Every test suite and test app, what it does and how to run it (native, guest,
+host): `docs/test_apps.md`.
 
 **Tested on the board:** all four images (`pico2` ARM/RISC-V and
 `weact-rp2350` ARM/RISC-V) build, flash and boot on a WeAct RP2350B
