@@ -68,8 +68,8 @@ on demand, 7 = refuse the rest. `malloc`/`new`, `atexit`, static guards
 the µOS++ API through a fault gate (µOS++ code in `__uos_gated_*`, not
 executable for the app; `tlb_port_user_call`); `scheduler::lock` from user
 mode keeps a flag only; timers refused. Not yet: guests, C++ exceptions, the
-µOS++ API on RISC-V. On the WeAct (26 December 2026, with these): ARM 179 /
-0 (`exec -u uosapi` skipped: not on its SD card), RISC-V 180 / 0.
+µOS++ API on RISC-V. On the WeAct (26 December 2026, with these, `uosapi`
+in the image via EXTRA_APPS): ARM 181 / 0, RISC-V 180 / 0.
 
 - Whatever the OS does for such an app (system call, emulated access) must
   check the app's pointers first: it runs with the OS's rights.
