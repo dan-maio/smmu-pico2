@@ -652,12 +652,28 @@ How it works (`tests/rp2350-unix-lite/user_mode.hpp`, the same code as in
 - **Pointers:** the OS checks each pointer it is given against the app's own memory, so an
   app cannot make the OS read or write for it what it may not touch itself.
 
-This is the first stage. Not in it yet:
+`malloc`, `calloc`, `realloc`, `free`, `new`, `delete`, `atexit` and C++ static guards
+work in user mode: each is a small stub in flash, which goes through the gate when the code
+runs without privilege (ARM `CONTROL.nPRIV`, RISC-V `tp`) and straight to the OS's function
+otherwise, so the cached code of an app serves both. The OS checks the pointers they get
+(the block to free, the guard word, the strings of a failed `assert`). When the heap grows,
+the new block becomes one more of the app's regions (at most 5 in all: stack, globals and
+heap, cached globals, library window, grown heap blocks); `atexit` functions run in user
+mode.
+
+A second thread (`sys_thread_create`) runs in user mode too. It has its own state and OS
+stack, and its own stack in the app's heap, so it needs no region of its own. Both threads
+see the same regions: when one grows the heap, the other gets the new region at its next
+switch; on ARM a fault on it in the meantime loads the MPU again and runs the instruction
+again (`tlb_port_user_access`). An overflow of the second thread's stack runs into the app's
+own memory below it (other heap blocks, the main stack) before it faults: only the app's
+memory is damaged.
+
+Not in it yet:
 
 - guests, on either root;
-- a second thread (`sys_thread_create` returns -1);
-- `malloc`, `new`, `atexit`, C++ exceptions and the µOS++ API: they are direct calls into
-  the OS, which end an app in user mode;
+- C++ exceptions and the µOS++ API: they are direct calls into the OS, which end an app in
+  user mode;
 - on the RISC-V root a stack overflow of an app in user mode is seen when it touches the 32 bytes below its
   stack; a jump past them may land in another block of the same app;
 - on the ARM root a deliberate attack is not fully excluded: a switch saves up to 100 bytes below the

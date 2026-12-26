@@ -457,8 +457,10 @@ PSRAM only), `FK_LIBSHARE` (global fixed-VA).
   when `huge-arm.elf` is on the card.
 - **User mode, first stage** (both roots, `exec -u` or `UNIX_NEEDS_USER`): a
   native app without privilege reaches only the flash, its own blocks and the
-  window; 28 checks in each root's self-test (`docs/TLB-SMMU-MIXT.md`, 6.4).
-  Not yet: guests, a second thread, `malloc` / `new`, the µOS++ API.
+  window (`docs/TLB-SMMU-MIXT.md`, 6.4); `malloc` / `new`, `atexit` and a
+  second thread work in it; the RISC-V stack guard catches an overflow at
+  once. WeAct `--all` with these (26 December 2026): ARM 179 / 0, RISC-V
+  180 / 0. Not yet: guests, C++ exceptions, the µOS++ API.
 
 # 4. How it works: one app from SD card to exit
 

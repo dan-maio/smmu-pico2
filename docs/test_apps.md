@@ -95,7 +95,7 @@ Each exists as `-arm` and `-riscv` unless said otherwise.
 |---|---|---|---|---|
 | `calc` | ARM | sums floats over 16 pages of an 8 MB array on the FPU, writes `/CALC.LOG` | `exec calc-arm.elf` | 0x300 + ASID |
 | `oper` | both | C++ templates for `int` and `float`: hard float on ARM, soft float on RISC-V | `exec oper-riscv.elf` | 0 |
-| `guard` | both | misbehaves on purpose: the fault must end only the app (`guard/README.md`) | `exec guard-arm.elf wild\|bus\|ill\|over\|tover\|tfault\|spin\|tspin\|sleep`; `atomic`, `mem` return 0; user mode: `exec -u guard-arm.elf poke ADDR` | -11 (a guest -99), `kill -9` |
+| `guard` | both | misbehaves on purpose: the fault must end only the app (`guard/README.md`) | `exec guard-arm.elf wild\|bus\|ill\|over\|tover\|tfault\|spin\|tspin\|sleep`; `atomic`, `thread`, `mem`, `heap` return 0; user mode: `exec -u guard-arm.elf poke ADDR` | -11 (a guest -99), `kill -9` |
 | `files` | both | descriptors, `read`/`write`/`lseek`, append, `unlink`, `pipe`, `errno`, `madvise` | `exec files-arm.elf`; filters: `gen N`, `upper`, `sum` (`files/README.md`) | failed checks |
 | `tpc` | both | two threads, a mailbox in VMEM, `sys_atomic_add` | `exec tpc-arm.elf` on its own root (a guest runs the main thread only) | 0 |
 | `tsnd`, `trcv` | both | sender and receiver through two mailboxes in the shared memory `tpcs` | `spawn tsnd-arm.elf trcv-riscv.elf` (any pair), then `shm rm tpcs` | PING/PONG done |

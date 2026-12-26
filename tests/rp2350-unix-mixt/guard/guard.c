@@ -4,6 +4,9 @@
  * unusual but legal accesses work:
  *
  *   atomic   two threads add to a global with sys_atomic_add
+ *   thread   as atomic, but the second thread must start (exit 2 if not)
+ *   heap     malloc, calloc, realloc (the heap grows), free; an atexit
+ *            function writes GUARD.AX
  *   mem      byte, halfword and misaligned accesses in the 256 MB window,
  *            in the globals (PSRAM or SRAM) and on the stack
  *   wild     writes to an address of the window it never mapped
@@ -110,6 +113,36 @@ deeper (uint32_t n)
   return deeper (n + 1u) + a[n & 15u];
 }
 
+static void
+at_exit (void)
+{
+  sys_write_file ("GUARD.AX", "atexit", 6u);
+}
+
+/* The OS's heap functions; 0: all went well. */
+static int
+heap (void)
+{
+  int   bad = 0;
+  char* a   = malloc (100u);
+  char* b   = calloc (10u, 100u);
+  bad += a == 0 || b == 0 || b[999] != 0;
+  if (a)
+    memset (a, 1, 100u);
+  a = realloc (a, 5000u);
+  bad += a == 0 || a[99] != 1;
+  char* c = malloc (64u * 1024u); /* more than the first heap region */
+  bad += c == 0;
+  if (c)
+    c[0] = c[65535] = 2;
+  free (a);
+  free (b);
+  free (c);
+  bad += atexit (at_exit) != 0;
+  printf ("guard: heap %s\n", bad ? "FAILED" : "ok");
+  return bad;
+}
+
 static int
 over (void* arg)
 {
@@ -212,9 +245,11 @@ main (int argc, char** argv)
   const char* how = argc > 1 ? argv[1] : "";
   if (argc > 2)
     return trespass (how, (volatile uint32_t*)(uintptr_t)hex (argv[2]));
-  if (strcmp (how, "atomic") == 0)
+  if (strcmp (how, "atomic") == 0 || strcmp (how, "thread") == 0)
     {
       const int t = sys_thread_create (adder, 0);
+      if (t < 0 && how[0] == 't')
+        return 2;
       adder (0);
       if (t >= 0)
         sys_thread_join (t);
@@ -224,6 +259,8 @@ main (int argc, char** argv)
     }
   if (strcmp (how, "mem") == 0)
     return mem ();
+  if (strcmp (how, "heap") == 0)
+    return heap ();
   if (strcmp (how, "wild") == 0)
     bad_write (0);
   else if (strcmp (how, "bus") == 0)
@@ -262,6 +299,6 @@ main (int argc, char** argv)
   else if (strcmp (how, "sleep") == 0)
     for (;;)
       usleep (1000000u);
-  printf ("usage: guard atomic|mem|wild|bus|ill|over|tover|tfault|spin|tspin|sleep\n");
+  printf ("usage: guard atomic|thread|mem|heap|wild|bus|ill|over|tover|tfault|spin|tspin|sleep\n");
   return 100;
 }

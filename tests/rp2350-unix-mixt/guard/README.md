@@ -12,7 +12,9 @@ memory back and go on.
 | Argument | What it does | Expected |
 |---|---|---|
 | `atomic` | two threads count in a global with `sys_atomic_add` | exit 0 |
+| `thread` | as `atomic`, but the second thread must start | exit 0; 2 if it could not |
 | `mem` | bytes, halfwords and misaligned words in the window, the globals and the stack | exit 0 |
+| `heap` | `malloc`, `calloc`, `realloc` (the heap grows), `free`; an `atexit` function writes `GUARD.AX` | exit 0 |
 | `wild` | writes to an address of the window it never mapped | exit -11, a guest -99 |
 | `bus` | reads an address with nothing behind it | the same |
 | `ill` | runs an illegal instruction | the same |

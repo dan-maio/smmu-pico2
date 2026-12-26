@@ -63,8 +63,10 @@ GPIO16-19 (12 MHz by default); UART0 GPIO0/1. Details:
 without privilege; the same code as in `cortex-m33-pico2` (`user_mode.hpp`).
 ARM: `CONTROL.nPRIV`, MPU regions 2-7, `svc`. RISC-V: U-mode, `ecall`; PMP
 entry 0 = the window, 1 = the flash, 2-6 = pieces of the app's blocks loaded
-on demand, 7 = refuse the rest. Not yet: guests, a second thread,
-`malloc`/`new`, C++ exceptions, the µOS++ API.
+on demand, 7 = refuse the rest. `malloc`/`new`, `atexit`, static guards
+(`user_gated`) and a second thread (`user_thread_prepare`) work in it. Not
+yet: guests, C++ exceptions, the µOS++ API. On the WeAct (26 December 2026,
+with these): ARM 179 / 0, RISC-V 180 / 0.
 
 - Whatever the OS does for such an app (system call, emulated access) must
   check the app's pointers first: it runs with the OS's rights.
