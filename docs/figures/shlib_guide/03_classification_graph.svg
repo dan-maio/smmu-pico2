@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="440" viewBox="0 0 920 440">
+<defs>
+  <marker id="arr" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9 z" fill="#3B556E"/></marker>
+  <marker id="arr-teal" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9 z" fill="#0E7C86"/></marker>
+  <marker id="arr-amber" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9 z" fill="#B45309"/></marker>
+  <marker id="arr-purple" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9 z" fill="#6A4C93"/></marker>
+  <marker id="arr-green" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9 z" fill="#2E7D32"/></marker>
+  <marker id="arr-red" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9 z" fill="#B03A3A"/></marker>
+</defs>
+<rect width="920" height="440" fill="#FFFFFF"/>
+<text x="460.0" y="26.0" font-family="Noto Sans, DejaVu Sans, Helvetica, Arial, sans-serif" font-size="14" text-anchor="middle" font-weight="bold" fill="#12263A">Step 2: Library Classification Without PSRAM (App-Linked vs. Single-Copy Global)</text>
+<text x="460.0" y="44.0" font-family="Noto Sans, DejaVu Sans, Helvetica, Arial, sans-serif" font-size="10.1" text-anchor="middle" font-weight="normal" fill="#5A6B7B">With no PSRAM library windows (PICO2_NO_PSRAM=1), unmarked libraries link with the app; .unix_share becomes FK_LIBSHARE</text>
+<rect x="24.0" y="66.0" width="424.0" height="268.0" rx="6" fill="#FDF3E3" stroke="#B45309" stroke-width="1.5"/>
+<path d="M 30.0,66.0 H 442.0 Q 448.0,66.0 448.0,72.0 V 96.0 H 24.0 V 72.0 Q 24.0,66.0 30.0,66.0 Z" fill="#B45309"/>
+<text x="236.0" y="85.0" font-family="Noto Sans, DejaVu Sans, Helvetica, Arial, sans-serif" font-size="10.8" text-anchor="middle" font-weight="bold" fill="#FFFFFF">1. Linked With the App (Inside FK_APP Extent)</text>
+<rect x="40.0" y="108.0" width="186.0" height="134.0" rx="5" fill="#FFFFFF" stroke="#B45309" stroke-width="1.4"/>
+<text x="133.0" y="126.0" font-family="Noto Sans, DejaVu Sans, Helvetica, Arial, sans-serif" font-size="9.6" text-anchor="middle" font-weight="bold" fill="#B45309">App-Callback Libs</text>
+<rect x="56.0" y="136.0" width="154.0" height="34.0" rx="4" fill="#E6F4E6" stroke="#2E7D32" stroke-width="1.4"/>
+<text x="133.0" y="157.0" font-family="Noto Sans, DejaVu Sans, Helvetica, Arial, sans-serif" font-size="9.0" text-anchor="middle" font-weight="bold" fill="#12263A">cb-arm.elf (app_cb)</text>
+<rect x="56.0" y="194.0" width="154.0" height="36.0" rx="4" fill="#FDF3E3" stroke="#B45309" stroke-width="1.4"/>
+<text x="133.0" y="216.0" font-family="Noto Sans, DejaVu Sans, Helvetica, Arial, sans-serif" font-size="8.8" text-anchor="middle" font-weight="bold" fill="#12263A">cbk-arm.lib (imports app)</text>
+<line x1="108.0" y1="170.0" x2="108.0" y2="192.0" stroke="#2E7D32" stroke-width="1.4" marker-end="url(#arr-green)"/>
+<line x1="158.0" y1="194.0" x2="158.0" y2="172.0" stroke="#B45309" stroke-width="1.4" marker-end="url(#arr-amber)"/>
+<rect x="242.0" y="108.0" width="190.0" height="134.0" rx="5" fill="#FFFFFF" stroke="#2F6690" stroke-width="1.4"/>
+<text x="337.0" y="126.0" font-family="Noto Sans, DejaVu Sans, Helvetica, Arial, sans-serif" font-size="9.6" text-anchor="middle" font-weight="bold" fill="#2F6690">Unmarked Libs (No PSRAM)</text>
+<rect x="258.0" y="136.0" width="158.0" height="34.0" rx="4" fill="#E6F4E6" stroke="#2E7D32" stroke-width="1.4"/>
+<text x="337.0" y="157.0" font-family="Noto Sans, DejaVu Sans, Helvetica, Arial, sans-serif" font-size="9.0" text-anchor="middle" font-weight="bold" fill="#12263A">sa-arm.elf / bigcpp</text>
+<rect x="258.0" y="194.0" width="158.0" height="36.0" rx="4" fill="#E8F1FA" stroke="#2F6690" stroke-width="1.4"/>
+<text x="337.0" y="216.0" font-family="Noto Sans, DejaVu Sans, Helvetica, Arial, sans-serif" font-size="8.6" text-anchor="middle" font-weight="bold" fill="#12263A">shp, shq, bcsha/lz/math</text>
+<line x1="337.0" y1="170.0" x2="337.0" y2="192.0" stroke="#2F6690" stroke-width="1.4" marker-end="url(#arr)"/>
+<rect x="40.0" y="254.0" width="392.0" height="68.0" rx="4" fill="#FFFFFF" stroke="#CBD6E2" stroke-width="1.4"/>
+<text x="236.0" y="279.2" font-family="Noto Sans, DejaVu Sans, Helvetica, Arial, sans-serif" font-size="8.8" text-anchor="middle" font-weight="normal" fill="#12263A">No PSRAM 64 KB library windows exist -&gt; FK_LIBUNIT is NOT used!</text>
+<text x="236.0" y="291.1" font-family="Noto Sans, DejaVu Sans, Helvetica, Arial, sans-serif" font-size="8.8" text-anchor="middle" font-weight="normal" fill="#12263A">cache_build() forces !unit_share[u] libraries into s.shared[q] = false:</text>
+<text x="236.0" y="303.0" font-family="Noto Sans, DejaVu Sans, Helvetica, Arial, sans-serif" font-size="8.8" text-anchor="middle" font-weight="normal" fill="#12263A">Code streams into FK_APP; globals live in 24 KB SRAM Cache Globals (0 traps!).</text>
+<rect x="472.0" y="66.0" width="424.0" height="268.0" rx="6" fill="#E4F4F5" stroke="#0E7C86" stroke-width="1.5"/>
+<path d="M 478.0,66.0 H 890.0 Q 896.0,66.0 896.0,72.0 V 96.0 H 472.0 V 72.0 Q 472.0,66.0 478.0,66.0 Z" fill="#0E7C86"/>
+<text x="684.0" y="85.0" font-family="Noto Sans, DejaVu Sans, Helvetica, Arial, sans-serif" font-size="10.8" text-anchor="middle" font-weight="bold" fill="#FFFFFF">2. Single-Copy Global Shared Unit (FK_LIBSHARE)</text>
+<rect x="494.0" y="112.0" width="108.0" height="34.0" rx="5" fill="#E6F4E6" stroke="#2E7D32" stroke-width="1.4"/>
+<text x="548.0" y="133.0" font-family="Noto Sans, DejaVu Sans, Helvetica, Arial, sans-serif" font-size="9.5" text-anchor="middle" font-weight="bold" fill="#12263A">cb-arm.elf</text>
+<rect x="630.0" y="112.0" width="108.0" height="34.0" rx="5" fill="#E6F4E6" stroke="#2E7D32" stroke-width="1.4"/>
+<text x="684.0" y="133.0" font-family="Noto Sans, DejaVu Sans, Helvetica, Arial, sans-serif" font-size="9.5" text-anchor="middle" font-weight="bold" fill="#12263A">shx-arm.elf</text>
+<rect x="766.0" y="112.0" width="108.0" height="34.0" rx="5" fill="#E6F4E6" stroke="#2E7D32" stroke-width="1.4"/>
+<text x="820.0" y="133.0" font-family="Noto Sans, DejaVu Sans, Helvetica, Arial, sans-serif" font-size="9.5" text-anchor="middle" font-weight="bold" fill="#12263A">sb-arm.elf</text>
+<rect x="526.0" y="174.0" width="316.0" height="62.0" rx="6" fill="#FFFFFF" stroke="#0E7C86" stroke-width="1.8"/>
+<text x="684.0" y="195.7" font-family="Noto Sans, DejaVu Sans, Helvetica, Arial, sans-serif" font-size="9.2" text-anchor="middle" font-weight="bold" fill="#12263A">shc-arm.lib  /  cppsh-arm.lib  [ .unix_share ]</text>
+<text x="684.0" y="208.2" font-family="Noto Sans, DejaVu Sans, Helvetica, Arial, sans-serif" font-size="9.2" text-anchor="middle" font-weight="normal" fill="#12263A">THE ONLY single-copy multi-app unit without PSRAM!</text>
+<text x="684.0" y="220.7" font-family="Noto Sans, DejaVu Sans, Helvetica, Arial, sans-serif" font-size="9.2" text-anchor="middle" font-weight="normal" fill="#12263A">1 Flash copy globally | Fixed VA 0x61B01000+ (4 MB window)</text>
+<line x1="548.0" y1="146.0" x2="610.0" y2="172.0" stroke="#0E7C86" stroke-width="1.6" marker-end="url(#arr-teal)"/>
+<line x1="684.0" y1="146.0" x2="684.0" y2="172.0" stroke="#0E7C86" stroke-width="1.6" marker-end="url(#arr-teal)"/>
+<line x1="820.0" y1="146.0" x2="758.0" y2="172.0" stroke="#0E7C86" stroke-width="1.6" marker-end="url(#arr-teal)"/>
+<rect x="494.0" y="250.0" width="380.0" height="72.0" rx="4" fill="#FFFFFF" stroke="#CBD6E2" stroke-width="1.4"/>
+<text x="684.0" y="277.0" font-family="Noto Sans, DejaVu Sans, Helvetica, Arial, sans-serif" font-size="8.9" text-anchor="middle" font-weight="bold" fill="#12263A">Requirements for FK_LIBSHARE (checked automatically by lib_scan):</text>
+<text x="684.0" y="289.1" font-family="Noto Sans, DejaVu Sans, Helvetica, Arial, sans-serif" font-size="8.9" text-anchor="middle" font-weight="normal" fill="#12263A">1. Every member of the unit (or cycle) carries .unix_share</text>
+<text x="684.0" y="301.2" font-family="Noto Sans, DejaVu Sans, Helvetica, Arial, sans-serif" font-size="8.9" text-anchor="middle" font-weight="normal" fill="#12263A">2. Zero imports from any app   3. All imported units are also .unix_share</text>
+<rect x="24.0" y="352.0" width="872.0" height="70.0" rx="6" fill="#F6F9FB" stroke="#CBD6E2" stroke-width="1.2"/>
+<text x="460.0" y="372.0" font-family="Noto Sans, DejaVu Sans, Helvetica, Arial, sans-serif" font-size="11" text-anchor="middle" font-weight="bold" fill="#12263A">Why This Matters on 4 MB Pico 2 &amp; 16 MB WeAct</text>
+<text x="460.0" y="396.5" font-family="Noto Sans, DejaVu Sans, Helvetica, Arial, sans-serif" font-size="9.4" text-anchor="middle" font-weight="normal" fill="#12263A">• Unmarked libraries (shp, shq, bigcpp libs) run at full SRAM speed with zero Soft-MMU traps (globals in 24 KB SRAM cache region).</text>
+<text x="460.0" y="410.1" font-family="Noto Sans, DejaVu Sans, Helvetica, Arial, sans-serif" font-size="9.4" text-anchor="middle" font-weight="normal" fill="#12263A">• Marked .unix_share libraries (shc, cppsh) save Flash space in Pico 2's 1 MB store by keeping ONE code copy shared across all apps.</text>
+</svg>
