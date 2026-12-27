@@ -26,8 +26,10 @@ Isolated app fixtures let loader, runtime, MMU/swap and SMP features be tested w
 
 ## How to use it
 
-Build with `make -C tests/rp2350-unix-mixt/cppeh` (ARM only) and run `exec
-cppeh-arm.elf` (the boot self-test's cppeh check is in the PSRAM build only). If unwind
+Build with `make -C tests/rp2350-unix-mixt/cppeh` and run `exec
+cppeh-arm.elf` or `exec cppeh-riscv.elf` (native on its own root, a guest on the
+other; `exec -u` runs a guest in user mode; the boot self-test runs them as guests in
+user mode when they are seeded, as `brd.sh pico2` does). If unwind
 registration changes, keep `app_elf_eh.ld`, `docs/cpp_apps_design.md` and the
 guest runtime exports consistent. Build with the exception flags in the Makefile, run on both roots and as guest where supported, and keep unwind registration and runtime exports aligned with `docs/cpp_apps_design.md`.
 
