@@ -41,7 +41,7 @@ whose apps are not on the card is skipped (`skip` counts it):
 | RISC-V (`--root riscv`) | guest: Core 1, under `arm_sup` | native |
 
 It is always the same shell command: `exec`, and the OS picks the way. A guest has one
-thread (a second `sys_thread_create` returns -1), no stack overflow check and no user mode.
+thread (a second `sys_thread_create` returns -1) and no user mode; its stack is checked (overflow: -99).
 
 **Shell commands** (in `./shell.sh`, or `./shell.sh --mux` for one window per app):
 
