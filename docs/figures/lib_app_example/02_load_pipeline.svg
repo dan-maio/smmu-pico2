@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="980" height="650" viewBox="0 0 980 650">
+<defs>
+  <marker id="arr" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9 z" fill="#3B556E"/></marker>
+  <marker id="arr-teal" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9 z" fill="#0E7C86"/></marker>
+  <marker id="arr-amber" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9 z" fill="#B45309"/></marker>
+  <marker id="arr-green" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9 z" fill="#2E7D32"/></marker>
+</defs>
+<rect width="980" height="650" fill="#FFFFFF"/>
+<text x="490.0" y="26.0" font-family="Noto Sans, DejaVu Sans, Helvetica, Arial, sans-serif" font-size="14" text-anchor="middle" font-weight="bold" fill="#12263A">First exec of pc-prov-cons-arm.elf: from symbols to running code</text>
+<text x="490.0" y="44.0" font-family="Noto Sans, DejaVu Sans, Helvetica, Arial, sans-serif" font-size="9.8" text-anchor="middle" font-weight="normal" fill="#5A6B7B">No manifest, no DT_NEEDED, no PIE/GOT/PLT: exec finds .lib files by undefined symbols and scl::reloc streams one group</text>
+<rect x="26.0" y="66.0" width="548.0" height="62.0" rx="5" fill="#F6F9FB" stroke="#CBD6E2" stroke-width="1.2"/>
+<text x="38.0" y="83.0" font-family="Noto Sans, DejaVu Sans, Helvetica, Arial, sans-serif" font-size="9.3" text-anchor="start" font-weight="bold" fill="#12263A">1  Open app + CRC32</text>
+<text x="38.0" y="101.0" font-family="Noto Sans, DejaVu Sans, Helvetica, Arial, sans-serif" font-size="7.8" text-anchor="start" font-weight="normal" fill="#5A6B7B">FAT32 file -&gt; fat_byte_source; e_machine 40 (ARM) / 243 (RISC-V); no .unix_needs -&gt; de</text>
+<text x="38.0" y="115.0" font-family="Noto Sans, DejaVu Sans, Helvetica, Arial, sans-serif" font-size="7.8" text-anchor="start" font-weight="normal" fill="#5A6B7B">faults 8 KB stack, 4 KB heap.</text>
+<line x1="300.0" y1="129.0" x2="300.0" y2="135.0" stroke="#3B556E" stroke-width="1.3" marker-end="url(#arr)"/>
+<rect x="26.0" y="136.0" width="548.0" height="62.0" rx="5" fill="#F6F9FB" stroke="#CBD6E2" stroke-width="1.2"/>
+<text x="38.0" y="153.0" font-family="Noto Sans, DejaVu Sans, Helvetica, Arial, sans-serif" font-size="9.3" text-anchor="start" font-weight="bold" fill="#12263A">2  cache_lookup: miss</text>
+<text x="38.0" y="171.0" font-family="Noto Sans, DejaVu Sans, Helvetica, Arial, sans-serif" font-size="7.8" text-anchor="start" font-weight="normal" fill="#5A6B7B">No FK_APP entry matches name, size, CRC32, build_id and -l key. (A later exec hits her</text>
+<text x="38.0" y="185.0" font-family="Noto Sans, DejaVu Sans, Helvetica, Arial, sans-serif" font-size="7.8" text-anchor="start" font-weight="normal" fill="#5A6B7B">e and skips steps 3-8.)</text>
+<line x1="300.0" y1="199.0" x2="300.0" y2="205.0" stroke="#3B556E" stroke-width="1.3" marker-end="url(#arr)"/>
+<rect x="26.0" y="206.0" width="548.0" height="62.0" rx="5" fill="#F6F9FB" stroke="#CBD6E2" stroke-width="1.2"/>
+<text x="38.0" y="223.0" font-family="Noto Sans, DejaVu Sans, Helvetica, Arial, sans-serif" font-size="9.3" text-anchor="start" font-weight="bold" fill="#12263A">3  lib_scan: app imports</text>
+<text x="38.0" y="241.0" font-family="Noto Sans, DejaVu Sans, Helvetica, Arial, sans-serif" font-size="7.8" text-anchor="start" font-weight="normal" fill="#5A6B7B">Undefined app symbols not supplied by the OS: cons_call. Root *-arm.lib files are read</text>
+<text x="38.0" y="255.0" font-family="Noto Sans, DejaVu Sans, Helvetica, Arial, sans-serif" font-size="7.8" text-anchor="start" font-weight="normal" fill="#5A6B7B"> for symbol hashes only.</text>
+<line x1="300.0" y1="269.0" x2="300.0" y2="275.0" stroke="#3B556E" stroke-width="1.3" marker-end="url(#arr)"/>
+<rect x="26.0" y="276.0" width="548.0" height="62.0" rx="5" fill="#E4F4F5" stroke="#0E7C86" stroke-width="1.2"/>
+<text x="38.0" y="293.0" font-family="Noto Sans, DejaVu Sans, Helvetica, Arial, sans-serif" font-size="9.3" text-anchor="start" font-weight="bold" fill="#0E7C86">4  closure: cons -&gt; prov</text>
+<text x="38.0" y="311.0" font-family="Noto Sans, DejaVu Sans, Helvetica, Arial, sans-serif" font-size="7.8" text-anchor="start" font-weight="normal" fill="#5A6B7B">cons-arm.lib exports cons_call -&gt; copied as FK_LIBFILE; its import prov_value -&gt; prov-</text>
+<text x="38.0" y="325.0" font-family="Noto Sans, DejaVu Sans, Helvetica, Arial, sans-serif" font-size="7.8" text-anchor="start" font-weight="normal" fill="#5A6B7B">arm.lib copied as FK_LIBFILE.</text>
+<line x1="300.0" y1="339.0" x2="300.0" y2="345.0" stroke="#3B556E" stroke-width="1.3" marker-end="url(#arr)"/>
+<rect x="26.0" y="346.0" width="548.0" height="62.0" rx="5" fill="#F6F9FB" stroke="#CBD6E2" stroke-width="1.2"/>
+<text x="38.0" y="363.0" font-family="Noto Sans, DejaVu Sans, Helvetica, Arial, sans-serif" font-size="9.3" text-anchor="start" font-weight="bold" fill="#12263A">5  classify (no PSRAM)</text>
+<text x="38.0" y="381.0" font-family="Noto Sans, DejaVu Sans, Helvetica, Arial, sans-serif" font-size="7.8" text-anchor="start" font-weight="normal" fill="#5A6B7B">cons imports prov; neither imports the app; neither has .unix_share. Rule: both are li</text>
+<text x="38.0" y="395.0" font-family="Noto Sans, DejaVu Sans, Helvetica, Arial, sans-serif" font-size="7.8" text-anchor="start" font-weight="normal" fill="#5A6B7B">nked WITH the app (no FK_LIBSHARE).</text>
+<line x1="300.0" y1="409.0" x2="300.0" y2="415.0" stroke="#3B556E" stroke-width="1.3" marker-end="url(#arr)"/>
+<rect x="26.0" y="416.0" width="548.0" height="62.0" rx="5" fill="#E4F4F5" stroke="#0E7C86" stroke-width="1.2"/>
+<text x="38.0" y="433.0" font-family="Noto Sans, DejaVu Sans, Helvetica, Arial, sans-serif" font-size="9.3" text-anchor="start" font-weight="bold" fill="#0E7C86">6  measure_split_set_no_init</text>
+<text x="38.0" y="451.0" font-family="Noto Sans, DejaVu Sans, Helvetica, Arial, sans-serif" font-size="7.8" text-anchor="start" font-weight="normal" fill="#5A6B7B">scl::reloc measures cons, prov, app (.text/.rodata/.data/.bss, exidx) without a RAM co</text>
+<text x="38.0" y="465.0" font-family="Noto Sans, DejaVu Sans, Helvetica, Arial, sans-serif" font-size="7.8" text-anchor="start" font-weight="normal" fill="#5A6B7B">py. Allocate SRAM globals + flash extent.</text>
+<line x1="300.0" y1="479.0" x2="300.0" y2="485.0" stroke="#3B556E" stroke-width="1.3" marker-end="url(#arr)"/>
+<rect x="26.0" y="486.0" width="548.0" height="62.0" rx="5" fill="#E4F4F5" stroke="#0E7C86" stroke-width="1.2"/>
+<text x="38.0" y="503.0" font-family="Noto Sans, DejaVu Sans, Helvetica, Arial, sans-serif" font-size="9.3" text-anchor="start" font-weight="bold" fill="#0E7C86">7  load_split_set_stream_no_init</text>
+<text x="38.0" y="521.0" font-family="Noto Sans, DejaVu Sans, Helvetica, Arial, sans-serif" font-size="7.8" text-anchor="start" font-weight="normal" fill="#5A6B7B">Resolve symbols (OS first: printf/__unix_sys; group: cons_call/prov_value), apply relo</text>
+<text x="38.0" y="535.0" font-family="Noto Sans, DejaVu Sans, Helvetica, Arial, sans-serif" font-size="7.8" text-anchor="start" font-weight="normal" fill="#5A6B7B">cations, stream code XIP, make data image.</text>
+<line x1="300.0" y1="549.0" x2="300.0" y2="555.0" stroke="#3B556E" stroke-width="1.3" marker-end="url(#arr)"/>
+<rect x="26.0" y="556.0" width="548.0" height="62.0" rx="5" fill="#E8F1FA" stroke="#2F6690" stroke-width="1.2"/>
+<text x="38.0" y="573.0" font-family="Noto Sans, DejaVu Sans, Helvetica, Arial, sans-serif" font-size="9.3" text-anchor="start" font-weight="bold" fill="#12263A">8  commit + launch</text>
+<text x="38.0" y="591.0" font-family="Noto Sans, DejaVu Sans, Helvetica, Arial, sans-serif" font-size="7.8" text-anchor="start" font-weight="normal" fill="#5A6B7B">Write flash_obj_hdr + swap directory copy. cache_setup() fills lib_hdr_t, patches __un</text>
+<text x="38.0" y="605.0" font-family="Noto Sans, DejaVu Sans, Helvetica, Arial, sans-serif" font-size="7.8" text-anchor="start" font-weight="normal" fill="#5A6B7B">ix_sys; app_entry -&gt; main -&gt; PASS.</text>
+<rect x="594.0" y="66.0" width="360.0" height="558.0" rx="7" fill="#F6F9FB" stroke="#CBD6E2" stroke-width="1.2"/>
+<text x="774.0" y="86.0" font-family="Noto Sans, DejaVu Sans, Helvetica, Arial, sans-serif" font-size="9.8" text-anchor="middle" font-weight="bold" fill="#12263A">Pico 2 flash app store @ 0x10300000 (1 MB)</text>
+<text x="774.0" y="101.0" font-family="Noto Sans, DejaVu Sans, Helvetica, Arial, sans-serif" font-size="7.4" text-anchor="middle" font-weight="normal" fill="#5A6B7B" font-style="italic">illustrative offsets after an empty store (first-fit from 0x10308000)</text>
+<rect x="608.0" y="112.0" width="332.0" height="50.0" rx="4" fill="#F2F4F7" stroke="#7B8A99" stroke-width="1.1"/>
+<text x="774.0" y="130.0" font-family="Noto Sans, DejaVu Sans, Helvetica, Arial, sans-serif" font-size="8.8" text-anchor="middle" font-weight="bold" fill="#12263A">2 x 16 KB directory copies</text>
+<text x="774.0" y="145.0" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, monospace" font-size="7.4" text-anchor="middle" font-weight="normal" fill="#5A6B7B">0x10300000 / 0x10304000 : 256 x flash_dir_ent (64 B)</text>
+<rect x="608.0" y="176.0" width="332.0" height="66.0" rx="4" fill="#FCEAEA" stroke="#B03A3A" stroke-width="1.2"/>
+<text x="774.0" y="192.0" font-family="Noto Sans, DejaVu Sans, Helvetica, Arial, sans-serif" font-size="8.8" text-anchor="middle" font-weight="bold" fill="#12263A">FK_LIBFILE  cons-arm.lib  (step 4)</text>
+<text x="774.0" y="207.0" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, monospace" font-size="7.5" text-anchor="middle" font-weight="normal" fill="#5A6B7B">extent 8 KB: sector 0 = flash_obj_hdr</text>
+<text x="774.0" y="220.0" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, monospace" font-size="7.5" text-anchor="middle" font-weight="normal" fill="#5A6B7B">sector 1 = raw 552 B file (CRC kept)</text>
+<rect x="608.0" y="252.0" width="332.0" height="66.0" rx="4" fill="#FCEAEA" stroke="#B03A3A" stroke-width="1.2"/>
+<text x="774.0" y="268.0" font-family="Noto Sans, DejaVu Sans, Helvetica, Arial, sans-serif" font-size="8.8" text-anchor="middle" font-weight="bold" fill="#12263A">FK_LIBFILE  prov-arm.lib  (step 4)</text>
+<text x="774.0" y="283.0" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, monospace" font-size="7.5" text-anchor="middle" font-weight="normal" fill="#5A6B7B">extent 8 KB: sector 0 = flash_obj_hdr</text>
+<text x="774.0" y="296.0" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, monospace" font-size="7.5" text-anchor="middle" font-weight="normal" fill="#5A6B7B">sector 1 = raw 444 B file (CRC kept)</text>
+<rect x="608.0" y="332.0" width="332.0" height="190.0" rx="5" fill="#E4F4F5" stroke="#0E7C86" stroke-width="1.4"/>
+<text x="774.0" y="349.0" font-family="Noto Sans, DejaVu Sans, Helvetica, Arial, sans-serif" font-size="8.9" text-anchor="middle" font-weight="bold" fill="#12263A">FK_APP  pc-prov-cons-arm.elf  (steps 6-8)</text>
+<text x="774.0" y="363.0" font-family="Noto Sans, DejaVu Sans, Helvetica, Arial, sans-serif" font-size="7.4" text-anchor="middle" font-weight="normal" fill="#5A6B7B">ARM: 12 KB extent (3 x 4 KB sectors); RISC-V: 16 KB</text>
+<rect x="620.0" y="376.0" width="308.0" height="42.0" rx="3" fill="#FFFFFF" stroke="#0E7C86" stroke-width="1.0"/>
+<text x="628.0" y="390.0" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, monospace" font-size="7.8" text-anchor="start" font-weight="bold" fill="#12263A">sector 0  +0x0000  flash_obj_hdr</text>
+<text x="628.0" y="403.0" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, monospace" font-size="7.2" text-anchor="start" font-weight="normal" fill="#5A6B7B">magic OBJ1, kind FK_APP(1), isa 40, sizes,</text>
+<text x="628.0" y="414.0" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, monospace" font-size="7.2" text-anchor="start" font-weight="normal" fill="#5A6B7B">libfiles[2], units[0], crc</text>
+<rect x="620.0" y="423.0" width="308.0" height="42.0" rx="3" fill="#FFFFFF" stroke="#0E7C86" stroke-width="1.0"/>
+<text x="628.0" y="437.0" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, monospace" font-size="7.8" text-anchor="start" font-weight="bold" fill="#12263A">sector 1  +0x1000  code + .rodata</text>
+<text x="628.0" y="450.0" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, monospace" font-size="7.2" text-anchor="start" font-weight="normal" fill="#5A6B7B">relocated cons_call + prov_value + app</text>
+<text x="628.0" y="461.0" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, monospace" font-size="7.2" text-anchor="start" font-weight="normal" fill="#5A6B7B">XIP address = 0x10300000+extent+0x1000</text>
+<rect x="620.0" y="470.0" width="308.0" height="42.0" rx="3" fill="#FFFFFF" stroke="#0E7C86" stroke-width="1.0"/>
+<text x="628.0" y="484.0" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, monospace" font-size="7.8" text-anchor="start" font-weight="bold" fill="#12263A">sector 2  +0x2000  initial data image</text>
+<text x="628.0" y="497.0" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, monospace" font-size="7.2" text-anchor="start" font-weight="normal" fill="#5A6B7B">copied to the SRAM globals block at launch</text>
+<text x="628.0" y="508.0" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, monospace" font-size="7.2" text-anchor="start" font-weight="normal" fill="#5A6B7B">contains lib_hdr_t area + app __unix_sys</text>
+<text x="774.0" y="540.0" font-family="Noto Sans, DejaVu Sans, Helvetica, Arial, sans-serif" font-size="7.4" text-anchor="middle" font-weight="normal" fill="#5A6B7B" font-style="italic">free extents above; scratch = last sector 0x103FF000</text>
+<text x="774.0" y="560.0" font-family="Noto Sans, DejaVu Sans, Helvetica, Arial, sans-serif" font-size="8.0" text-anchor="middle" font-weight="bold" fill="#12263A">No FK_LIBUNIT and no FK_LIBSHARE entry:</text>
+<text x="774.0" y="575.0" font-family="Noto Sans, DejaVu Sans, Helvetica, Arial, sans-serif" font-size="8.0" text-anchor="middle" font-weight="normal" fill="#12263A">ordinary libraries ride inside this FK_APP extent.</text>
+</svg>

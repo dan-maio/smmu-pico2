@@ -10,6 +10,7 @@ TPL="$DOCS/pdf-style.typ"
 # Figures: docs/figures/*.svg and Graphviz diagrams/*.dot.
 cd "$DOCS" || exit 1
 python3 figures/make-figures.py
+python3 figures/make_lib_app_example_figures.py
 for f in "$ROOT"/diagrams/*.dot; do dot -Tsvg "$f" -o "${f%.dot}.svg"; done
 
 pandoc_doc ()
@@ -22,7 +23,7 @@ pandoc_doc ()
 
 # docs/*.md
 cd "$DOCS" || exit 1
-for doc in ABSTRACT ABSTRACT_explained TLB-SMMU-MIXT new_app cpp_apps_design elf_combinations psram_flash_apps_design libraries dynamic_design big_code_and_data code_organization_and_build test_apps shared_libraries_explained tlb_smmu_monitor_guests; do
+for doc in ABSTRACT ABSTRACT_explained TLB-SMMU-MIXT new_app cpp_apps_design elf_combinations psram_flash_apps_design libraries dynamic_design big_code_and_data code_organization_and_build test_apps shared_libraries_explained lib-app-example tlb_smmu_monitor_guests; do
   pandoc_doc "$doc.md" "$doc.pdf"
 done
 
