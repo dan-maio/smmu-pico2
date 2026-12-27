@@ -41,13 +41,13 @@ whose apps are not on the card is skipped (`skip` counts it):
 | RISC-V (`--root riscv`) | guest: Core 1, under `arm_sup` | native |
 
 It is always the same shell command: `exec`, and the OS picks the way. A guest has one
-thread (a second `sys_thread_create` returns -1) and no user mode; its stack is checked (overflow: -99).
+thread (a second `sys_thread_create` returns -1); its stack is checked (overflow: -99); user mode for a C guest without libraries (TLB-SMMU-MIXT.md 6.4).
 
 **Shell commands** (in `./shell.sh`, or `./shell.sh --mux` for one window per app):
 
 | Command | What it does |
 |---|---|
-| `exec [-u] [-l lib]... app.elf [args]` | starts an app; `-u` user mode (native only), `-l` chooses a library |
+| `exec [-u] [-l lib]... app.elf [args]` | starts an app; `-u` user mode (a guest: C, no libraries), `-l` chooses a library |
 | `exec app.elf args > F.TXT`, `a.elf \| b.elf` | redirection and pipes, also between native and guest apps |
 | `spawn a.elf b.elf ...` | starts several at once |
 | `ps`, `wait`, `kill [-9] name\|pid\|all` | list, wait for the end, stop |
