@@ -177,13 +177,24 @@ rv_psram_amo (uint32_t va, uint32_t f5, uint32_t v)
   return old;
 }
 
-/* User mode (exec -u). PMP entries 5, 6: the app store (its code, 4 + 8 MB
- * at 0x10400000, rv_user_init); 7: nothing else, ahead of the hardwired
+/* User mode (exec -u). PMP entries 5, 6: the app store (its code,
+ * rv_user_init: 4 + 8 MB at 0x10400000, or one entry twice for a store of a
+ * power of two at a multiple of its size); 7: nothing else, ahead of the hardwired
  * 8..10 (ROM, peripherals); 2..4: a small TLB of the pieces of its block and
  * stack, loaded at its faults (an entry is a power of two, a block is not).
  * A call into the supervisor faults and runs in M-mode (the gate), back
  * through rv_user_drop (rv_entry.S). */
-_Static_assert (APP_STORE_BASE == 0x10400000u && APP_STORE_MB == 12u, "rv_user_init's PMP entries 5, 6");
+#define RV_NAPOT(base, mb) (((base) >> 2) | (((mb) << 17) - 1u))
+#if APP_STORE_MB == 12
+_Static_assert (APP_STORE_BASE == 0x10400000u, "rv_user_init's PMP entries 5, 6");
+#define RV_STORE_PMP5 RV_NAPOT (0x10400000u, 4u)
+#define RV_STORE_PMP6 RV_NAPOT (0x10800000u, 8u)
+#else
+_Static_assert ((APP_STORE_MB & (APP_STORE_MB - 1u)) == 0u && APP_STORE_BASE % (APP_STORE_MB << 20) == 0u,
+                "rv_user_init's PMP entries 5, 6");
+#define RV_STORE_PMP5 RV_NAPOT (APP_STORE_BASE, APP_STORE_MB)
+#define RV_STORE_PMP6 RV_STORE_PMP5
+#endif
 extern const unix_api_t g_rv_api;
 extern void     rv_user_ret (void);
 extern void     rv_user_drop (void);
@@ -194,7 +205,7 @@ __attribute__ ((section (".xip_text"), noinline)) static void
 rv_user_init (void)
 {
   __asm__ volatile ("csrw pmpaddr5, %0\n\tcsrw pmpaddr6, %1\n\tcsrw pmpaddr7, %2\n\tcsrs pmpcfg1, %3"
-                    ::"r"(0x0417FFFFu), "r"(0x042FFFFFu), "r"(0x1FFFFFFFu), "r"(0x181D1D00u));
+                    ::"r"(RV_STORE_PMP5), "r"(RV_STORE_PMP6), "r"(0x1FFFFFFFu), "r"(0x181D1D00u));
 }
 
 /* A fault of a task in user mode at va (a fetch: its pc): 1 if handled. */
