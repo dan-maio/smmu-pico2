@@ -721,7 +721,7 @@ is refused). Its supervisor does it, with what fits in its small SRAM:
   (`rv_task_slot_t::user`). Its command line is copied to the top of its stack, as for a
   native app. Everything else ends it with -99, the window's trap works as before.
 - **`arm_sup`:** `CONTROL.nPRIV`; MPU region 0 is the app store, 1 to 3 its blocks.
-- **`rv_sup`:** U-mode; PMP entries 5, 6 are the app store (4 + 8 MB), 7 refuses the rest
+- **`rv_sup`:** U-mode; PMP entries 5, 6 are the app store (WeAct: 4 + 8 MB; Pico 2: its 1 MB, twice), 7 refuses the rest
   (and the hardwired ROM and peripheral entries), 2 to 4 hold the pieces of its blocks it
   touched, loaded at its faults as for a native app.
 - **System calls:** a call of the supervisor's `unix_api_t` (a copy on the app's stack) is an
