@@ -334,6 +334,7 @@ TLB_VRAM_BSS static uint32_t g_kbuf_vram[256u << 10]; /* 1 MB in the lean build 
 
 static fat32_vol_t g_fs;
 static mutex       s_fs_mtx{ "fs" };
+static mutex       s_fd_mtx{ "fd" }; /* the descriptors (app_files.hpp) */
 /* Holds s_fs_mtx: every fat32_* call is made with it (they share a cached
  * FAT sector). */
 struct fs_lock

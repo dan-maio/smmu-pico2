@@ -72,7 +72,7 @@ app's thread; `__cxa_get_globals` (state in `user_t::eh`),
 `__cxa_allocate/free_exception` and `__gnu_Unwind_Find_exidx` (`--wrap`)
 are gated (`EH_GATED`). Not yet: guests, exceptions and the µOS++ API on
 RISC-V. On the WeAct (26 December 2026, with these, `uosapi` and `cppeh` in
-the image via EXTRA_APPS): ARM 191 / 0, RISC-V 190 / 0.
+the image via EXTRA_APPS): ARM 194 / 0, RISC-V 193 / 0.
 
 - Whatever the OS does for such an app (system call, emulated access) must
   check the app's pointers first: it runs with the OS's rights.

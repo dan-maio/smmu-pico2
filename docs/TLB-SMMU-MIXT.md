@@ -601,7 +601,14 @@ bad pointer given to the OS ends **that app**, with a line such as
 The exit code is -11 (0xfffffff5), for a guest -99 (0xffffff9d), after `kill -9` it is -9.
 `kill` asks; an app that has not ended after 10 s is ended by force. `kill -9` does not ask.
 Limits: a fault while the kernel is locked, or in OS code that holds a mutex, still stops
-the system (what the mutex protects may be half changed); an app that runs privileged (all,
+the system (what the mutex protects may be half changed). Except the files' locks: a
+privileged app that gives a file transfer a bad buffer faults in the OS while it holds the
+file system's mutex (`s_fs_mtx`), maybe the descriptors' (`s_fd_mtx`), and for a transfer
+straight to the card the card's own lock (SIO spinlock 30, interrupts masked; the port
+notes which core holds it). The app ends with -11 and gives them back: the file system is
+mounted again (its cached FAT sector dropped), the card is initialised again before its
+next transfer. What the transfer was changing may be half written (a file, lost clusters).
+An app that runs privileged (all,
 unless they ask for user mode, below) can write into the OS's own SRAM, and that is not
 caught. The test app is `tests/rp2350-unix-mixt/guard`.
 
