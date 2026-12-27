@@ -73,9 +73,9 @@ not executable for the app; `tlb_port_user_call`; RISC-V also
 exceptions run in the app's thread; `__cxa_get_globals` (state in
 `user_t::eh`), `__cxa_allocate/free_exception` and the table lookup (ARM
 `__gnu_Unwind_Find_exidx`, RISC-V `_Unwind_Find_FDE`, `--wrap`) are gated
-(`EH_GATED`). Not yet: guests. On the Pico 2 (27 December 2026, with these,
+(`EH_GATED`). Guests too, also with libraries and a growing heap. On the Pico 2 (27 December 2026, with these,
 `uosapi`, `cppeh` and `eh-cppeh-ehx` with its libraries in the image via
-EXTRA_APPS, `brd.sh pico2`): ARM 206 / 0, RISC-V 207 / 0.
+EXTRA_APPS, `brd.sh pico2`): ARM 207 / 0, RISC-V 208 / 0.
 
 - Whatever the OS does for such an app (system call, emulated access) must
   check the app's pointers first: it runs with the OS's rights.
