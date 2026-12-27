@@ -114,7 +114,7 @@ One codebase (`main.cpp`, switched by `ROOT_RV`) builds both ARM and RISC-V root
 Launching a native app with **`exec -u`** (or `UNIX_NEEDS_USER`) enables hardware sandboxing (`user_mode.hpp`):
 
 - **ARM:** `CONTROL.nPRIV = 1` + hardware `PSPLIM` + MPU allowing only app Flash R-X and that process's own SRAM blocks (no execute).
-- **RISC-V:** U-mode + PMP entries `2..6` for process blocks + entry 7 hiding RP2350's hardwired ROM/peripheral entries `8..10`.
+- **RISC-V:** U-mode + PMP entries `2..5` for process blocks + entry 7 hiding RP2350's hardwired ROM/peripheral entries `8..10`.
 - **Dual-stack gate:** Syscalls cross a single verified `svc` / `ecall` in `user_gate`, switching from user stack (`usp`) to kernel stack (`kstack`). Illegal accesses terminate only the offending app.
 
 **Code:** `tests/rp2350-unix-lite/user_mode.hpp` — `user_t`, `user_prepare()`, `user_mpu_load()`, `user_switch_in()`, `user_gate`, `tlb_port_user_access()`.

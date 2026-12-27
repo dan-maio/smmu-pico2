@@ -101,7 +101,7 @@ Each exists as `-arm` and `-riscv` unless said otherwise.
 | `tsnd`, `trcv` | both | sender and receiver through two mailboxes in the shared memory `tpcs` | `spawn tsnd-arm.elf trcv-riscv.elf` (any pair), then `shm rm tpcs` | PING/PONG done |
 | `cppdemo` | ARM | global constructors and destructors, `new`/`delete`, virtual functions | `exec cppdemo-arm.elf` | PASS lines |
 | `cppeh` | ARM | `throw`/`catch`, destructors while unwinding, RTTI, `.ARM.exidx` | `exec cppeh-arm.elf`; user mode: `exec -u cppeh-arm.elf` | 0 |
-| `uosapi` | ARM | the µOS++ API from an app: clocks, mutexes, semaphores, event flags, queues, threads | `exec uosapi-arm.elf`, native only (ARM root); user mode: `exec -u uosapi-arm.elf` (no timer) | 0 |
+| `uosapi` | both | the µOS++ API from an app: clocks, mutexes, semaphores, event flags, queues, threads | `exec uosapi-arm.elf` / `uosapi-riscv.elf`, native only (each on its root); user mode: `exec -u` (no timer) | 0 |
 | `fmap` | both | maps the flash data file `FMAP.DAT`: XIP, read-only and copy-on-write views | after `flash put FMAP.DAT` (the self-test does it): `exec fmap-arm.elf` | 0 |
 | `big` | both | 1000 generated functions and a 16 KB table | `exec big-riscv.elf` | 0 |
 | `bigcpp` | both | a real-sized C++ app: interpreter, 2 MB of records in VMEM, text, numbers; imports `bcsha`, `bclz`, `bcmath` | `exec bigcpp-arm.elf`, or `bench bigcpp-arm.elf 3` | 0 |

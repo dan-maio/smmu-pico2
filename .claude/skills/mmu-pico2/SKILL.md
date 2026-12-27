@@ -62,17 +62,20 @@ GPIO16-19 (12 MHz by default); UART0 GPIO0/1. Details:
 `exec -u app`, or `UNIX_APP_NEEDS (.flags = UNIX_NEEDS_USER)`: a native app
 without privilege; the same code as in `cortex-m33-pico2` (`user_mode.hpp`).
 ARM: `CONTROL.nPRIV`, MPU regions 2-7, `svc`. RISC-V: U-mode, `ecall`; PMP
-entry 0 = the window, 1 = the flash, 2-6 = pieces of the app's blocks loaded
-on demand, 7 = refuse the rest. `malloc`/`new`, `atexit`, static guards
-(`user_gated`) and a second thread (`user_thread_prepare`) work in it; ARM:
-the µOS++ API through a fault gate (µOS++ code in `__uos_gated_*`, not
-executable for the app; `tlb_port_user_call`); `scheduler::lock` from user
-mode keeps a flag only; timers refused. ARM: C++ exceptions run in the
-app's thread; `__cxa_get_globals` (state in `user_t::eh`),
-`__cxa_allocate/free_exception` and `__gnu_Unwind_Find_exidx` (`--wrap`)
-are gated (`EH_GATED`). Not yet: guests, exceptions and the µOS++ API on
-RISC-V. On the WeAct (26 December 2026, with these, `uosapi` and `cppeh` in
-the image via EXTRA_APPS): ARM 194 / 0, RISC-V 193 / 0 (Pico 2 and WeAct).
+(NAPOT only) entry 0 = the window, 1 = shuts µOS++'s code (gated block,
+padded to 128 KB), 2-5 = pieces of the app's blocks loaded on demand, 6 =
+the flash, 7 = refuse the rest. `malloc`/`new`, `atexit`, static guards
+(`user_gated`) and a second thread (`user_thread_prepare`) work in it; both
+roots: the µOS++ API through a fault gate (µOS++ code in `__uos_gated_*`,
+not executable for the app; `tlb_port_user_call`; RISC-V also
+`tlb_port_user_csr` for inline µOS++ CSRs, OS data reads emulated);
+`scheduler::lock` from user mode keeps a flag only; timers refused. C++
+exceptions run in the app's thread; `__cxa_get_globals` (state in
+`user_t::eh`), `__cxa_allocate/free_exception` and the table lookup (ARM
+`__gnu_Unwind_Find_exidx`, RISC-V `_Unwind_Find_FDE`, `--wrap`) are gated
+(`EH_GATED`). Not yet: guests. On the Pico 2 (27 December 2026, with these,
+`uosapi`, `cppeh` and `eh-cppeh-ehx` with its libraries in the image via
+EXTRA_APPS, `brd.sh pico2`): ARM 201 / 0, RISC-V 202 / 0.
 
 - Whatever the OS does for such an app (system call, emulated access) must
   check the app's pointers first: it runs with the OS's rights.
