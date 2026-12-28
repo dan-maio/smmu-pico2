@@ -24,7 +24,7 @@ memory it costs. How to write and build an app step by step is in
 | RISC-V C apps | guests on Core 1 (`rv_sup`) | native |
 | ARM C++ apps (globals, `new`, exceptions, RTTI) | native, runtime in the OS | guests, runtime in `arm_sup` |
 | RISC-V C++ apps (globals, `new`, exceptions, RTTI) | guests, runtime in `rv_sup` (Section 7.3) | native, runtime in the OS (Section 7.3) |
-| Board | Both no-PSRAM profiles (`pico2` 4 MB, `weact-rp2350` 16 MB) use the lean boot (`PICO2_NO_PSRAM=1`): runs a short self-test instead of the full one (`bigcpp`, `exec -l`; with `--all` 173 pass / 0 fail ARM, 173 / 0 RISC-V on the Pico 2), seeds 64 files (76 with `--all`), enters shell. WeAct hardware validation (18 December): `mux.py --test` 19/19 and `test-shell.py` 48/48 on ARM and RISC-V | same lean boot; RISC-V `.data.amo` AMO init fixed for no-PSRAM startup; WeAct RISC-V validated 48/48 |
+| Board | Both no-PSRAM profiles (`pico2` 4 MB, `weact-rp2350` 16 MB) use the lean boot (`PICO2_NO_PSRAM=1`): runs a short self-test instead of the full one (`bigcpp`, `exec -l`; with `--all` and the test apps 219 pass / 0 fail ARM, 219 / 0 RISC-V on the Pico 2), seeds 64 files (76 with `--all`), enters shell. WeAct hardware validation (18 December): `mux.py --test` 19/19 and `test-shell.py` 48/48 on ARM and RISC-V | same lean boot; RISC-V `.data.amo` AMO init fixed for no-PSRAM startup; WeAct RISC-V validated 48/48 |
 
 Numbers marked *measured* come from the code or from builds with the
 project's compilers (`xpacks/.bin`).
@@ -477,7 +477,7 @@ the full one (`bigcpp`, `exec -l`) and seeds the 64-file set (76 with
 
 | | ARM root | RISC-V root |
 |---|---|---|
-| boot | lean boot: short self-test (`bigcpp`, `exec -l`; with `--all` 173 pass / 0 fail), then the shell; streamed flash cache active | same (173 pass / 0 fail with `--all`); `.data.amo` AMO init fixed for no-PSRAM startup |
+| boot | lean boot: short self-test (`bigcpp`, `exec -l`; with `--all` and the test apps 219 pass / 0 fail), then the shell; streamed flash cache active | same (219 pass / 0 fail with `--all` and the test apps); `.data.amo` AMO init fixed for no-PSRAM startup |
 | `mux.py --test` | WeAct 19/19 (dynamic PTYs, SHM, keyboard/kill, `free` arena frames) | WeAct 19/19 |
 | `test-shell.py` | WeAct 48/48 (shell/FAT32, `vtest`, `shm_cpp`, `shx`, 14 shared-library app tests; `--mat` optional) | WeAct 48/48 |
 
@@ -485,8 +485,8 @@ The full self-test's C++ group (2 checks per app; not run by the lean boot
 of these boards): `exec cppdemo-arm.elf` / `cppeh-arm.elf`, then `wait`; the
 app returns the number of its failed checks, so exit 0 is a pass.
 
-**Upstream PSRAM board, 18 December 2026** (`--all`, 52 apps and 34 libraries): ARM root
-285 pass / 0 fail; RISC-V root 279 pass / 0 fail / 2 skipped. Both include
+**PSRAM board (PiZero), 28 December 2026** (`--all`, 66 apps and 44 libraries): ARM root
+471 pass / 0 fail; RISC-V root 469 pass / 0 fail / 4 skipped. Both include
 a C++ app that ends the hard way (an uncaught exception; out of memory in `new`, after `new (std::nothrow)` returned null), for each ISA: then another app in its slot and the app normally again (6 checks per ISA, plus 1 on the RISC-V root: no ended process keeps unwind tables). The RISC-V C++ library apps (`cyc-fmif-c1-c2-cpp3`,
 `eh-cppeh-ehx`: a throw in `cppeh` caught in `ehx`, `sh-cppsh`, `sa`, `sb`,
 `nl`) pass natively on the RISC-V root and as guests with `rv_sup` on the

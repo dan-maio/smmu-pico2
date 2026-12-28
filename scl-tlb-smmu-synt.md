@@ -183,7 +183,7 @@ artifacts win; the main reconciliations are listed in Section 12.
 | Default seeded files (`APPS=all`) | **64** (38 apps + 26 `.lib`; + `README.TXT`) | **64** (same) |
 | Default 64-seed image end (before 25 December 2026) | ARM `0x100fd9d0`, RISC-V `0x101106b8` | ARM `0x100fe4d0`, RISC-V `0x10111228` |
 | Link headroom | ARM 16,376 B spare (`__StackTop` `0x20078008`); RISC-V heap 49,584 B | ARM 16,216 B (`0x200780a8`); RISC-V heap 49,456 B |
-| Board validation (boot self-test, `--all`) | 173 pass / 0 fail ARM, 173 / 0 RISC-V (26 December 2026, with user mode) | 173 / 0 ARM, 173 / 0 RISC-V (26 December 2026, with user mode) |
+| Board validation (boot self-test, `--all`) | 219 pass / 0 fail ARM, 219 / 0 RISC-V (28 December 2026, `--all` and the test apps) | not run since 26 December 2026 (179 / 0 ARM, 180 / 0 RISC-V) |
 
 > **In plain English — ARM vs RISC-V in one build.**
 > The RP2350 has two CPU “sockets”; each socket can boot as Arm Cortex-M33
@@ -861,7 +861,7 @@ ABI, and privilege isolation in SRAM only for native apps in user mode
 6. In the `PICO2_NO_PSRAM` lean boot, the full upstream PSRAM/flash
    self-test is compiled out: after printing the compact status block it
    runs a short self-test (`bigcpp_selftest`, `exec_l_selftest`) and prints
-   `RESULT:` (with `--all`: 173 pass on ARM and on RISC-V); then interactive
+   `RESULT:` (with `--all` and the test apps: 219 pass on ARM and on RISC-V); then interactive
    builds (`INTERACTIVE_SHELL=ON`, the preset default) enter the shell;
    non-interactive builds exit.
    The guest supervisor (`rv_sup` + `rv_sup_xip` on ARM root, or
@@ -1089,7 +1089,7 @@ mailbox round trip (use `sys_vread`/`sys_vwrite` for bulk data).
 | FAT32 names / transfer | 63-char long names; push limit 128 KB on both boards per file; seeded `.lib` ≤ 1 MB; seeded app ≤ app-store size |
 | UART | 115200 8N1; one line; 8 app windows; 64 B input ring per app |
 | Host portability gate | **44 passed / 0 failed** (includes `huge` fixture and stream-reloc tests) |
-| Board validation | Boot self-test (`--all`): Pico 2 (26 December 2026): **173 / 0** on both roots; WeAct RP2350B (26 December 2026, with the stack guard, `malloc`/`new` and a second thread in user mode): **179 / 0** ARM, **180 / 0** RISC-V |
+| Board validation | Boot self-test (`--all`): Pico 2 (28 December 2026, `--all` and the test apps): **219 / 0** on both roots; WeAct RP2350B (26 December 2026, with the stack guard, `malloc`/`new` and a second thread in user mode): **179 / 0** ARM, **180 / 0** RISC-V |
 
 # 5. Module D — SCL: the runtime ELF linker/loader
 
@@ -1338,7 +1338,7 @@ for global sharing.
 | App store | `pico2`: 1 MB, data files off; WeAct: 12 MB, data files on; in both: two 16 KB directory copies, 256 × 64 B slots incl. superblock (255 usable entries per copy), 4 KB extents, last 4 KB scratch, max 48 cached app entries, 24 KB fixed SRAM cache globals |
 | Max libraries per app group | 16 entries (app + 15 libraries); library files on card are listed dynamically (no fixed 24-file cap) |
 | `huge` fixture | optional, not in default seed: 8,000 functions + 32,768-word table; loaded ~306,944 B ARM / ~363,614–363,616 B RISC-V; files **587,388 B / 687,192 B**; built by `make -C tests/rp2350-unix-mixt/huge`; copy to FAT32 or seed with `--app` (not `--push`) |
-| Validation | host gate **44 passed / 0 failed**; boot self-test (`--all`) Pico 2 (26 December 2026): **173 / 0** on both roots; WeAct RP2350B (26 December 2026, with the stack guard, `malloc`/`new` and a second thread in user mode): **179 / 0** ARM, **180 / 0** RISC-V; `huge` optional checks run only if `huge-arm.elf` is on card, no default 44-check board pass recorded with `huge` |
+| Validation | host gate **44 passed / 0 failed**; boot self-test (`--all`) Pico 2 (28 December 2026, `--all` and the test apps): **219 / 0** on both roots; WeAct RP2350B (26 December 2026, with the stack guard, `malloc`/`new` and a second thread in user mode): **179 / 0** ARM, **180 / 0** RISC-V; `huge` optional checks run only if `huge-arm.elf` is on card, no default 44-check board pass recorded with `huge` |
 
 # 6. How the four modules cooperate during one `exec`
 
@@ -1463,12 +1463,12 @@ no-PSRAM 12 MHz SPI0 build and must not be quoted as Pico 2 results.
 | `sdbench` command | exists: 256 KB write/read + word verify over SPI0; no baseline result recorded here |
 | Flash sector erase | documented up to **~81 ms** per sector in the upstream documentation; flash writer parks Core 1 per XIP-off sector |
 | Host portability + stream-reloc gate | **44 passed / 0 failed** (`make -C tests/rp2350-unix-mixt/host test`) |
-| Boot self-test (`--all`) | Pico 2 (26 December 2026): **173 / 0** on both roots; WeAct RP2350B (26 December 2026, with the stack guard, `malloc`/`new` and a second thread in user mode): **179 / 0** ARM, **180 / 0** RISC-V |
+| Boot self-test (`--all`) | Pico 2 (28 December 2026, `--all` and the test apps): **219 / 0** on both roots; WeAct RP2350B (26 December 2026, with the stack guard, `malloc`/`new` and a second thread in user mode): **179 / 0** ARM, **180 / 0** RISC-V |
 | Optional `huge` fixture | built by `make -C tests/rp2350-unix-mixt/huge`; loaded ~306,944 B ARM / ~363,614 B RV; files 587,388 B / 687,192 B; `test-shell.py` runs both checks only when `huge-arm.elf` is on card; not in default 64-seed board baseline |
 
 > **In plain English — “measured” vs “documented”.**
 > The numbers in this table are of two kinds: measured/tested facts from
-> the host and board runs (44/44, 173/0, 173/0), and architecture/timing
+> the host and board runs (44/44, 219/0, 219/0), and architecture/timing
 > values carried over from the project's earlier documentation. The host
 > gate is a Linux test suite that checks the portable app/library logic
 > and stream loader; it does not touch the RP2350 hardware. Board tests
@@ -1619,5 +1619,5 @@ longer documents:
    optional 1 GB SD swap, 15 libraries and 64 sections per module, and
    64 default seeded files.
 10. Verification is a 44-test host gate plus the boot self-test on
-    Pico 2 and WeAct RP2350B (`--all`: Pico 2 173/0 on both roots; WeAct 179/0 ARM, 180/0 RISC-V); upstream
+    Pico 2 and WeAct RP2350B (`--all` and the test apps: Pico 2 219/0 on both roots; WeAct 179/0 ARM, 180/0 RISC-V); upstream
     PSRAM-speed benchmarks do not apply to this 12 MHz SPI0/no-PSRAM port.

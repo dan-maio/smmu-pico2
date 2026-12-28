@@ -259,7 +259,7 @@ For each process independently:
 | **Best suited for** | Hot stateful libs (`shp`, `shq`, `bigcpp` libs `bcsha`/`bclz`/`bcmath`) | Cold / state-light shared libs (`shc`, `cppsh`, reusable utilities) |
 
 **Measured board validation (Raspberry Pi Pico 2, 4 MB Flash, no PSRAM, SPI0 microSD with swap, 26 Dec 2026):**
-- Boot self-test (`--all`, 76 seeded files): **173 pass / 0 fail** on both ARM and RISC-V roots.
+- Boot self-test (28 December 2026, `--all` and the test apps, `brd.sh pico2`): **219 pass / 0 fail** on both ARM and RISC-V roots.
 - `bigcpp` (app + 3 `.lib` libraries + 2 MB VMEM data): ARM native cold `exec` 17.20 s → cached `exec` **15.21 s** (most time is SPI0 SD swap for the 2 MB VMEM dataset; code linking/caching drops away completely on cache hit!).
 - Useful shell commands: `exec shx-arm.elf`, `exec -l alt2-arm.lib alt-arm.elf`, `lib ls`, `lib rm shc-arm.lib`, `flash`, `free`.
 

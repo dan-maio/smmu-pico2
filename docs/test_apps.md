@@ -10,7 +10,7 @@ lang: en
 | Suite | Runs on | What it checks | How to run | Expected (`--all`, Pico 2 and WeAct) |
 |---|---|---|---|---|
 | Host gate | Linux PC | every app and library built for Linux (`host/unix_host.h` maps the OS calls to POSIX), the loader's relocation and stream tests, `huge`, `bigcpp` | `make -C tests/rp2350-unix-mixt/host test` | 44 passed / 0 failed |
-| Boot self-test | the board, at each boot | MMU, swap (SD card), frames; then the apps of sections 4 and 5, native and as guests (groups below) | `./shell.sh --board pico2\|weact-rp2350 --root arm\|riscv --all` (or `--test`); the counters can be read over SWD | 173 on each root, 0 failed |
+| Boot self-test | the board, at each boot | MMU, swap (SD card), frames; then the apps of sections 4 and 5, native and as guests (groups below) | `./shell.sh --board pico2\|weact-rp2350 --root arm\|riscv --all` (or `--test`); the counters can be read over SWD | 219 on each root with the test apps (`brd.sh pico2`), 0 failed |
 | `mux.py --test` | PC, serial line | one terminal per app, shared memory, keyboard input to an app, `kill` | `./shell.sh --board pico2 --root arm --test` (runs it after the boot) | 19 / 19 |
 | `test-shell.py` | PC, serial line | the shell commands (`ls`, `write`, `cat`, `rm`, `exec`, `wait`, `spawn`, `shm`, `kill`, `ps`, `free`, `vtest`), FAT32, the library apps, line editing; `--mat` adds the two 1000 × 1000 solvers | `./shell.sh --board pico2 --root arm --test`, or `./test-shell.py [--mat]` | 46 / 46 |
 

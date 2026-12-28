@@ -92,8 +92,8 @@ host): `docs/test_apps.md`.
 `weact-rp2350` ARM/RISC-V) build, flash and boot on a WeAct RP2350B
 (16 MB flash); `mux.py --test` passes 19/19 and `test-shell.py` 48/48 for
 every profile/root (before the code-in-flash change). With code only in
-flash, a standard 4 MB Pico 2 runs the boot self-test with `--all` (76
-files): ARM root 173 / 0, RISC-V root 173 / 0, `bigcpp` included
+flash, a standard 4 MB Pico 2 runs the boot self-test with `--all` and the
+test apps (`brd.sh pico2`, 28 December 2026): ARM root 219 / 0, RISC-V root 219 / 0, `bigcpp` included
 (`docs/big_code_and_data.md`). The RISC-V no-PSRAM
 `.data.amo` AMO copy fix is included. The Linux host gate is 43/43.
 
@@ -1026,8 +1026,8 @@ every limit:
   code runs XIP from flash (slower on XIP-cache miss than SRAM) and cannot
   run from VRAM.
 - **Validation:** Linux host gate 44 passed / 0 failed (including `huge`
-  and `bigcpp`). Pico 2 boot self-test with `--all`: ARM 173 / 0, RISC-V
-  173 / 0. Earlier, on a WeAct RP2350B (16 MB flash), all four profile/root
+  and `bigcpp`). Pico 2 boot self-test with `--all` and the test apps (28 December
+  2026): ARM 219 / 0, RISC-V 219 / 0. Earlier, on a WeAct RP2350B (16 MB flash), all four profile/root
   images passed `mux.py --test` 19/19 and `test-shell.py` 48/48. Optional `huge`
   fixture source is in `tests/rp2350-unix-mixt/huge/` (8,000 functions +
   32,768-word table; loaded ~306,944 B ARM / 363,614 B RISC-V; file

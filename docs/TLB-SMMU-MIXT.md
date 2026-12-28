@@ -128,7 +128,8 @@ CMake builds (`weact-rp2350` has its own values below and in
 `README-PICO2.md`); before the code-in-flash change the CMake images of all four profile/root
 combinations were flashed and validated on a WeAct RP2350B board (19/19
 `mux.py --test`, 48/48 `test-shell.py` each); now a Pico 2 runs the boot
-self-test with `--all` at 173 / 0 ARM and 173 / 0 RISC-V.
+self-test with `--all` and the test apps at 219 / 0 ARM and 219 / 0 RISC-V
+(28 December 2026).
 
 **SRAM use** (no-PSRAM build, default 64-file seed set). ARM root (`pico2`):
 RAM is 496 KB (`0x20000000`–`0x2007C000`); the next 16 KB
@@ -779,9 +780,12 @@ libraries). Its supervisor does it, with what fits in its small SRAM:
   64 bytes at the bottom of its stack that no PMP entry covers (`user_guard`), and also when
   its `sp` is below them at its next fault or switch-out (`user_floor`, `guard spjump`).
 
-Not in it yet: on the RISC-V root, a frame of more than about 64 bytes that jumps past the
-guard, writes only the app's own memory and returns before the next fault or switch is not
-seen (Hazard3 has no stack limit register).
+A choice, not a gap left open: on the RISC-V root, a frame of more than about 64 bytes that
+jumps past the guard, writes only the app's own memory and returns before the next fault or
+switch is not seen (Hazard3 has no stack limit register). Closing it would need 4 KB without
+access below every stack of an app in user mode (GCC's smallest stack-probe guard,
+`-fstack-clash-protection`), up to about 24 KB of the Pico 2's 128 KB pool; it was judged not
+worth that SRAM.
 
 ## 6.5 Terminals per app: the serial line, multiplexing and `mux.py`
 

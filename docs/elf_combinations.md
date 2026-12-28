@@ -401,8 +401,8 @@ main differences remain the runtime (OS vs supervisor), fault transport
 ## 8. What the tests cover on each root
 
 On both no-PSRAM profiles the lean boot (`PICO2_NO_PSRAM=1`) skips the
-full upstream PSRAM/flash self-test, runs a short one (with `--all`:
-173 pass ARM / 173 RISC-V, ending with `bigcpp` and `exec -l`) and enters
+full upstream PSRAM/flash self-test, runs a short one (with `--all` and the test apps:
+219 pass ARM / 219 RISC-V, ending with `bigcpp` and `exec -l`) and enters
 the interactive shell after
 initializing clocks/UART/LED, Core 1 SMP, SD/FAT32, the streamed flash app
 store, the 32 MB VRAM window with 48 SRAM 2 KB page tables (96 KB), and
@@ -424,7 +424,7 @@ Host-driven tests:
   (up to 300 s each; requires raw swap Partition 2).
 
 The upstream self-test code remains in `main.cpp` for the PSRAM build
-(ARM 285 / RISC-V 281 checks with `--all`, 52 apps + 34 libraries). The
+(on the PiZero, 28 December 2026: ARM 471 / RISC-V 469 checks pass with `--all`, 66 apps + 44 libraries). The
 no-PSRAM images seed the 64-file default set and skip those extra checks.
 
 ## 9. Limitations: why they exist, and how they could be removed

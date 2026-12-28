@@ -423,15 +423,14 @@ and runs the portable `huge` fixture (44 passed / 0 failed).
 ## Hardware validation
 
 Raspberry Pi Pico 2 (W25Q32, 4 MB flash, no PSRAM), Raspberry Pi Debug
-Probe, SPI0 microSD with a raw swap partition, `--all` (72 files), 22
-December 2026, first boot after flashing:
+Probe, SPI0 microSD with a raw swap partition, `--all` and the test apps
+(`brd.sh pico2`), 28 December 2026:
 
-- Boot self-test: ARM root 87 / 0, RISC-V root 86 / 0 (with the 76 files
-  of 26 December 2026: 173 / 0 on both). It includes
+- Boot self-test: ARM root 219 / 0, RISC-V root 219 / 0. It includes
   `bigcpp` natively and as a guest, cold (flash store cleared: the app and
   its three libraries linked from the SD card into flash) and three times
   cached, 24 checks each.
-- `bigcpp` timings (run / exec, seconds):
+- `bigcpp` timings (22 December 2026; run / exec, seconds):
 
 | Root | Instance | Cold run | Cold exec | Cached run | Cached exec |
 |---|---|---|---|---|---|
