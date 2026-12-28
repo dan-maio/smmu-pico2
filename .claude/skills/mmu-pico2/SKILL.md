@@ -75,7 +75,17 @@ exceptions run in the app's thread; `__cxa_get_globals` (state in
 `__gnu_Unwind_Find_exidx`, RISC-V `_Unwind_Find_FDE`, `--wrap`) are gated
 (`EH_GATED`). Guests too, also with libraries and a growing heap. On the Pico 2 (28 December 2026, with these,
 `uosapi`, `cppeh` and `eh-cppeh-ehx` with its libraries in the image via
-EXTRA_APPS, `brd.sh pico2`): ARM 219 / 0, RISC-V 219 / 0.
+EXTRA_APPS, `brd.sh pico2`): ARM 219 / 0, RISC-V 219 / 0; WeAct ARM 218 / 0, RISC-V 219 / 0.
+
+Hardware facts proven on the board (2026-12-28; datasheet says otherwise):
+- Hazard3 `pmpaddr` reads back with bits 1:0 = 0: compare with `| 3u`.
+- An AMO on PSRAM never completes (no exclusive access there; the core
+  retries forever and cannot be halted): user PSRAM pieces are read-only in
+  the PMP and their AMOs are emulated in the trap (`rv_psram_amo`).
+- Decisions, not open items: the RISC-V stack gap is kept (a 4 KB empty
+  guard per user stack is not worth it, `TLB-SMMU-MIXT.md` 6.4); the
+  `_Unwind_DeleteException` M-mode gate is permanent (without it the guest
+  hangs).
 
 - Whatever the OS does for such an app (system call, emulated access) must
   check the app's pointers first: it runs with the OS's rights.
@@ -132,3 +142,8 @@ make -C tests/rp2350-unix-mixt/host test     # apps/libraries on Linux, bigcpp i
 - Analyse before changing; don't guess; ask when unclear. Explain plainly.
 - Commits end with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
 - Stop only processes you started; temporary files outside the tree.
+- Board runs: follow "Before every run" in `~/.claude/skills/board-test/SKILL.md`
+  (ask which boards are on, one `brd.sh` per board, build every preset
+  before flashing, hands off the probe while a run goes, stop after 2
+  failed runs). Never blame the card or the board without proof.
+- Ask before commit and push; push only to the local bare origin, never GitHub.
