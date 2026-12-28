@@ -70,7 +70,7 @@ the decisions that were open at the time.
 
 | Part | Size | Fixed by |
 |---|---:|---|
-| `.data` + hot code (to `.bss` alignment at `0x20007000`) | 25,944 B (`0x20000000`–`0x20006558`) | the image |
+| `.data` + hot code (to `.bss` alignment at `0x20007000`) | 26,016 B (`0x20000000`–`0x200065a0`) | the image |
 | `s_sram` storage (TLB/pool arena) | 224 KB = 56 × 4 KB frames when the pool is empty | `frames_min_kb = 64` + `sram_pool_kb_arm = 160` = 224 KB |
 | SRAM cache globals (`s_sram_cdata_storage`) | 24 KB (`0x2003F000`–`0x20045000`) | `flash_cache_globals_kb = 24`; active on both profiles |
 | other `.bss` before `s_procs` (shared exidx regs, guest-proxy stack 4 KB, scan tables) | 7,024 B | source |

@@ -204,7 +204,7 @@ guest-supervisor/mailbox area at top of the lower 512 KB.
 
 | Region | `pico2` ARM | `pico2` RISC-V | `weact-rp2350` ARM | `weact-rp2350` RISC-V |
 |---|---:|---:|---:|---:|
-| `.data` + hot MMU code | 25,944 B (`0x20000000`–`0x20006558`) | 31,072 B (`0x20000000`–`0x20007960`, with the kernel's trap entry) | 25,944 B (`0x20000000`–`0x20006558`) | 31,072 B (`0x20000000`–`0x20007960`) |
+| `.data` + hot MMU code | 26,016 B (`0x20000000`–`0x200065a0`) | 31,136 B (`0x20000000`–`0x200079a0`, with the kernel's trap entry) | 26,016 B (`0x20000000`–`0x200065a0`) | 31,136 B (`0x20000000`–`0x200079a0`) |
 | `.bss` start / end | `0x20007000`–`0x2006e008` (412.0 KiB) | `0x20008000`–`0x20069e50` (391.6 KiB) | `0x20007000`–`0x2006e0a8` (412.2 KiB) | `0x20008000`–`0x20069ed0` (391.7 KiB) |
 | `s_sram` shared storage | 224 KB (56 frames) | 192 KB (48) | 224 KB (56) | 192 KB (48) |
 | 24 KB SRAM cache globals (`s_sram_cdata_storage`) | `0x2003f000`–`0x20045000` | `0x20009fa0`–`0x2000ffa0` | `0x2003f000`–`0x20045000` | `0x20009fa0`–`0x2000ffa0` |

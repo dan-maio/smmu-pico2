@@ -1514,6 +1514,7 @@ VMEM (SRAM frames, then the SD swap partition), worked on in blocks with
 | `run.sh` ends without `RESULT:` | the shell finished on Core 1 | read `s_fail`/`s_pass` over SWD (7.4) |
 | OpenOCD cannot flash after a RISC-V run | Arm debug ports unavailable | rescue reset (7.1), then flash |
 | RISC-V root hangs at SD initialisation | Hazard3 cycle counter stopped (`mcountinhibit`) | fixed in the RISC-V port (cleared on both harts) |
+| `tlb_sd_init failed (rc=-10)` or `(rc=-11)` at boot, after a flash or a reset | the reset came in the middle of a card transfer: the card still sent a read or was busy with a write | fixed in `backend_sdcard.cpp`: the start ends it (CMD12), waits until the card is free and tries up to 8 times |
 | `exec: '...' is not an .ELF app` | a file that is not an ELF relocatable object | rebuild it with `elf-app.mk` (`new_app.md`) |
 | `exec: all 16 process descriptors busy (use 'ps' / 'kill')` | 3 apps already running (`max_procs = 3`; the message names `MAX_PROC_SLOTS`) | `ps`, then `kill` |
 | `exec: cannot run 'X' from flash: no SRAM pool block` | the SRAM pool is too full for this app | `ps`, then `kill`; or declare smaller needs (`new_app.md` §13) |
