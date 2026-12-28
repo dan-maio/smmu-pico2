@@ -141,7 +141,7 @@ Core 1's supervisor and Core 0's **`guest-proxy`** thread communicate through **
 
 | Supervisor | Root OS | SRAM Slot | Flash Companion | Concurrent Guest Tasks |
 |---|---|---|---|---|
-| **`rv_sup`** (`rv_sup.c`) | ARM root | 8 KB @ `0x2007C000` | `rv_sup_xip` (34 KB @ `0x102F0000`) | **3** (`pico2`) / **5** (`weact-rp2350`) |
+| **`rv_sup`** (`rv_sup.c`) | ARM root | 8 KB @ `0x2007C000` | `rv_sup_xip` (37 KB @ `0x102F0000`) | **3** (`pico2`) / **5** (`weact-rp2350`) |
 | **`arm_sup`** (`arm_sup.c`) | RISC-V root | 20 KB @ `0x2007A000` | *(all in SRAM)* | **3** (`pico2`) / **5** (`weact-rp2350`) |
 
 - **Cooperative task scheduler:** Each guest task runs its Flash XIP code natively on Core 1 with its own SRAM stack, heap, `.init_array`/`.fini_array`, and C++ unwind tables. An unhandled fault aborts *only* that task (`exit_code = -99`, recording `bad_mcause`/`bad_va`).

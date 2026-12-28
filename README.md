@@ -438,7 +438,7 @@ app, not a file on the card):
 | Built | From | Flags |
 |---|---|---|
 | 7 Arm apps + `mat_arm` | `tests/rp2350-unix-lite/apps/*.c`, `tests/rp2350-unix-mixt/solver/mat_arm.c` | Cortex-M33, hard float, `-Os -fno-pic -mlong-calls`, `-r`, `apps/app_elf.ld` |
-| 7 RISC-V apps + `mat_rv` | `tests/rp2350-unix-lite/apps_rv/*.c`, `solver/mat_rv.c` (+ `-lgcc`, soft float) | `rv32imac_zba_zbb_zbs`, `-Os -mcmodel=medany -mno-relax`, `-r`, `apps/app_elf.ld` |
+| 7 RISC-V apps + `mat_rv` | `tests/rp2350-unix-lite/apps_rv/*.c`, `tests/rp2350-unix-mixt/solver/mat_rv.c` (+ `-lgcc`, soft float) | `rv32imac_zicsr_zifencei_zba_zbb_zbs`, `-Os -mcmodel=medany -mno-relax`, `-r`, `apps/app_elf.ld` |
 | Library test apps and `.lib` fixtures | `tests/rp2350-unix-mixt/libs/` (both ISAs: `sa`, `sb`, `sh-cppsh`, `cb`, `myl-fmif-myl1-myl2`, `pc-prov-cons` and `shp`, `shq`, `shc`, `cppsh`, `cbk`, `fmif`, `myl1`, `myl2`, `prov`, `cons`, `m`, `alt1`, `alt2`) | same flags; C++ with `-std=gnu++20 -fno-exceptions -fno-rtti -fno-threadsafe-statics -fno-use-cxa-atexit`; libunix/libgcc symbols localized |
 | `rv_sup` (ARM root only; with the C/C++ runtime of RISC-V guests) | `tests/rp2350-unix-lite/rv_sup/` | `rv_sup.ld`: 8 KB at `0x2007C000` (SRAM), its C++ runtime (libsupc++, the DWARF unwinder) at `0x102F0000` (flash, in the ARM root's image) |
 | `arm_sup` (RISC-V root only; with the C++ runtime of ARM guests) | `tests/rp2350-unix-mixt/arm_sup/` | `arm_sup.ld`, at `0x2007A000` (20 KB) |
@@ -564,7 +564,7 @@ where different:
 | `uos_threads_per_proc` | `1` [`2`] | threads an app may create through the µOS++ API (ARM root), besides its main and second threads; libtlb_smmu gets `MAX_PROC_SLOTS × (2 + this)` = 48 [`64`] thread binds |
 | `sram_pool_kb_arm`, `sram_pool_kb_riscv` | `160`, `128` [`160`, `120`] | configured SRAM pool budget of each root: every app's heap and main stack, process descriptors, second-thread
 stacks, and `rx` / `tx`. Smaller on RISC-V so its µOS++ heap stays usable |
-| `guest_max_tasks` | `3` [`5`] | mailbox task slots for guests on Core 1, allocated per guest process; 1 to 11 (the 1 KB mailbox) |
+| `guest_max_tasks` | `3` [`5`] | mailbox task slots for guests on Core 1, allocated per guest process; 1 to 8 (the 1 KB mailbox) |
 | `l2_tables`, `vram_window_mb` | `48`, `32` [same] | SRAM 2 KB page-table pool (48 × 2 KB = 96 KB: 32 for the 32 MB window plus per-space L1/VMA tables; SHM at `0x61F00000`, fixed shared-library window 4 MB at `0x61B00000`–`0x61EFFFFF`) |
 | `app_area_base`, `app_area_kb`, `app_area_align`, `app_area_blocks` | `"0x11080000"`, `512`, `32`, `96` [same] | PSRAM app-area keys retained for validation; **unused on both profiles** (`PICO2_NO_PSRAM=1`) |
 | `lib_window_base`, `lib_window_kb`, `lib_area_kb`, `psram_heap_kb` | `"0x11100000"`, `64`, `512`, `1024` [same] | PSRAM library-window/heap keys retained for validation; **unused on both profiles** (non-share libraries link with the app in flash extents; `.unix_share` units use the fixed-VA window) |
@@ -602,8 +602,8 @@ largest free block. What is left with today's values (the `--all` build):
 
 | Root | `pico2` spare SRAM | `weact-rp2350` spare SRAM |
 |---|---|---|
-| ARM | 16,544 B between the linker stack top (`__StackTop` `0x20077f60`) and RAM end `0x2007C000` (µOS++ heap 32 KB, boot stack 8 KB; arena, 48 table slots, swap bitmap and 24 KB cache globals are inside `.bss`, already counted) | 16,392 B (`__StackTop` `0x20077ff8`; 224 KB ARM `s_sram` storage (64 KB TLB floor + 160 KB process pool), 48 table slots 96 KB, 24 KB SRAM cache globals in `.bss`) |
-| RISC-V | µOS++ heap = **53,552 B (~52 KB)** from `_Heap_Begin` `0x2006ced0` to `_Heap_Limit` `0x2007A000` in the current build; link refuses less than 46 KB | µOS++ heap = **53,424 B (~52 KB)** from `_Heap_Begin` `0x2006cf50` to `_Heap_Limit` `0x2007A000`; above the 46 KB link assert |
+| ARM | 16,376 B between the linker stack top (`__StackTop` `0x20078008`) and RAM end `0x2007C000` (µOS++ heap 32 KB, boot stack 8 KB; arena, 48 table slots, swap bitmap and 24 KB cache globals are inside `.bss`, already counted) | 16,216 B (`__StackTop` `0x200780a8`; 224 KB ARM `s_sram` storage (64 KB TLB floor + 160 KB process pool), 48 table slots 96 KB, 24 KB SRAM cache globals in `.bss`) |
+| RISC-V | µOS++ heap = **49,584 B (~48 KB)** from `_Heap_Begin` `0x2006de50` to `_Heap_Limit` `0x2007A000` in the current build; link refuses less than 46 KB | µOS++ heap = **49,456 B (~52 KB)** from `_Heap_Begin` `0x2006ded0` to `_Heap_Limit` `0x2007A000`; above the 46 KB link assert |
 
 The RISC-V heap is used at run time (µOS++, `new`). The ARM root runs
 with 32 KB (its main/shell thread stack is 16 KB; the RISC-V root's is
@@ -622,7 +622,7 @@ static margin than Pico 2 (especially on ARM), though both build cleanly.
 | `default_heap_kb` | with care | the heap of an app that declares none: `new` / `malloc` fail when it is full. `pico2` default is 4 KB, `weact-rp2350` is 6 KB |
 | `uos_threads_per_proc` | yes, within the binds | configure checks `MAX_PROC_SLOTS (16) × (2 + n) ≤ 64`, so `n` is at most 2. Each costs 24 B of SRAM per process and a thread bind; the threads' stacks come from the app's heap, 2 KB default unless the app asks for another size. `pico2` uses 1, `weact-rp2350` uses 2 |
 | `sram_pool_kb_arm`, `sram_pool_kb_riscv` | yes, within the SRAM budget | smaller: fewer apps at once; larger: bigger arena, less link/heap headroom. ARM: bigger until the link overflows. RISC-V: every KB comes off the µOS++ heap. `pico2` 160/128 KB, `weact-rp2350` 160/128 KB (cached apps use heap/stack from the pool; globals are in the 24 KB SRAM cache region) |
-| `guest_max_tasks` | yes, 1 to 11 | mailbox task slots for guests, allocated per guest process; each costs 80 B of mailbox and a few words in `rv_sup` / `arm_sup` (`pico2` 3, `weact-rp2350` 5) |
+| `guest_max_tasks` | yes, 1 to 8 | mailbox task slots for guests, allocated per guest process; each costs 116 B of mailbox and a few words in `rv_sup` / `arm_sup` (`pico2` 3, `weact-rp2350` 5) |
 | `app_area_base`, `app_area_kb` | PSRAM-only keys | Retained for validation compatibility; no PSRAM app area on either profile (`PICO2_NO_PSRAM=1`). Apps stream to flash extents with globals in the 24 KB SRAM cache region |
 | `app_area_align` | PSRAM-only key | `32`; unused without PSRAM (cache-globals blocks use the same alignment) |
 | `app_area_blocks` | PSRAM-only key | `96`; unused without PSRAM |

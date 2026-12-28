@@ -182,7 +182,7 @@ artifacts win; the main reconciliations are listed in Section 12.
 | App store | **1 MB at `0x10300000`** | **12 MB at `0x10400000`** |
 | Default seeded files (`APPS=all`) | **64** (38 apps + 26 `.lib`; + `README.TXT`) | **64** (same) |
 | Default 64-seed image end (before 25 December 2026) | ARM `0x100fd9d0`, RISC-V `0x101106b8` | ARM `0x100fe4d0`, RISC-V `0x10111228` |
-| Link headroom | ARM 16,544 B spare (`__StackTop` `0x20077f60`); RISC-V heap 53,552 B | ARM 16,392 B (`0x20077ff8`); RISC-V heap 53,424 B |
+| Link headroom | ARM 16,376 B spare (`__StackTop` `0x20078008`); RISC-V heap 49,584 B | ARM 16,216 B (`0x200780a8`); RISC-V heap 49,456 B |
 | Board validation (boot self-test, `--all`) | 173 pass / 0 fail ARM, 173 / 0 RISC-V (26 December 2026, with user mode) | 173 / 0 ARM, 173 / 0 RISC-V (26 December 2026, with user mode) |
 
 > **In plain English — ARM vs RISC-V in one build.**
@@ -204,18 +204,18 @@ guest-supervisor/mailbox area at top of the lower 512 KB.
 
 | Region | `pico2` ARM | `pico2` RISC-V | `weact-rp2350` ARM | `weact-rp2350` RISC-V |
 |---|---:|---:|---:|---:|
-| `.data` + hot MMU code | 25,584 B (`0x20000000`–`0x200063f0`) | 28,504 B (`0x20000000`–`0x20006f58`, with the kernel's trap entry) | 25,584 B (`0x20000000`–`0x200063f0`) | 28,504 B (`0x20000000`–`0x20006f58`) |
-| `.bss` start / end | `0x20007000`–`0x2006df5c` (411.8 KiB) | `0x20007000`–`0x20068ed0` (391.7 KiB) | `0x20007000`–`0x2006dff4` (412.0 KiB) | `0x20007000`–`0x20068f50` (391.8 KiB) |
+| `.data` + hot MMU code | 25,944 B (`0x20000000`–`0x20006558`) | 31,072 B (`0x20000000`–`0x20007960`, with the kernel's trap entry) | 25,944 B (`0x20000000`–`0x20006558`) | 31,072 B (`0x20000000`–`0x20007960`) |
+| `.bss` start / end | `0x20007000`–`0x2006e008` (412.0 KiB) | `0x20008000`–`0x20069e50` (391.6 KiB) | `0x20007000`–`0x2006e0a8` (412.2 KiB) | `0x20008000`–`0x20069ed0` (391.7 KiB) |
 | `s_sram` shared storage | 224 KB (56 frames) | 192 KB (48) | 224 KB (56) | 192 KB (48) |
-| 24 KB SRAM cache globals (`s_sram_cdata_storage`) | `0x2003f000`–`0x20045000` | `0x20008f60`–`0x2000ef60` | `0x2003f000`–`0x20045000` | `0x20008f60`–`0x2000ef60` |
-| process table `s_procs` | 16 pointers, 64 B (`0x20046b70`); each descriptor (~0.9 KB) comes from the pool | 64 B (`0x200110f8`) | 64 B (`0x20046b70`) | 64 B (`0x200110f8`) |
-| 96 KB page-table pool (`g_l2_sram`, 48 × 2 KB) | `0x20054c54`–`0x2006cc54` | `0x200444cc`–`0x2005c4cc` | `0x20054cec`–`0x2006ccec` | `0x200444cc`–`0x2005c4cc` |
-| 32 KB swap bitmap (`g_swap_bitmap[8192]`) | `0x2004ca1c`–`0x20054a1c` | `0x2005c4cc`–`0x200644cc` | `0x2004cab4`–`0x20054ab4` | `0x2005c4cc`–`0x200644cc` |
-| `tlb_g` kernel MMU state | 7,940 B (`0x20049038`) | 7,940 B (`0x200422b0`) | 7,940 B (`0x200490b8`) | 7,940 B (`0x200422b0`) |
-| µOS++ heap | 32 KB `0x2006df60`–`0x20075f60` | 53,552 B `0x2006ced0`–`0x2007a000` | 32 KB `0x2006dff8`–`0x20075ff8` | 53,424 B `0x2006cf50`–`0x2007a000` |
-| boot stack / IRQ stack | 8 KB boot (`0x20075f60`–`0x20077f60`) | 8 KB IRQ + 8 KB boot (`0x20068ed0`–`0x2006ced0`) | 8 KB boot (`0x20075ff8`–`0x20077ff8`) | 8 KB IRQ + 8 KB boot (`0x20068f50`–`0x2006cf50`) |
-| spare to top reserve | 16,544 B to `0x2007c000` | none separately; heap is the remainder | 16,392 B to `0x2007c000` | none separately; heap is the remainder |
-| top reserve | 16 KB `0x2007c000`–`0x20080000`: `rv_sup` 8 KB slot (`0x2007c000`, 6,308 B), 4 KB gap, mailbox 1 KB `0x2007f000`, guest stack 3 KB | 24 KB `0x2007a000`–`0x20080000`: `arm_sup` 20 KB slot (19,272 B), mailbox 1 KB, guest stack 3 KB | same 16 KB | 24 KB: `arm_sup` 20 KB slot (19,280 B), mailbox, guest stack |
+| 24 KB SRAM cache globals (`s_sram_cdata_storage`) | `0x2003f000`–`0x20045000` | `0x20009fa0`–`0x2000ffa0` | `0x2003f000`–`0x20045000` | `0x20009fa0`–`0x2000ffa0` |
+| process table `s_procs` | 16 pointers, 64 B (`0x20046b70`); each descriptor (~0.9 KB) comes from the pool | 64 B (`0x200121a4`) | 64 B (`0x20046b70`) | 64 B (`0x200121c4`) |
+| 96 KB page-table pool (`g_l2_sram`, 48 × 2 KB) | `0x20054cfc`–`0x2006ccfc` | `0x200454cc`–`0x2005d4cc` | `0x20054d9c`–`0x2006cd9c` | `0x200454cc`–`0x2005d4cc` |
+| 32 KB swap bitmap (`g_swap_bitmap[8192]`) | `0x2004cac4`–`0x20054ac4` | `0x2005d4cc`–`0x200654cc` | `0x2004cb64`–`0x20054b64` | `0x2005d4cc`–`0x200654cc` |
+| `tlb_g` kernel MMU state | 7,940 B (`0x20049038`) | 7,940 B (`0x200432b0`) | 7,940 B (`0x200490b8`) | 7,940 B (`0x200432b0`) |
+| µOS++ heap | 32 KB `0x2006e008`–`0x20076008` | 49,584 B `0x2006de50`–`0x2007a000` | 32 KB `0x2006e0a8`–`0x200760a8` | 49,456 B `0x2006ded0`–`0x2007a000` |
+| boot stack / IRQ stack | 8 KB boot (`0x20076008`–`0x20078008`) | 8 KB IRQ + 8 KB boot (`0x20069e50`–`0x2006de50`) | 8 KB boot (`0x200760a8`–`0x200780a8`) | 8 KB IRQ + 8 KB boot (`0x20069ed0`–`0x2006ded0`) |
+| spare to top reserve | 16,376 B to `0x2007c000` | none separately; heap is the remainder | 16,216 B to `0x2007c000` | none separately; heap is the remainder |
+| top reserve | 16 KB `0x2007c000`–`0x20080000`: `rv_sup` 8 KB slot (`0x2007c000`, 6,140 B), 4 KB gap, mailbox 1 KB `0x2007f000`, guest stack 3 KB | 24 KB `0x2007a000`–`0x20080000`: `arm_sup` 20 KB slot (20,212 B), mailbox 1 KB, guest stack 3 KB | same 16 KB | 24 KB: `arm_sup` 20 KB slot (20,216 B), mailbox, guest stack |
 | top 8 KB | `0x20080000`–`0x20081fff` unused | same | same | same |
 
 Other `.bss` around the large objects includes the shared exidx register
@@ -242,8 +242,8 @@ table above is from the current `--all` (76-seed) builds.
 >
 > **Link headroom**: the linker writes the code/static data up to a known
 > address and leaves a gap before the reserved supervisor area. On ARM
-> that gap is the 16,544 B / 16,392 B after the boot stack; on RISC-V the
-> gap is the µOS++ heap (53,552 B / 53,424 B) above the last static byte.
+> that gap is the 16,376 B / 16,216 B after the boot stack; on RISC-V the
+> gap is the µOS++ heap (49,584 B / 49,456 B) above the last static byte.
 > This is where a new static array would have to fit.
 
 ## 1.3 Flash: 4 MB (Pico 2) or 16 MB (WeAct)
@@ -259,7 +259,7 @@ Flash.
 | Flash range | `pico2` (4 MB) | `weact-rp2350` (16 MB) |
 |---|---|---|
 | Kernel image | `0x10000000`–`0x100fd9d0` ARM (1014.5 KiB), `0x101106b8` RISC-V (1089.7 KiB) with default 64 seeds | `0x10000000`–`0x100fe4d0` ARM (1017.2 KiB), `0x10111228` RISC-V (1092.5 KiB) |
-| `rv_sup_xip` slot | `0x102f0000`–`0x10300000`, 64 KB slot; **34,100 B used** (ARM root only) | same `0x102f0000`; same 34,100 B |
+| `rv_sup_xip` slot | `0x102f0000`–`0x10300000`, 64 KB slot; **38,320 B used** (ARM root only) | same `0x102f0000`; same 38,320 B |
 | Gap / free flash | headroom between kernel end and `0x102f0000`, then `0x102f8448`–`0x10300000` (~30 KB before store) | much larger gap before `0x102f0000` and then to `0x10400000` |
 | App store | **1 MB** `0x10300000`–`0x103fffff` | **12 MB** `0x10400000`–`0x10ffffff` |
 | Directory copies | two 16 KB copies at `0x10300000` and `0x10304000` | two 16 KB copies at `0x10400000` and `0x10404000` |
@@ -826,7 +826,7 @@ ABI, and privilege isolation in SRAM only for native apps in user mode
 | App C library | `tests/rp2350-unix-lite/libunix/` (`crt0.c`, `stdio.c`, `string.c`, `sys.c`, `unix.h`) | `main(argc, argv)`, `printf`, string functions, `mmap`, `sys_*` wrappers |
 | App ABI | `tests/rp2350-unix-lite/unix_abi.h` | 30-entry `unix_api_t`, `UNIX_APP_NEEDS`, flags, `unix_args_t` |
 | Guest supervisors | `tests/rp2350-unix-lite/rv_sup/` and `tests/rp2350-unix-mixt/arm_sup/` | Run guest tasks on Core 1, decode traps, forward RPC, run guest constructors/C++ runtime |
-| Shared mailbox | `tests/rp2350-unix-mixt/shared/guest_bridge.h`, `tests/rp2350-unix-lite/rv_sup/rv_bridge.h` | 1 KB mailbox at `0x2007F000`, 80 B per task slot, `lib_hdr_t` 524 B (528 rounded to 8) |
+| Shared mailbox | `tests/rp2350-unix-mixt/shared/guest_bridge.h`, `tests/rp2350-unix-lite/rv_sup/rv_bridge.h` | 1 KB mailbox at `0x2007F000`, 116 B per task slot, `lib_hdr_t` 524 B (528 rounded to 8) |
 | Build configuration | `CMakeLists.txt`, `CMakePresets.json`, `cmake/*.cmake`, `os_config*.json` | four presets/profiles, validated constants, seed embedding, board/toolchains |
 | Host tools | `shell.sh`, `scripts/clone-deps.sh`, `scripts/format-sdcard.sh`, `tests/rp2350-unix-mixt/{mux.py,term.py,xfer.py,test-shell.py}` | build/flash/attach, dependency clone, SD format, serial mux/transfer/tests |
 | Tests | `tests/rp2350-unix-mixt/host/`, `test-shell.py`, `mux.py` | host portability gate + board test suites |
@@ -888,7 +888,7 @@ differences are a small set of names and a few startup/launch details:
 | Kernel cores | 2 × Cortex-M33 | 2 × Hazard3 RV32 |
 | `ARCHSEL` normal | `0x0` (Arm + Arm) | `0x3` (RV + RV) |
 | `ARCHSEL` with guest | `0x2` (Core 1 = RISC-V) | `0x1` (Core 1 = Arm) |
-| Guest supervisor | `rv_sup.bin` **6,308 B** at `0x2007C000` (8 KB slot); its C++ runtime `rv_sup_xip.bin` **34,100 B** at `0x102F0000` (64 KB slot) | `arm_sup.bin` **19,272 B** (`pico2`) / **19,280 B** (WeAct) at `0x2007A000` (20 KB slot); includes C++ runtime |
+| Guest supervisor | `rv_sup.bin` **6,140 B** at `0x2007C000` (8 KB slot); its C++ runtime `rv_sup_xip.bin` **38,320 B** at `0x102F0000` (64 KB slot) | `arm_sup.bin` **20,212 B** (`pico2`) / **20,216 B** (WeAct) at `0x2007A000` (20 KB slot); includes C++ runtime |
 | Kernel code placement | `.text`/rodata **Flash XIP**; `.data`, hot `libtlb_smmu` code, SRAM flash writer, `.psram_ram` if any copied to SRAM | same pattern (Flash XIP; hot MMU code/data and `.data.amo` in SRAM) |
 | Native apps | `*-arm.elf` | `*-riscv.elf` |
 | Guest apps | `*-riscv.elf` | `*-arm.elf` |
@@ -1074,7 +1074,7 @@ mailbox round trip (use `sys_vread`/`sys_vwrite` for bulk data).
 | Item | Default / limit (`pico2` / WeAct) |
 |---|---:|
 | Processes (`max_procs`) | 3 / 5 |
-| Guest tasks (`guest_max_tasks`) | 3 / 5; mailbox max 11 (`72 B + 80 B` per task must fit 1 KB) |
+| Guest tasks (`guest_max_tasks`) | 3 / 5; mailbox max 8 (`72 B + 116 B` per task must fit 1 KB) |
 | Threads per process | ARM root native 3 / 4 (main + second + `uos_threads_per_proc` 1 / 2); RISC-V root native 2; guest 1 active |
 | TLB thread binds | 48 / 64 computed (`MAX_PROC_SLOTS` 16 × (2 + `uos_threads_per_proc`)); configure cap 64 |
 | App terminals | 8 dynamic app channels + shell channel 0 |

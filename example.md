@@ -197,9 +197,9 @@ Both roots compile the same `main.cpp`; `__riscv` selects the RISC-V root.
 * **Guest apps (other ISA):** the first guest triggers `core1_enter_guest()`:
   `cpu_online(1, false)` removes Core 1 from µOS++ scheduling (Core 0 runs all
   native threads), the supervisor is copied into SRAM
-  (`rv_sup.bin` 6,308 B at `0x2007C000` on ARM root, with its C++/DWARF runtime
-  `rv_sup_xip` 34,100 B at `0x102F0000` in flash; or `arm_sup.bin` ~19 KB
-  (19,272 B `pico2`, 19,280 B WeAct) at `0x2007A000` on RISC-V root),
+  (`rv_sup.bin` 6,140 B at `0x2007C000` on ARM root, with its C++/DWARF runtime
+  `rv_sup_xip` 38,320 B at `0x102F0000` in flash; or `arm_sup.bin` ~20 KB
+  (20,212 B `pico2`, 20,216 B WeAct) at `0x2007A000` on RISC-V root),
   `ARCHSEL` is set (`0x2` ARM→RV32; `0x1` RV32→ARM), Core 1 is reset/launched
   via bootrom FIFO.
 * **Guest execution:** the supervisor has a cooperative round-robin scheduler
@@ -268,7 +268,7 @@ always stays on the root ISA and owns the OS.
 | Native ISA (Core 0 + both) | 2× Cortex-M33 | 2× Hazard3 RV32 |
 | Guest ISA on Core 1 | Hazard3 RV32 | Cortex-M33 (ARMv8-M, FPU) |
 | `ARCHSEL` native / guest | `0x0` / `0x2` (Core 0 stays ARM) | `0x3` / `0x1` (Core 0 stays RISC-V) |
-| Guest supervisor | `rv_sup.bin` 6,308 B in SRAM at `0x2007C000` (entry `0x2007C200`, trap vector at base) + `rv_sup_xip` 34,100 B in flash at `0x102F0000` (libsupc++/DWARF unwinder, XIP) | `arm_sup.bin` ~19 KB (19,272 B `pico2`, 19,280 B WeAct) in SRAM at `0x2007A000` (20 KB slot; includes libsupc++, ARM unwinder, C++ runtime) |
+| Guest supervisor | `rv_sup.bin` 6,140 B in SRAM at `0x2007C000` (entry `0x2007C200`, trap vector at base) + `rv_sup_xip` 38,320 B in flash at `0x102F0000` (libsupc++/DWARF unwinder, XIP) | `arm_sup.bin` ~20 KB (20,212 B `pico2`, 20,216 B WeAct) in SRAM at `0x2007A000` (20 KB slot; includes libsupc++, ARM unwinder, C++ runtime) |
 | Supervisor stack / mailbox | stack top `0x20080000` (3 KB) / 1 KB mailbox `0x2007F000` (`"RV32"` alive magic) | stack top `0x20080000` (3 KB) / 1 KB mailbox `0x2007F000` (`"ARM3"` alive magic) |
 | Guest binary names | `*-riscv.elf` (`e_machine` 243) | `*-arm.elf` (`e_machine` 40) |
 | Guest code location | streamed flash extent (`FK_APP`, code XIP; globals in 24 KB SRAM cache) | same |
@@ -309,7 +309,7 @@ always stays on the root ISA and owns the OS.
 5. **Prepare the guest process.** The process already has its process-table
    entry, `tlb_space_t` (ASID, L1 directory, VMA list) and its block from the
    **SRAM pool** (main stack + heap). `proc_launch` fills the first free
-   mailbox task (`tasks[p->guest_task]`, 80 B each; default 3, at most 11 fit
+   mailbox task (`tasks[p->guest_task]`, 116 B each; default 3, at most 8 fit
    the 1 KB mailbox): `code_addr` (the app's flash extent),
    `entry_off`, `arg`, `stack_top`, `heap_lo`/`heap_hi`, `init_base`/count,
    `fini_base`/count, ARM `.ARM.exidx` table range, and library header/code/
@@ -425,13 +425,13 @@ the top region for `arm_sup`/`rv_sup`, the mailbox and its stack.
   bitmap, 24 KB cache globals, `tlb_g`, the 16-pointer process index
   (descriptors come from the pool),
   kernel data; the µOS++ heap is 32 KB and boot stack 8 KB (`unix.ld`),
-  leaving 16,544 B free between the stack top (`0x20077f60`) and `0x2007C000`.
+  leaving 16,376 B free between the stack top (`0x20078008`) and `0x2007C000`.
 - **RISC-V root:** RAM 488 KB (`0x20000000`–`0x2007A000`); the next 24 KB
   hold `arm_sup`, the mailbox and stack (the final 8 KB of 520 KB is unused
   by the map). After `.data`/`.bss` (shared 192 KB storage = 48 × 4 KB frames
   with 128 KB pool, 96 KB page tables, 32 KB swap bitmap, 24 KB cache
   globals, kernel data) and the irq/boot stacks (16 KB), the µOS++ heap is
-  53,552 B (~52 KB).
+  49,584 B (~48 KB).
 - **`.vram_bss` is 1 MB** at `0x60000000` in this lean build and costs 0 B
   SRAM until touched. The virtual window is 32 MB: 32 L1 entries cover 1 MB
   each, and the L2 tables (2 KB each) come from a 48-table / 96 KB SRAM pool

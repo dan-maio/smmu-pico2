@@ -32,17 +32,17 @@ Verified against current `tests/rp2350-unix-lite/main.cpp`,
 
 - Linker `RAM` ends: ARM `0x2007C000` (496 KB); RISC-V `0x2007A000`
   (488 KB). Final 8 KB of 520 KB (`0x20080000`–`0x20081FFF`) unused by map.
-  - ARM roots: `rv_sup.bin` 6,308 B in 8 KB slot at `0x2007C000` (entry
-    `0x2007C200`), `rv_sup_xip.bin` 34,100 B at `0x102F0000` (64 KB slot),
+  - ARM roots: `rv_sup.bin` 6,140 B in 8 KB slot at `0x2007C000` (entry
+    `0x2007C200`), `rv_sup_xip.bin` 38,320 B at `0x102F0000` (64 KB slot),
     mailbox 1 KB `0x2007F000`, stack top `0x20080000`.
-  - RISC-V roots: `arm_sup.bin` ~19 KB (19,272 B pico2 / 19,280 B WeAct) in
+  - RISC-V roots: `arm_sup.bin` ~20 KB (20,212 B pico2 / 20,216 B WeAct) in
     20 KB slot `0x2007A000`; mailbox `0x2007F000`; stack top `0x20080000`.
 - `pico2` ARM: µOS++ heap 32 KB + boot stack 8 KB in linker script;
-  `__StackTop` `0x20077f60`, spare 16,544 B to `0x2007C000`.
-  `weact-rp2350` ARM: `__StackTop` `0x20077ff8`, spare 16,392 B.
-- `pico2` RISC-V: µOS++ heap 53,552 B (`0x2006ced0`–`0x2007A000`; link
-  requires ≥46 KB). WeAct RISC-V heap 53,424 B
-  (`0x2006cf50`–`0x2007A000`).
+  `__StackTop` `0x20078008`, spare 16,376 B to `0x2007C000`.
+  `weact-rp2350` ARM: `__StackTop` `0x200780a8`, spare 16,216 B.
+- `pico2` RISC-V: µOS++ heap 49,584 B (`0x2006de50`–`0x2007A000`; link
+  requires ≥46 KB). WeAct RISC-V heap 49,456 B
+  (`0x2006ded0`–`0x2007A000`).
 - **Shared SRAM arena** `s_sram`: `(frames_kb + pool_kb) × 1024` storage
   (pico2 224/192 KB, WeAct 224/192 KB):
   - `pico2`: 224 KB ARM / 192 KB RV (56 / 48 × 4 KB frames when the pool is empty).
@@ -159,8 +159,8 @@ Upstream PSRAM layout in old design docs is reference only.
   `DL_EXIDX_MAX = max(16, 4*max_proc_slots)` (64 on both); RISC-V
   unwind lists per process/task dropped at exit; RISC-V EH modules use
   `app_elf_eh.ld` + crtbegin/crtend.
-- Guest supervisors: raw fixed SRAM binaries; mailbox task slot 80 B,
-  max 11 tasks; native threads unpinned; guest cooperative single-task,
+- Guest supervisors: raw fixed SRAM binaries; mailbox task slot 116 B,
+  max 8 tasks; native threads unpinned; guest cooperative single-task,
   `sys_thread_create` returns -1; syscalls/VRAM traps via mailbox RPC to
   Core 0 `guest-proxy`; guest supervisor runs guest constructors/destructors
   and passes `lib_hdr_t`/unwind info from task slot.
@@ -224,4 +224,4 @@ Upstream PSRAM layout in old design docs is reference only.
 | Flash app store | pico2 1 MB `0x10300000` (data off); WeAct 12 MB `0x10400000` (data on) |
 | Seed set / limits | 64 files; app ≤ app-store size (1 MB/12 MB); `.lib` ≤1 MB; push ≤128 KB |
 | Image ends | pico2 `0x100fd9d0`/`0x101106b8`; WeAct `0x100fe4d0`/`0x10111228` |
-| Supervisors | `rv_sup` 6,308 B @`0x2007C000`, `rv_sup_xip` 34,100 B @`0x102F0000`; `arm_sup` ~19 KB @`0x2007A000` |
+| Supervisors | `rv_sup` 6,140 B @`0x2007C000`, `rv_sup_xip` 38,320 B @`0x102F0000`; `arm_sup` ~20 KB @`0x2007A000` |

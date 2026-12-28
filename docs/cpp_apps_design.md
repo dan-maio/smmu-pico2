@@ -320,7 +320,7 @@ libsupc++ and libgcc's DWARF unwinder (`unwind-dw2.o`, `unwind-dw2-fde.o`).
 
 | | RISC-V root (native RISC-V apps) | ARM root (RISC-V guests on Core 1) |
 |---|---|---|
-| where | `main.cpp`, `ELF_NATIVE_RT` (the kernel links libsupc++ of the `rv32imc/ilp32` multilib) | `tests/rp2350-unix-lite/rv_sup/rv_rt.c`: 8 KB of SRAM at `0x2007C000`; libsupc++ and the unwinder in flash at `0x102F0000` (`rv_sup_xip.bin`, 34,100 B, in the ARM root's image) |
+| where | `main.cpp`, `ELF_NATIVE_RT` (the kernel links libsupc++ of the `rv32imc/ilp32` multilib) | `tests/rp2350-unix-lite/rv_sup/rv_rt.c`: 8 KB of SRAM at `0x2007C000`; libsupc++ and the unwinder in flash at `0x102F0000` (`rv_sup_xip.bin`, 38,320 B, in the ARM root's image) |
 | export table | `g_app_exports[]` + `APP_RT_SYMBOLS` (the ARM-only names left out) | `shared/rv_sup_exports.h` (85 names), table built by `rv_exports.c` |
 | heap | per slot, grows from the SRAM pool | per slot; grows by up to 4 regions from Core 0 (`RV_RPC_HEAP_GROW`) |
 | heap lock, guards | µOS++ mutexes | none: cooperative |
@@ -383,7 +383,7 @@ See `big_code_and_data.md` and the `bigcpp` test.
     (`g_seed_arm_sup_bin`), so linking needs no running Core 1.
 - Core 0 writes word 8 into the app's `__unix_sys`.
 - **The task slot** (`rv_task_slot_t`, in both `rv_sup/rv_bridge.h` and
-  `shared/guest_bridge.h`, which describe the same mailbox; 80 bytes,
+  `shared/guest_bridge.h`, which describe the same mailbox; 116 bytes,
   checked by a `static_assert`): code address, entry offset, argument,
   stack top, the command / state / exit / stop words, for C++ guests
   the heap bounds, `.init_array` / `.fini_array` and the unwind table, and
@@ -448,12 +448,12 @@ See `big_code_and_data.md` and the `bigcpp` test.
 | RAM in linker script | 496 KB (`0x20000000`–`0x2007C000`); next 16 KB hold `rv_sup` 8 KB, mailbox and stack; last 8 KB of 520 KB unused | 488 KB (`0x20000000`–`0x2007A000`); next 24 KB hold `arm_sup` 20 KB, mailbox and stack; last 8 KB unused |
 | guest supervisor | `rv_sup.bin` in SRAM and `rv_sup_xip.bin` in flash at `0x102F0000` (libsupc++, DWARF unwinder, frame tables) | `arm_sup.bin` in SRAM: supervisor and C++ runtime of ARM guests |
 | C++ runtime in kernel | full libsupc++ and ARM EHABI unwinder (flash) | full libsupc++ and libgcc DWARF unwinder (flash), frame tables registered at boot |
-| SRAM arena / pools / defaults | floor 64 KB; arena 224 KB = 56 × 4 KB frames when the pool is empty; pool 160 KB; defaults 8 KB stack, 4 KB heap, 2 KB thread stack; `max_procs = 3`; spare 16,544 B to `0x2007C000` | floor 64 KB; arena 192 KB = 48 × 4 KB frames; pool 128 KB; same defaults; `max_procs = 3`; µOS++ heap = 53,552 B (~50 KB, link floor 46 KB) |
+| SRAM arena / pools / defaults | floor 64 KB; arena 224 KB = 56 × 4 KB frames when the pool is empty; pool 160 KB; defaults 8 KB stack, 4 KB heap, 2 KB thread stack; `max_procs = 3`; spare 16,376 B to `0x2007C000` | floor 64 KB; arena 192 KB = 48 × 4 KB frames; pool 128 KB; same defaults; `max_procs = 3`; µOS++ heap = 49,584 B (~48 KB, link floor 46 KB) |
 
 No PSRAM is present on the `pico2` (4 MB) or `weact-rp2350` (16 MB)
 profiles. `weact-rp2350` uses `max_procs = 5`, 12/6/3 KB defaults and a
-128 KB RISC-V pool (192 KB arena, 48 frames), with 16,392 B ARM spare and
-53,424 B RISC-V heap. The lean image runs a short self-test instead of
+128 KB RISC-V pool (192 KB arena, 48 frames), with 16,216 B ARM spare and
+49,456 B RISC-V heap. The lean image runs a short self-test instead of
 the full one (`bigcpp`, `exec -l`) and seeds the 64-file set (76 with
 `--all`) plus README.TXT. A new static SRAM buffer must leave enough
 µOS++ heap for boot and scheduler stacks (the RISC-V link refuses less than

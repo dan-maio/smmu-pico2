@@ -111,7 +111,7 @@ reset the probe's internal UART ring buffer automatically on open (Section 6.5.8
 | `ARCHSEL` with a guest app running | `0x2` (Core 1 = RISC-V) | `0x1` (Core 1 = Arm) |
 | Native apps | ARM `.elf` (`*-arm.elf`, `e_machine` 40) | RISC-V `.elf` (`*-riscv.elf`, `e_machine` 243) |
 | Guest apps | RISC-V `.elf` (`*-riscv.elf`) | ARM `.elf` (`*-arm.elf`) |
-| Guest supervisor | `rv_sup.bin` (6,308 B in the current build) at `0x2007C000`, and `rv_sup_xip.bin` (34,100 B) in flash at `0x102F0000` (the C/C++ runtime of RISC-V guests) | `arm_sup.bin` (~19 KB: 19,272 B `pico2`, 19,280 B WeAct in the current build, with the C++ runtime of ARM guests) at `0x2007A000` (20 KB slot) |
+| Guest supervisor | `rv_sup.bin` (6,140 B in the current build) at `0x2007C000`, and `rv_sup_xip.bin` (38,320 B) in flash at `0x102F0000` (the C/C++ runtime of RISC-V guests) | `arm_sup.bin` (~20 KB: 20,212 B `pico2`, 20,216 B WeAct in the current build, with the C++ runtime of ARM guests) at `0x2007A000` (20 KB slot) |
 | Wake-up between cores (IPI) | SIO FIFO interrupt | CLINT `msip` software interrupt |
 | Shell prompt | `rp2350-arm:/# ` | `rp2350-riscv:/# ` |
 | Banner line | `RP2350-UnixLite Pico 2 -- ARM ROOT (2x ARM Cortex-M33, 250 MHz, no PSRAM)` | `RP2350-UnixLite Pico 2 -- RISC-V ROOT (2x Hazard3 RV32, 250 MHz, no PSRAM)` |
@@ -135,13 +135,13 @@ RAM is 496 KB (`0x20000000`–`0x2007C000`); the next 16 KB
 (`0x2007C000`–`0x20080000`) hold `rv_sup`, the mailbox and its stack; the
 final 8 KB of 520 KB SRAM (`0x20080000`–`0x20081FFF`) is unused by the
 linker map. The µOS++ heap is 32 KB and boot stack 8 KB (`unix.ld`);
-16,544 B remains free between the linker stack top (`__StackTop`
-`0x20077f60`) and `0x2007C000`. RISC-V root (`pico2`): RAM is 488 KB
+16,376 B remains free between the linker stack top (`__StackTop`
+`0x20078008`) and `0x2007C000`. RISC-V root (`pico2`): RAM is 488 KB
 (`0x20000000`–`0x2007A000`); the next 24 KB hold `arm_sup` 20 KB, the
 mailbox and stack; after `.data`/`.bss` and the irq/boot stacks the µOS++
-heap is 53,552 B (~52 KB, `0x2006ced0`–`0x2007A000`, link assert ≥46 KB).
-`weact-rp2350` has 16,392 B ARM spare (`__StackTop` `0x20077ff8`) and a
-53,424 B RISC-V heap (`0x2006cf50`–`0x2007A000`). Kernel code stays in flash
+heap is 49,584 B (~48 KB, `0x2006de50`–`0x2007A000`, link assert ≥46 KB).
+`weact-rp2350` has 16,216 B ARM spare (`__StackTop` `0x200780a8`) and a
+49,456 B RISC-V heap (`0x2006ded0`–`0x2007A000`). Kernel code stays in flash
 on both. Static `.bss` includes the shared SRAM arena (224/192 KB `pico2`,
 224/192 KB WeAct; 56/48 or 56/48 × 4 KB frames when idle, 64 KB TLB floor),
 48 SRAM 2 KB page tables (96 KB), 32 KB swap bitmap and 24 KB SRAM cache
@@ -726,7 +726,7 @@ libraries). Its supervisor does it, with what fits in its small SRAM:
 
 - **What it may touch:** its code (the app store), its block (globals, heap), its stack, its
   cached globals block, its libraries' window (PSRAM builds) and the regions its heap grew
-  by; Core 0 puts the first four puts their bounds in the task's mailbox slot
+  by; Core 0 puts the bounds of the first four in the task's mailbox slot
   (`rv_task_slot_t::user`). Its command line is copied to the top of its stack, as for a
   native app. Everything else ends it with -99, the window's trap works as before.
 - **`arm_sup`:** `CONTROL.nPRIV`; MPU region 0 is the app store, 1 to 3 its blocks (loaded
@@ -749,8 +749,14 @@ libraries). Its supervisor does it, with what fits in its small SRAM:
   words are done for it. Its constructors, destructors and `atexit` functions run with
   privilege, the constructors before the drop, the rest after its return. An exception's
   end (`_Unwind_DeleteException`, wrapped) runs through the gate too: its cleanup's `amoadd`
-  on the reference count, run by a RISC-V guest in U-mode on Core 1 of the ARM root, never
-  completes (Core 1 cannot even be halted; the cause is not known), but it does in M-mode.
+  on the reference count, run by a RISC-V guest in U-mode on Core 1 of the ARM root, did
+  not complete (Core 1 could not even be halted), but it does in M-mode; that hang was in
+  SRAM and its cause is not known.
+- **Atomics on PSRAM:** PSRAM has no exclusive access: a hardware AMO there never ends (the
+  core retries its write for ever). So a piece of PSRAM is loaded read only into a PMP entry
+  for an app in U-mode (`rv_sup`, and a native app on the RISC-V root): its stores and AMOs
+  fault and the trap does them, the AMOs under the SIO spinlock. The self-test runs an
+  `amoadd` in U-mode on a global, the heap and the stack, native and guest (`guard amo`).
   `errno` is per task, on its stack.
 - **System calls:** a call of the supervisor's `unix_api_t` (a copy on the app's stack) is an
   instruction fault; if the address is one of its functions, the call runs with privilege
@@ -765,14 +771,17 @@ libraries). Its supervisor does it, with what fits in its small SRAM:
 - Its heap grows in user mode as with privilege; the self-test runs a guest with libraries
   in it and makes its heap grow until `new` fails.
 
-Not in it yet:
+- On the ARM root a switch saves 100 bytes below the stack pointer of a thread in user mode
+  with privilege only if `TTT` shows they are in one MPU region it may write (patches.md,
+  Cortex-M 0001); if not, it saves nothing and the thread goes on at `0xF0000000`, where it
+  faults and ends (`guard spblk`: its stack pointer at the start of one of its own blocks).
+- On the RISC-V root a stack overflow of a thread in user mode is seen when it touches the
+  64 bytes at the bottom of its stack that no PMP entry covers (`user_guard`), and also when
+  its `sp` is below them at its next fault or switch-out (`user_floor`, `guard spjump`).
 
-- on the RISC-V root a stack overflow of a thread in user mode is seen when it touches the
-  64 bytes at the bottom of its stack that no PMP entry covers (`user_guard`); a frame of
-  more than about 64 bytes may jump past them into another block of the same app;
-- on the ARM root a deliberate attack is not fully excluded: a switch saves up to 100 bytes below the
-  app's stack pointer with privilege. For the app's real stack they stay in its block, but
-  not if it moves its stack pointer to the very start of another of its blocks.
+Not in it yet: on the RISC-V root, a frame of more than about 64 bytes that jumps past the
+guard, writes only the app's own memory and returns before the next fault or switch is not
+seen (Hazard3 has no stack limit register).
 
 ## 6.5 Terminals per app: the serial line, multiplexing and `mux.py`
 

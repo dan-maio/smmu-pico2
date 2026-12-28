@@ -57,7 +57,7 @@ uppercase defines in `<build>/gen/os_config.h` and decimal `CFG_<KEY>`.
 | `sram.sram_pool_kb_riscv` | 128 | 120 | RISC-V root pool |
 | `sram.l2_tables` | 48 | 48 | SRAM 2 KB page tables (96 KB total; 32 window + L1/VMA) |
 | `sram.vram_window_mb` | 32 | 32 | VRAM window MB |
-| `guest.guest_max_tasks` | 3 | 5 | mailbox guest tasks (1..11) |
+| `guest.guest_max_tasks` | 3 | 5 | mailbox guest tasks (1..8) |
 | `psram.*` | `0x11080000`, 512, 32, 96, `0x11100000`, 64, 512, 1024 | same | retained for schema/validation; **unused** (`PICO2_NO_PSRAM=1`) |
 | `flash.flash_base` | `"0x10000000"` | same | XIP flash base |
 | `flash.flash_mb` | 4 | 16 | flash size MB |
@@ -75,7 +75,7 @@ uppercase defines in `<build>/gen/os_config.h` and decimal `CFG_<KEY>`.
   the arena is `(frames_kb + sram_pool_kb)*1024`.
 - PSRAM-derived defines still emitted for schema compatibility:
   `PSRAM_HEAP_BASE`, `PSRAM_HEAP_ROOT_KB`, `TLB_PSRAM_SWAP_OFF` (unused).
-- Validation: pins 0..47; `max_procs` 0..16; `guest_max_tasks` 1..11; `l2_tables` 1..256; `vram_window_mb ≤ l2_tables` and 2..256;
+- Validation: pins 0..47; `max_procs` 0..16; `guest_max_tasks` 1..8; `l2_tables` 1..256; `vram_window_mb ≤ l2_tables` and 2..256;
   frames multiple of 4/min ≤ frames; stacks 1..64 KB; thread-bind product
   ≤64; pools multiple of 4 KB and ≥ defaults sum; PSRAM keys
   still within their validation ranges; flash/app-store 4 KB aligned inside
@@ -138,13 +138,13 @@ ISA flags:
   (`pico2` 1,048,576 B; WeAct 12,582,912 B); `.lib` ≤1 MiB; FAT name `[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)?`
   ≤63 chars; no duplicate/`README.TXT`.
 - **SRAM layout:** 520 KB; linker RAM ends `0x2007C000` ARM / `0x2007A000`
-  RV. `rv_sup.bin` 6,308 B at `0x2007C000` (8 KB slot; entry `0x2007C200`),
-  `rv_sup_xip.bin` 34,100 B at `0x102F0000`; `arm_sup.bin` ~19 KB (19,272 B
-  pico2 / 19,280 B WeAct) at `0x2007A000` (20 KB slot); mailbox
-  `0x2007F000`; guest stack top `0x20080000`. ARM spare 16,544 B (`pico2`,
-  `__StackTop 0x20077f60`) / 16,392 B (WeAct, `0x20077ff8`); RV µOS++ heap
-  53,552 B (pico2, `0x2006ced0`–`0x2007A000`) / 53,424 B (WeAct,
-  `0x2006cf50`–`0x2007A000`), link assert ≥46 KB.
+  RV. `rv_sup.bin` 6,140 B at `0x2007C000` (8 KB slot; entry `0x2007C200`),
+  `rv_sup_xip.bin` 38,320 B at `0x102F0000`; `arm_sup.bin` ~20 KB (20,212 B
+  pico2 / 20,216 B WeAct) at `0x2007A000` (20 KB slot); mailbox
+  `0x2007F000`; guest stack top `0x20080000`. ARM spare 16,376 B (`pico2`,
+  `__StackTop 0x20078008`) / 16,216 B (WeAct, `0x200780a8`); RV µOS++ heap
+  49,584 B (pico2, `0x2006de50`–`0x2007A000`) / 49,456 B (WeAct,
+  `0x2006ded0`–`0x2007A000`), link assert ≥46 KB.
 - **SRAM arena/tables:** shared `s_sram` storage
   `(frames_kb+pool_kb)*1024`: `pico2` 224/192 KB (56/48 frames idle), WeAct 224/192 KB
   (56/48); TLB floor 64 KB (16 frames); pools 160/128 KB pico2, 160/128 KB

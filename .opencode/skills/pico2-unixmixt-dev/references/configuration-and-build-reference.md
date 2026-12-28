@@ -65,7 +65,7 @@ converted to uppercase defines in `<build>/gen/os_config.h` and decimal
 | `sram.sram_pool_kb_riscv` | `128` | `120` | RISC-V root SRAM process pool |
 | `sram.l2_tables` | `48` | `48` | SRAM 2 KB page tables (48 × 2 KB = 96 KB; includes per-space L1/VMA) |
 | `sram.vram_window_mb` | `32` | `32` | Virtual VRAM window (≤ `l2_tables`, 2..256) |
-| `guest.guest_max_tasks` | `3` | `5` | Guest mailbox task slots (1..11) |
+| `guest.guest_max_tasks` | `3` | `5` | Guest mailbox task slots (1..8) |
 | `psram.app_area_base` | `"0x11080000"` | same | PSRAM app area key; validated, unused (`PICO2_NO_PSRAM=1`) |
 | `psram.app_area_kb` | `512` | same | PSRAM app area size; unused |
 | `psram.app_area_align` | `32` | same | alignment (power-of-two ≥8); unused |
@@ -98,7 +98,7 @@ converted to uppercase defines in `<build>/gen/os_config.h` and decimal
   `gen/os_config.h`: `PSRAM_HEAP_BASE`, `PSRAM_HEAP_ROOT_KB` (0 on RISC-V),
   `TLB_PSRAM_SWAP_OFF`; `SRAM_POOL_KB` and `VRAM_WINDOW_SIZE` are also
   generated defines.
-- Checks: pins 0..47; `max_procs` 0..16; `guest_max_tasks` 1..11; `l2_tables` 1..256; `vram_window_mb ≤ l2_tables` and
+- Checks: pins 0..47; `max_procs` 0..16; `guest_max_tasks` 1..8; `l2_tables` 1..256; `vram_window_mb ≤ l2_tables` and
   2..256; `frames_kb`/`frames_min_kb` multiple of 4 (min ≤ frames);
   stacks 1..64 KB; thread-bind
   product ≤64; each pool multiple of 4 KB and ≥
@@ -302,7 +302,7 @@ ISA flags:
 
 | Path | Owns |
 |---|---|
-| `CMakeLists.txt` | compiler/toolchain guards, options, µOS++/SCL subdirs, OS object lib, `gen-uos-exports.S`, final link |
+| `CMakeLists.txt` | compiler/toolchain guards, options, µOS++/SCL subdirs, OS object lib, `gen/uos_exports.S` (from `cmake/gen-uos-exports.py`), final link |
 | `CMakePresets.json` | `base` + `arm`/`riscv`/`weact-arm`/`weact-riscv` presets (Ninja, PATH, `INTERACTIVE_SHELL=ON`, profile, toolchain, binary dir) |
 | `cmake/toolchains/*.cmake` | cross-compiler discovery (`CMAKE_SYSTEM_PROCESSOR`, `CMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY`, tool paths) |
 | `cmake/os-config.cmake` | JSON → `CFG_*` + `gen/os_config.h`, derived values, validation, configure dependency |

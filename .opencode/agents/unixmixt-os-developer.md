@@ -73,14 +73,14 @@ Read the docs relevant to the change, remembering which are historical:
   `uos_threads_per_proc=1`; configured pools 160/128 KB ; arena 224 KB ARM / 192 KB RV
   (56/48 frames idle; floor 64 KB); 48 page tables = 96 KB; 32 MB window,
   fixed shared-VA 4 MB `0x61B00000`–`0x61EFFFFF`, SHM `0x61F00000`;
-  image ends ARM `0x100fd9d0`, RV `0x101106b8`; ARM spare 16,544 B; RV heap
-  53,552 B (assert ≥46 KB).
+  image ends ARM `0x100fd9d0`, RV `0x101106b8`; ARM spare 16,376 B; RV heap
+  49,584 B (assert ≥46 KB).
 - **weact-rp2350:** 16 MB flash, app store 12 MB `0x10400000`,
   `flash_data_files=1`,
   `flash_cache_globals_kb=24`; 5/5 slots; defaults 12/6/3 KB;
   `uos_threads_per_proc=2`; configured pools 160/128 KB ; arena 224 KB ARM / 192 KB RV
   (56/48 frames); image ends ARM `0x100fe4d0`, RV `0x10111228`; ARM spare
-  16,392 B; RV heap 53,424 B.
+  16,216 B; RV heap 49,456 B.
 - **No hardware MMU:** `libtlb_smmu` traps 32 MB window
   `0x60000000`–`0x61FFFFFF` via MPU(ARM)/PMP(RV), emulates loads/stores/
   atomics/FPU (~2 µs hit); soft TLB 32 entries 2-way `(ASID,VPN)`; code
@@ -92,10 +92,10 @@ Read the docs relevant to the change, remembering which are historical:
   Static `.bss`: arena, 96 KB tables, 32 KB swap bitmap, 24 KB cache
   globals, process descriptors (~0.9 KB each, from the pool), kernel data/stacks; 520 KB total,
   linker RAM ends `0x2007C000` ARM / `0x2007A000` RV.
-- **Guest supervisors/mailbox:** `rv_sup.bin` 6,308 B at `0x2007C000` +
-  `rv_sup_xip.bin` 34,100 B at `0x102F0000` (ARM roots); `arm_sup.bin`
-  ~19 KB (19,272 B pico2 / 19,280 B WeAct) at `0x2007A000` (20 KB slot);
-  mailbox `0x2007F000` (1 KB; task slot 80 B, max 11 tasks); stack top
+- **Guest supervisors/mailbox:** `rv_sup.bin` 6,140 B at `0x2007C000` +
+  `rv_sup_xip.bin` 38,320 B at `0x102F0000` (ARM roots); `arm_sup.bin`
+  ~20 KB (20,212 B pico2 / 20,216 B WeAct) at `0x2007A000` (20 KB slot);
+  mailbox `0x2007F000` (1 KB; task slot 116 B, max 8 tasks); stack top
   `0x20080000`.
 - **Streamed flash cache (both):** SCL patch 0007 streams app + ordinary
   libraries code/exports into `FK_APP` flash extent, code runs XIP,

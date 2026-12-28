@@ -82,15 +82,15 @@ sections; use their *as implemented* / *Implemented* notes.
   (56/48 × 4 KB frames idle), TLB floor 64 KB (16 frames); 48 page tables
   = 96 KB; 32 MB VRAM window; fixed shared-VA data window 4 MB
   `0x61B00000`–`0x61EFFFFF`; SHM at `0x61F00000` (1 MB); image ends ARM
-  `0x100fd9d0`, RV `0x101106b8`; ARM spare 16,544 B; RV heap 53,552 B
+  `0x100fd9d0`, RV `0x101106b8`; ARM spare 16,376 B; RV heap 49,584 B
   (link assert ≥46 KB).
 - **weact-rp2350:** 16 MB flash; app store **12 MB at `0x10400000`**,
   `flash_data_files=1`,
   `flash_cache_globals_kb=24`; 5 processes / 5 guest tasks; defaults
   12/6/3 KB; `uos_threads_per_proc=2`; configured pools 160 KB ARM / 128 KB RISC-V ;
   arena 224 KB ARM / 192 KB RV (56/48 frames); same 48 tables/32 MB window;
-  image ends ARM `0x100fe4d0`, RV `0x10111228`; ARM spare 16,392 B; RV heap
-  53,424 B.
+  image ends ARM `0x100fe4d0`, RV `0x10111228`; ARM spare 16,216 B; RV heap
+  49,456 B.
 - **No hardware MMU:** `libtlb_smmu` traps the 32 MB window
   `0x60000000`–`0x61FFFFFF` via MPU (ARM)/PMP (RISC-V) and emulates
   accesses (~2 µs hit); code never runs from VRAM. 27 MB
@@ -100,9 +100,9 @@ sections; use their *as implemented* / *Implemented* notes.
   keeps floor `frames_min_kb` 64 KB and lends the rest to the pool; cached
   apps use a pool block for heap + stack; code is only in flash. No PSRAM heap/app area; PSRAM keys
   in JSON are validation-only and unused (`PICO2_NO_PSRAM=1`).
-- **Guest supervisors/mailbox:** `rv_sup.bin` 6,308 B at `0x2007C000` +
-  `rv_sup_xip.bin` 34,100 B at `0x102F0000` (ARM roots); `arm_sup.bin`
-  ~19 KB (19,272 B `pico2` / 19,280 B WeAct) at `0x2007A000` (20 KB slot);
+- **Guest supervisors/mailbox:** `rv_sup.bin` 6,140 B at `0x2007C000` +
+  `rv_sup_xip.bin` 38,320 B at `0x102F0000` (ARM roots); `arm_sup.bin`
+  ~20 KB (20,212 B `pico2` / 20,216 B WeAct) at `0x2007A000` (20 KB slot);
   mailbox `0x2007F000` (1 KB), stack top `0x20080000`, ARM RAM ends
   `0x2007C000`, RISC-V RAM ends `0x2007A000`.
 - **Code only in flash:** no RAM loader, no code paging, no overlays; big
@@ -138,7 +138,7 @@ sections; use their *as implemented* / *Implemented* notes.
   (app + ≤15 libraries). Handle both architectures as data work.
   `scl::static`/`xip-static` are not drop-in substitutes.
 - Guest supervisors are raw binaries at fixed SRAM addresses; mailbox task
-  slot 80 B, max 11 tasks (1 KB mailbox), `guest_max_tasks` 1..11.
+  slot 116 B, max 8 tasks (1 KB mailbox), `guest_max_tasks` 1..8.
   Keep `rv_bridge.h` and `guest_bridge.h` in sync (static asserts).
 - Guests are cooperative single-task; `sys_thread_create()` returns -1;
   guest syscalls/VRAM traps are synchronous RPCs to Core 0 `guest-proxy`;

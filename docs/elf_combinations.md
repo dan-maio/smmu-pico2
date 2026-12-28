@@ -242,7 +242,7 @@ is slower. `sys_vread` / `sys_vwrite` (one call per block) help most there.
 - **Where the runtime is:** `rv_sup` has two parts.
   - 8 KB of SRAM at `0x2007C000`: the supervisor and the C core (heap,
     exit, errno, atexit; `rv_rt.c`).
-  - libsupc++, libgcc's DWARF unwinder and their own frame tables, 34,100 B
+  - libsupc++, libgcc's DWARF unwinder and their own frame tables, 38,320 B
     (33 KB), in flash at `0x102F0000` (`rv_sup_xip.bin`, part of the ARM root's
     image). Core 1 is parked in SRAM while flash is written, as for the
     cached guest apps that already run from flash.
@@ -307,14 +307,14 @@ is slower. `sys_vread` / `sys_vwrite` (one call per block) help most there.
     at load, so constructors can already print.
 - **Mailbox:** the heap bounds, the `.init_array` / `.fini_array` and the
   unwind table go through new fields of the mailbox task slot
-  (`rv_task_slot_t`, now 80 bytes with the libraries' fields, checked at compile time in both
+  (`rv_task_slot_t`, now 116 bytes with the libraries' fields, checked at compile time in both
   `rv_bridge.h` and `guest_bridge.h`).
-- **Memory cost:** `arm_sup.bin` is about 19 KB (19,272 B on `pico2`,
-  19,280 B on WeAct in the current build) in its 20 KB slot at
+- **Memory cost:** `arm_sup.bin` is about 20 KB (20,212 B on `pico2`,
+  20,216 B on WeAct in the current build) in its 20 KB slot at
   `0x2007A000`, built with `--gc-sections`.
   - The RISC-V root's RAM in `unix_rv.ld` went from 496 KB to 488 KB.
-  - Its µOS++ heap is 53,552 B (~52 KB) in the current `pico2` build
-    (53,424 B on `weact-rp2350`, up to `0x2007A000`); the upstream `--all`
+  - Its µOS++ heap is 49,584 B (~48 KB) in the current `pico2` build
+    (49,456 B on `weact-rp2350`, up to `0x2007A000`); the upstream `--all`
     self-test used 56,992 B with a 41,600 B peak (9.17).
 - **QEMU results:**
   - `cppdemo-arm.elf` reports 0 failed checks, and its heap is fully freed at
@@ -439,7 +439,7 @@ the cost.
   `guest_max_tasks = 3` in `os_config.json`; `kProcAdmitCap`, `RV_MAX_TASKS`;
   descriptors are bounded by `kMaxProcSlots` = 16).
 - **Why:** each process's descriptor (936 B ARM / 912 B RISC-V) is taken
-  from the SRAM pool at admission, and the mailbox holds at most 11 guest
+  from the SRAM pool at admission, and the mailbox holds at most 8 guest
   tasks; process memory comes from the shared
   SRAM pool (160 KB ARM / 128 KB RISC-V).
 - **How to relax:** raise `max_procs` and `guest_max_tasks` together (up to
@@ -673,8 +673,8 @@ ARM/RV frames when idle).
 
 - **What:** the RISC-V root's µOS++ heap is what is left between its
   `.bss` + stacks and `arm_sup`. With the current lean Pico 2 build it is
-  **53,552 B (~52 KB)** (`_Heap_Begin` `0x2006ced0` to `_Heap_Limit`
-  `0x2007A000`; WeAct builds 53,424 B); the link refuses below 46 KB.
+  **49,584 B (~48 KB)** (`_Heap_Begin` `0x2006de50` to `_Heap_Limit`
+  `0x2007A000`; WeAct builds 49,456 B); the link refuses below 46 KB.
   The upstream `--all` self-test used 56,992 B with a 41,600 B peak.
 - **Why:**
   - Every static buffer, and the `arm_sup` area, comes out of it.
@@ -757,9 +757,9 @@ ARM/RV frames when idle).
 2. **Constructors in RISC-V guests on the ARM root (answered).** `rv_sup`
    runs them now (`rv_task_run`: the libraries' constructors, the app's,
    `app_entry`, then the destructors), since the libraries.
-3. **Step 2 memory (answered).** `arm_sup.bin` is about 19 KB (19,272 B
-   on `pico2`, 19,280 B on WeAct) in its 20 KB area at `0x2007A000`. The RISC-V root's RAM went from 496 KB to 488 KB;
-   with the current lean Pico 2 build its µOS++ heap is 53,552 B (~52 KB,
-   from `0x2006ced0` to `0x2007A000`; link refuses below 46 KB;
-   `weact-rp2350` builds 53,424 B).
+3. **Step 2 memory (answered).** `arm_sup.bin` is about 20 KB (20,212 B
+   on `pico2`, 20,216 B on WeAct) in its 20 KB area at `0x2007A000`. The RISC-V root's RAM went from 496 KB to 488 KB;
+   with the current lean Pico 2 build its µOS++ heap is 49,584 B (~48 KB,
+   from `0x2006de50` to `0x2007A000`; link refuses below 46 KB;
+   `weact-rp2350` builds 49,456 B).
    Static buffers must still stay small (9.17).

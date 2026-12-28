@@ -77,19 +77,19 @@ commit the PDFs whose Markdown changed and restore the others
      (56/48 × 4 KB frames idle; floor 64 KB); 48 page tables = 96 KB;
      32 MB window, fixed shared-VA data window 4 MB
      `0x61B00000`–`0x61EFFFFF`, SHM at `0x61F00000`; image ends ARM
-     `0x100fd9d0`, RV `0x101106b8`; ARM spare 16,544 B; RV heap 53,552 B
+     `0x100fd9d0`, RV `0x101106b8`; ARM spare 16,376 B; RV heap 49,584 B
      (link assert ≥46 KB).
    - `weact-rp2350`: 16 MB flash, app store 12 MB at `0x10400000`,
      `flash_data_files=1`,
      `flash_cache_globals_kb=24`; 5 processes / 5 guest tasks; defaults
      12/6/3 KB; `uos_threads_per_proc=2`; configured pools 160/128 KB ; arena
      224 KB ARM / 192 KB RV (56/48 frames); same 48 tables/32 MB window;
-     image ends ARM `0x100fe4d0`, RV `0x10111228`; ARM spare 16,392 B;
-     RV heap 53,424 B.
+     image ends ARM `0x100fe4d0`, RV `0x10111228`; ARM spare 16,216 B;
+     RV heap 49,456 B.
    - Both: 520 KB SRAM, no PSRAM, microSD SPI0 GPIO16–19 @12 MHz, UART0
-     GPIO0/1, LED GPIO25, `PICO2_NO_PSRAM=1`; `rv_sup.bin` 6,308 B at
-     `0x2007C000`, `rv_sup_xip.bin` 34,100 B at `0x102F0000` (ARM roots),
-     `arm_sup.bin` ~19 KB (19,272 B `pico2` / 19,280 B WeAct) at
+     GPIO0/1, LED GPIO25, `PICO2_NO_PSRAM=1`; `rv_sup.bin` 6,140 B at
+     `0x2007C000`, `rv_sup_xip.bin` 38,320 B at `0x102F0000` (ARM roots),
+     `arm_sup.bin` ~20 KB (20,212 B `pico2` / 20,216 B WeAct) at
      `0x2007A000` (20 KB slot), mailbox `0x2007F000`, stack top `0x20080000`.
    - Seed set (`APPS=all`, default): 64 files = 14 built-in apps (7 × 2
      ISAs) + 6 mat/smp_mat solvers + 2 `shm_cpp` apps + 16 shared-library
