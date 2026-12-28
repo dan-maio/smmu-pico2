@@ -286,7 +286,7 @@ set (ARM_ELF_CPU ${ARM_CPU} -mlong-calls)
 set (RV_ELF_CPU ${RV_ARCH} -mcmodel=medany -mno-relax -msmall-data-limit=0
                 -fno-asynchronous-unwind-tables -fno-unwind-tables)
 # ARM_CPU = -mcpu=cortex-m33 -mthumb -mfloat-abi=hard -mfpu=fpv5-sp-d16
-# RV_ARCH = -march=rv32imac_zicsr_zifencei_zba_zbb_zbs -mabi=ilp32
+# RV_ARCH = -march=rv32imc_zicsr_zifencei_zba_zbb_zbs -mabi=ilp32
 ```
 
 The library's extra strip step is:
@@ -347,7 +347,7 @@ Only globals defined by the library's own sources stay global exports.
 | `-T apps/app_elf.ld` | both | linker script that merges `.text.*`, `.rodata.*`, `.data.*`, `.bss.*`, keeps `.unix_share`, `.init_array`, `.fini_array`, `.ARM.exidx`, drops `.eh_frame` |
 | `-mcpu=cortex-m33 -mthumb -mfloat-abi=hard -mfpu=fpv5-sp-d16` | ARM | Cortex-M33 Thumb code with the hard single-precision FPU; must match the OS ABI |
 | `-mlong-calls` | ARM | every call uses a 32-bit absolute address; needed because app/lib/OS can be far apart in the 32-bit address space |
-| `-march=rv32imac_zicsr_zifencei_zba_zbb_zbs -mabi=ilp32` | RISC-V | RV32 base + multiply/atomic/compressed + Zicsr/Zifencei/Zba/Zbb/Zbs, ILP32 soft-float (Hazard3 has no FPU) |
+| `-march=rv32imc_zicsr_zifencei_zba_zbb_zbs -mabi=ilp32` | RISC-V | RV32 base + multiply/compressed (no A: an atomic is a call of `__atomic_*_4`, done by `rv_sup` or the RISC-V root) + Zicsr/Zifencei/Zba/Zbb/Zbs, ILP32 soft-float (Hazard3 has no FPU) |
 | `-mcmodel=medany -mno-relax` | RISC-V | `auipc`-relative PC-relative addressing reaches ±2 GB; no linker relaxation (the loader does not relax code) |
 | `-msmall-data-limit=0` | RISC-V | no `gp`-relative small data |
 | `-fno-asynchronous-unwind-tables -fno-unwind-tables` | RISC-V | no DWARF unwind tables for plain C (C++ exceptions use separate flags) |
@@ -400,7 +400,7 @@ xpacks/.bin/arm-none-eabi-objcopy --strip-unneeded -R .comment -R .ARM.attribute
 ```
 
 The RISC-V commands are identical in structure with `riscv-none-elf-gcc`,
-`-march=rv32imac_zicsr_zifencei_zba_zbb_zbs -mabi=ilp32 -mcmodel=medany
+`-march=rv32imc_zicsr_zifencei_zba_zbb_zbs -mabi=ilp32 -mcmodel=medany
 -mno-relax -msmall-data-limit=0 -fno-asynchronous-unwind-tables
 -fno-unwind-tables`, and the RISC-V archives/objcopy. Build names are
 `prov_arm.LIB` / `prov_riscv.LIB`, etc. in `build/<preset>/apps/`; the FAT

@@ -75,7 +75,7 @@ exceptions run in the app's thread; `__cxa_get_globals` (state in
 `__gnu_Unwind_Find_exidx`, RISC-V `_Unwind_Find_FDE`, `--wrap`) are gated
 (`EH_GATED`). Guests too, also with libraries and a growing heap. On the Pico 2 (28 December 2026, with these,
 `uosapi`, `cppeh` and `eh-cppeh-ehx` with its libraries in the image via
-EXTRA_APPS, `brd.sh pico2`): ARM 219 / 0, RISC-V 219 / 0; WeAct ARM 218 / 0, RISC-V 219 / 0.
+EXTRA_APPS, `brd.sh pico2`): ARM 219 / 0, RISC-V 219 / 0; WeAct ARM 219 / 0, RISC-V 219 / 0.
 
 Hardware facts proven on the board (2026-12-28; datasheet says otherwise):
 - Hazard3 `pmpaddr` reads back with bits 1:0 = 0: compare with `| 3u`.

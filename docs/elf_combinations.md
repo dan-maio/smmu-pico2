@@ -357,7 +357,7 @@ main differences remain the runtime (OS vs supervisor), fault transport
   - `libunix-arm.a`;
   - `libgcc-app-arm.a` (libgcc without its unwinder: the unwinder lives in
     the OS).
-- **RISC-V:** `-march=rv32imac_zicsr_zifencei_zba_zbb_zbs -mabi=ilp32
+- **RISC-V:** `-march=rv32imc_zicsr_zifencei_zba_zbb_zbs -mabi=ilp32
   -mcmodel=medany -mno-relax -msmall-data-limit=0`, no unwind tables
   unless built with exceptions. It links with `libunix/build-rv/`:
   `crt0-rv.o`, `libunix-rv.a`, and `-lgcc` (it carries the soft-float

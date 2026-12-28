@@ -438,7 +438,7 @@ app, not a file on the card):
 | Built | From | Flags |
 |---|---|---|
 | 7 Arm apps + `mat_arm` | `tests/rp2350-unix-lite/apps/*.c`, `tests/rp2350-unix-mixt/solver/mat_arm.c` | Cortex-M33, hard float, `-Os -fno-pic -mlong-calls`, `-r`, `apps/app_elf.ld` |
-| 7 RISC-V apps + `mat_rv` | `tests/rp2350-unix-lite/apps_rv/*.c`, `tests/rp2350-unix-mixt/solver/mat_rv.c` (+ `-lgcc`, soft float) | `rv32imac_zicsr_zifencei_zba_zbb_zbs`, `-Os -mcmodel=medany -mno-relax`, `-r`, `apps/app_elf.ld` |
+| 7 RISC-V apps + `mat_rv` | `tests/rp2350-unix-lite/apps_rv/*.c`, `tests/rp2350-unix-mixt/solver/mat_rv.c` (+ `-lgcc`, soft float) | `rv32imc_zicsr_zifencei_zba_zbb_zbs`, `-Os -mcmodel=medany -mno-relax`, `-r`, `apps/app_elf.ld` |
 | Library test apps and `.lib` fixtures | `tests/rp2350-unix-mixt/libs/` (both ISAs: `sa`, `sb`, `sh-cppsh`, `cb`, `myl-fmif-myl1-myl2`, `pc-prov-cons` and `shp`, `shq`, `shc`, `cppsh`, `cbk`, `fmif`, `myl1`, `myl2`, `prov`, `cons`, `m`, `alt1`, `alt2`) | same flags; C++ with `-std=gnu++20 -fno-exceptions -fno-rtti -fno-threadsafe-statics -fno-use-cxa-atexit`; libunix/libgcc symbols localized |
 | `rv_sup` (ARM root only; with the C/C++ runtime of RISC-V guests) | `tests/rp2350-unix-lite/rv_sup/` | `rv_sup.ld`: 8 KB at `0x2007C000` (SRAM), its C++ runtime (libsupc++, the DWARF unwinder) at `0x102F0000` (flash, in the ARM root's image) |
 | `arm_sup` (RISC-V root only; with the C++ runtime of ARM guests) | `tests/rp2350-unix-mixt/arm_sup/` | `arm_sup.ld`, at `0x2007A000` (20 KB) |
@@ -1060,7 +1060,7 @@ cmake/os-config.cmake       selected os_config*.json -> gen/os_config.h (Section
 os_config.json              the OS constants for pico2: processes, SRAM pool, stacks, frames, app area, flash
 os_config-weact-rp2350.json the OS constants for weact-rp2350 (same schema, 16 MB flash, larger SRAM resources)
 scripts/clone-deps.sh       clone + patch procedure (µOS++ and SCL)
-scripts/generate.sh         the whole project for the Pico 2 from GitHub, every command logged (--flash arm|riscv: flash, then the shell)
+scripts/generate.sh         the whole project from GitHub, every command logged (--board pico2|weact, --flash arm|riscv: flash, then the shell)
 scripts/format-sdcard.sh    prepares the SD card (FAT32 + 1 GB swap)
 patches/micro-os-plus-iii/  the eight µOS++ patches (kernel, PSRAM, multicore)
 patches/micro-os-plus-iii-riscv/  the RISC-V port patches (apps in U-mode, stack guard)

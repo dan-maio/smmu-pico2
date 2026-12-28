@@ -1,39 +1,50 @@
 #!/bin/bash
 # generate.sh - regenerate the mmu-pico2 project for the Pico 2 (RP2350A,
-# 4 MB flash, no PSRAM), following README.md sections 1-7:
+# 4 MB flash) or the WeAct RP2350B (16 MB flash), no PSRAM, following
+# README.md sections 1-7 (--board pico2, the default, or --board weact):
 #   1. the project itself, cloned from https://github.com/dan-maio/smmu-pico2
 #      (branch main, or the commit REV);
 #   2. xpm install: the pinned xPack compilers and OpenOCD (package.json);
 #   3. scripts/clone-deps.sh: µOS++ IIIe SMP and SCL cloned from
 #      https://github.com/dan-maio at the pinned commits, the local patches
 #      applied with git am on branch tlb-smmu-local;
-#   4. the test apps and both images (ARM and RISC-V roots), configured as
-#      `shell.sh --all` configures them, plus the user-mode test apps;
+#   4. the test apps and both images of the board (ARM and RISC-V roots;
+#      presets arm/riscv or weact-arm/weact-riscv, profile os_config.json or
+#      os_config-weact-rp2350.json), configured as `shell.sh --all` does,
+#      plus the user-mode test apps;
 #   5. the Linux host gate;
-#   6. only with --flash ROOT: flash the Pico 2 with OpenOCD, the commands
-#      shell.sh runs (README 7.2): a rescue reset, then halt Core 0, both
-#      cores Arm, program + verify, reset run;
+#   6. only with --flash ROOT: flash the board with OpenOCD, the commands
+#      shell.sh runs (README 7.2): a rescue reset, the board's flash size
+#      checked (4 MB Pico 2, 16 MB WeAct: never the other board), then halt
+#      Core 0, both cores Arm, program + verify, reset run;
 #   7. then the shell on the board's UART (`shell.sh --attach`, `--mux` or
 #      `--test`: they join the running board, no rebuild); --no-shell skips it.
 # Every command is traced (time-stamped) into $OUT/generate.log, the OpenOCD
 # output into $OUT/flash.log; the shell of step 7 stays on the terminal.
 #
-# Usage: generate.sh [--flash arm|riscv [--mux | --test | --no-shell]]   (env: OUT, URL, REV)
+# Usage: generate.sh [--board pico2|weact] [--flash arm|riscv [--mux | --test | --no-shell]]
+#        (env: OUT, URL, REV)
 #   --mux   one window per app (mux.py);  --test   the automatic UART tests
 set -euo pipefail
 OUT=${OUT:-/tmp/mmu-pico2-gen}
 URL=${URL:-https://github.com/dan-maio/smmu-pico2.git}
 REV=${REV:-main}
 P=$OUT/mmu-pico2
-FLASH=""; SHELL_OPT="--attach"
+BOARD=pico2; FLASH=""; SHELL_OPT="--attach"
 while [ $# -gt 0 ]; do
   case $1 in
+    --board) BOARD=${2:?--board pico2|weact}; shift ;;
     --flash) FLASH=${2:?--flash arm|riscv}; shift ;;
     --mux|--test) SHELL_OPT=$1 ;;
     --no-shell) SHELL_OPT="" ;;
-    *) echo "usage: $0 [--flash arm|riscv [--mux|--test|--no-shell]]"; exit 2 ;;
+    *) echo "usage: $0 [--board pico2|weact] [--flash arm|riscv [--mux|--test|--no-shell]]"; exit 2 ;;
   esac; shift
 done
+case $BOARD in   # the profile, the preset prefix, the flash size
+  pico2) PROFILE=pico2;        PFX="";       FLASHSIZE=0x400000 ;;
+  weact) PROFILE=weact-rp2350; PFX="weact-"; FLASHSIZE=0x1000000 ;;
+  *) echo "--board pico2|weact"; exit 2 ;;
+esac
 mkdir -p "$OUT"
 exec 3>&1 4>&2                       # the terminal, for the shell of step 7
 exec > >(tee "$OUT/generate.log") 2>&1
@@ -61,7 +72,7 @@ arm-none-eabi-gcc --version | head -1; riscv-none-elf-gcc --version | head -1
 # --- 3. µOS++ and SCL from GitHub, patches applied (README 4) --------------
 scripts/clone-deps.sh
 
-# --- 4. Test apps and the two Pico 2 images (README 6-7, shell.sh --all) ----
+# --- 4. Test apps and the board's two images (README 6-7, shell.sh --all) ---
 T=tests/rp2350-unix-mixt
 EXTRA=""
 for d in bigcpp guard files uosapi cppeh cppdemo; do
@@ -76,12 +87,12 @@ for f in libs/eh-cppeh-ehx-arm.elf libs/eh-cppeh-ehx-riscv.elf libs/cppeh-arm.li
   EXTRA="$EXTRA;$P/$T/$f"
 done
 for root in arm riscv; do
-  cmake --preset $root -DBOARD_PROFILE=pico2 -DSYS_KHZ=250000 -DSD_SPI_MHZ=12 \
+  cmake --preset $PFX$root -DBOARD_PROFILE=$PROFILE -DSYS_KHZ=250000 -DSD_SPI_MHZ=12 \
     -DSD_PIO_SDIO=0 -DINTERACTIVE_SHELL=ON -DAPPS=all -DEXTRA_APPS="$EXTRA"
-  cmake --build --preset $root
+  cmake --build --preset $PFX$root
 done
-arm-none-eabi-size build/arm/rp2350-unix-lite.elf
-riscv-none-elf-size build/riscv/rp2350-unix-mixt-rv.elf
+arm-none-eabi-size build/${PFX}arm/rp2350-unix-lite.elf
+riscv-none-elf-size build/${PFX}riscv/rp2350-unix-mixt-rv.elf
 
 # --- 5. Linux host gate -------------------------------------------------------
 make -C $T/host test
@@ -89,16 +100,22 @@ make -C $T/host test
 # --- 6. Flash (only with --flash), as shell.sh does --------------------------
 if [ -n "$FLASH" ]; then
   case $FLASH in
-    arm)   ELF=$P/build/arm/rp2350-unix-lite.elf ;;
-    riscv) ELF=$P/build/riscv/rp2350-unix-mixt-rv.elf ;;
+    arm)   ELF=$P/build/${PFX}arm/rp2350-unix-lite.elf ;;
+    riscv) ELF=$P/build/${PFX}riscv/rp2350-unix-mixt-rv.elf ;;
     *) echo "--flash arm|riscv"; exit 2 ;;
   esac
   OCD=(openocd -f interface/cmsis-dap.cfg -c "cmsis-dap vid_pid 0x2e8a 0x000c"
-       -c "adapter speed 2000" -c "set FLASHSIZE 0x400000"
+       -c "adapter speed 2000" -c "set FLASHSIZE $FLASHSIZE"
        -c "gdb port disabled" -c "telnet port disabled" -c "tcl port disabled")
   # 6a. rescue reset: the chip back to its boot ROM, whatever it ran
   "${OCD[@]}" -c "set RESCUE 1" -f target/rp2350.cfg -c "init; shutdown" || true
-  # 6b. halt Core 0, ARCHSEL = 0 (both cores Arm), pulse Core 1's reset,
+  # 6b. the board's flash size (4 KB sectors): the image must be for this board
+  SECTORS=$("${OCD[@]}" -c "set USE_CORE { cm0 cm1 }" -c "set USE_SMP 0" -f target/rp2350.cfg \
+    -c "init" -c "targets rp2350.cm0; halt" -c "flash probe 0" -c "flash info 0" -c "shutdown" 2>&1 |
+    grep -cE "^\s*#\s*[0-9]+: 0x" || true)
+  [ $((SECTORS * 4096)) = $((FLASHSIZE)) ] ||
+    { echo "WRONG BOARD: $SECTORS sectors of 4 KB, $BOARD has $((FLASHSIZE / 4096))"; exit 1; }
+  # 6c. halt Core 0, ARCHSEL = 0 (both cores Arm), pulse Core 1's reset,
   #     program + verify, reset run. Success is "Verified OK": a RISC-V image
   #     takes the Arm debug ports away after the reset and OpenOCD exits 1.
   "${OCD[@]}" -c "set USE_CORE { cm0 cm1 }" -c "set USE_SMP 0" -f target/rp2350.cfg \
@@ -111,10 +128,10 @@ if [ -n "$FLASH" ]; then
 
   # --- 7. The shell on the board's UART (the boot self-test, then the prompt) -
   if [ -n "$SHELL_OPT" ]; then
-    ./shell.sh --board pico2 $SHELL_OPT 1>&3 2>&4
+    ./shell.sh --board $PROFILE $SHELL_OPT 1>&3 2>&4
   fi
 fi
 
 set +x
-echo "DONE: $P (images: build/arm/rp2350-unix-lite.elf, build/riscv/rp2350-unix-mixt-rv.elf)"
-echo "Flash + shell: $0 --flash arm|riscv [--mux|--test|--no-shell]   (or: cd $P && ./shell.sh --root arm --all)"
+echo "DONE ($BOARD): $P (images: build/${PFX}arm/rp2350-unix-lite.elf, build/${PFX}riscv/rp2350-unix-mixt-rv.elf)"
+echo "Flash + shell: $0 --board $BOARD --flash arm|riscv [--mux|--test|--no-shell]"

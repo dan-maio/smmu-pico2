@@ -44,7 +44,7 @@ rules). Read that too for build addresses, profiles and commit bookkeeping.
    the loader.
 2. **No hosted libc/newlib** on Board builds: `-Os -ffreestanding -nostdlib
    -fno-pic`; use libunix's `printf`, string and syscall wrappers. ARM
-   uses hard FPU flags; RISC-V uses `rv32imac...`, `ilp32`, soft float,
+   uses hard FPU flags; RISC-V uses `rv32imc...`, `ilp32`, soft float,
    `-mcmodel=medany -mno-relax -msmall-data-limit=0`, no unwind tables for
    plain C/C++.
 3. **Naming and seeding:** files are `name-arm.elf` / `name-riscv.elf`

@@ -121,7 +121,7 @@ ISA flags:
   -mfpu=fpv5-sp-d16`; apps add `-mlong-calls -Os -ffreestanding -nostdlib
   -fno-pic`.
 - RISC-V kernel/board: `-march=rv32ima_zicsr_zifencei_zba_zbb_zbs_zbkb_zca_zcb_zcmp
-  -mabi=ilp32 -mcmodel=medany`; apps `-march=rv32imac_zicsr_zifencei_zba_zbb_zbs
+  -mabi=ilp32 -mcmodel=medany`; apps `-march=rv32imc_zicsr_zifencei_zba_zbb_zbs
   -mabi=ilp32 -mcmodel=medany -mno-relax -msmall-data-limit=0
   -fno-asynchronous-unwind-tables -fno-unwind-tables`.
 
