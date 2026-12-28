@@ -82,7 +82,7 @@ uppercase defines in `<build>/gen/os_config.h` and decimal `CFG_<KEY>`.
   flash; `flash_data_files` 0/1; `flash_cache_globals_kb` multiple of 4 KB and
   ≥4 KB without PSRAM.
 - Linker asserts: kernel image end ≤ `app_store_base`; ARM `.rv_sup_xip` at
-  `0x102F0000` fits before app store; RISC-V µOS++ heap ≥46 KB.
+  `0x102F0000` fits before app store; RISC-V µOS++ heap ≥48 KB.
 - Current image ends (default 64 seeds): `pico2` ARM `0x100fd9d0`, RV
   `0x101106b8`; `weact-rp2350` ARM `0x100fe4d0`, RV `0x10111228`.
   `rv_sup_xip` slot `0x102F0000`–`0x10300000`.
@@ -144,7 +144,7 @@ ISA flags:
   `0x2007F000`; guest stack top `0x20080000`. ARM spare 16,376 B (`pico2`,
   `__StackTop 0x20078008`) / 16,216 B (WeAct, `0x200780a8`); RV µOS++ heap
   49,584 B (pico2, `0x2006de50`–`0x2007A000`) / 49,456 B (WeAct,
-  `0x2006ded0`–`0x2007A000`), link assert ≥46 KB.
+  `0x2006ded0`–`0x2007A000`), link assert ≥48 KB.
 - **SRAM arena/tables:** shared `s_sram` storage
   `(frames_kb+pool_kb)*1024`: `pico2` 224/192 KB (56/48 frames idle), WeAct 224/192 KB
   (56/48); TLB floor 64 KB (16 frames); pools 160/128 KB pico2, 160/128 KB

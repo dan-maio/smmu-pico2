@@ -140,7 +140,7 @@ linker map. The µOS++ heap is 32 KB and boot stack 8 KB (`unix.ld`);
 `0x20078008`) and `0x2007C000`. RISC-V root (`pico2`): RAM is 488 KB
 (`0x20000000`–`0x2007A000`); the next 24 KB hold `arm_sup` 20 KB, the
 mailbox and stack; after `.data`/`.bss` and the irq/boot stacks the µOS++
-heap is 49,584 B (~48 KB, `0x2006de50`–`0x2007A000`, link assert ≥46 KB).
+heap is 49,584 B (~48 KB, `0x2006de50`–`0x2007A000`, link assert ≥48 KB).
 `weact-rp2350` has 16,216 B ARM spare (`__StackTop` `0x200780a8`) and a
 49,456 B RISC-V heap (`0x2006ded0`–`0x2007A000`). Kernel code stays in flash
 on both. Static `.bss` includes the shared SRAM arena (224/192 KB `pico2`,

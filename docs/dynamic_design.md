@@ -90,7 +90,7 @@ spare (`__StackTop` `0x200780a8`); its ARM descriptors are 960 B because
 192 KB on WeAct (48 frames; pool 128 KB), the same 24 KB cache and 48 SRAM
 page tables; µOS++ heap available above `.bss` is 49,584 B on `pico2`
 (`_Heap_Begin` `0x2006de50` to `arm_sup` reserve `0x2007a000`; link asserts
-≥ 46 KB) and 49,456 B on WeAct. `arm_sup` is 20,212 B `pico2` / 20,216 B
+≥ 48 KB) and 49,456 B on WeAct. `arm_sup` is 20,212 B `pico2` / 20,216 B
 WeAct in its 20 KB slot `0x2007A000`; `rv_sup_xip` is 38,320 B in a 64 KB
 slot at `0x102F0000`.
 

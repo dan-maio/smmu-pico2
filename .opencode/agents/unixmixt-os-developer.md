@@ -74,7 +74,7 @@ Read the docs relevant to the change, remembering which are historical:
   (56/48 frames idle; floor 64 KB); 48 page tables = 96 KB; 32 MB window,
   fixed shared-VA 4 MB `0x61B00000`–`0x61EFFFFF`, SHM `0x61F00000`;
   image ends ARM `0x100fd9d0`, RV `0x101106b8`; ARM spare 16,376 B; RV heap
-  49,584 B (assert ≥46 KB).
+  49,584 B (assert ≥48 KB).
 - **weact-rp2350:** 16 MB flash, app store 12 MB `0x10400000`,
   `flash_data_files=1`,
   `flash_cache_globals_kb=24`; 5/5 slots; defaults 12/6/3 KB;
@@ -140,7 +140,7 @@ Read the docs relevant to the change, remembering which are historical:
   `__riscv`, CMake guards); build all four presets; respect lock order;
   never sleep/yield/hold TLB/loader/flash locks across XIP-off; keep
   `TLB_MAX_THREAD_BINDS=max_proc_slots×(2+uos_threads_per_proc)≤64`,
-  `DL_EXIDX_MAX`, mailbox ≤11, RV heap ≥46 KB, image/`rv_sup_xip` below
+  `DL_EXIDX_MAX`, mailbox ≤11, RV heap ≥48 KB, image/`rv_sup_xip` below
   app store; keep guest bridge headers/static asserts in sync; check
   profile JSON validation; flash writes only via store/flash APIs with
   entry last and park handshakes.

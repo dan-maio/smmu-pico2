@@ -83,7 +83,7 @@ sections; use their *as implemented* / *Implemented* notes.
   = 96 KB; 32 MB VRAM window; fixed shared-VA data window 4 MB
   `0x61B00000`–`0x61EFFFFF`; SHM at `0x61F00000` (1 MB); image ends ARM
   `0x100fd9d0`, RV `0x101106b8`; ARM spare 16,376 B; RV heap 49,584 B
-  (link assert ≥46 KB).
+  (link assert ≥48 KB).
 - **weact-rp2350:** 16 MB flash; app store **12 MB at `0x10400000`**,
   `flash_data_files=1`,
   `flash_cache_globals_kb=24`; 5 processes / 5 guest tasks; defaults
@@ -163,7 +163,7 @@ sections; use their *as implemented* / *Implemented* notes.
 - Do not hard-code profile sizes: use selected JSON/generated defines;
   keep `TLB_MAX_THREAD_BINDS = max_proc_slots (16) × (2 + uos_threads_per_proc) ≤64`,
   `DL_EXIDX_MAX = max(16,4×max_proc_slots)`, mailbox task cap ≤11, RISC-V heap
-  link assert ≥46 KB, image/`rv_sup_xip` below app store.
+  link assert ≥48 KB, image/`rv_sup_xip` below app store.
 - Preserve `lib_hdr_t`, `rv_task_slot_t`, append-only `unix_api_t`, and
   build-id/store key invariants. Flash writes only via store/flash APIs;
   entry written last; cache/global blocks respected.
@@ -252,7 +252,7 @@ screen panes with independent scrollback; focus pane before sending keys;
 |---|---|
 | CMake: compiler not under `xpacks/.bin` | old build folder/missing xpm; `xpm install`, `cmake --fresh --preset ...` |
 | `micro-os-plus-iii is missing` | run `scripts/clone-deps.sh` |
-| kernel link: image runs into app store / RAM overflow / RISC-V heap <46 KB | reduce selected JSON pools/stacks/frames/apps; check `unix.ld`/`unix_rv.ld` asserts |
+| kernel link: image runs into app store / RAM overflow / RISC-V heap <48 KB | reduce selected JSON pools/stacks/frames/apps; check `unix.ld`/`unix_rv.ld` asserts |
 | `exec: cannot run '...' from flash: no SRAM pool block` | pool/cache-globals full or fragmented; `free`, `ps`, smaller `UNIX_APP_NEEDS`, big data to VRAM; kill apps |
 | `cache: no extent` / `exec: cannot run '...' from flash: no extent` | no room for its code in the app store (1 MB/12 MB) |
 | flash cache miss hangs/lost keys | flash erase up to ~81 ms; don't type during fill; park guest/Core 1 failure; check flash log |

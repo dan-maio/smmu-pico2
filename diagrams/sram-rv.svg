@@ -44,11 +44,11 @@
 <text x="388.0" y="659.6" text-anchor="start" font-family="DejaVu Sans" font-size="10.6" font-weight="bold" fill="#0f172a">boot stack 8 KB: to 0x2006C7C0</text>
 <rect x="180.0" y="662.6" width="180.0" height="71.7" rx="0" fill="#e2e8f0" stroke="#64748b" stroke-width="1"/>
 <text x="270.0" y="702.4" text-anchor="middle" font-family="DejaVu Sans" font-size="10.8" font-weight="bold" fill="#0f172a">µOS++ heap 55,360 B</text>
-<text x="270.0" y="717.4" text-anchor="middle" font-family="DejaVu Sans" font-size="8.6" font-weight="normal" fill="#334155">to 0x2007A000 (assert &gt;=46 KB)</text>
+<text x="270.0" y="717.4" text-anchor="middle" font-family="DejaVu Sans" font-size="8.6" font-weight="normal" fill="#334155">to 0x2007A000 (assert &gt;=48 KB)</text>
 <line x1="170.0" y1="662.6" x2="180.0" y2="662.6" stroke="#94a3b8" stroke-width="1" stroke-dasharray="3,2"/>
 <text x="164.0" y="666.6" text-anchor="end" font-family="DejaVu Sans Mono" font-size="10.3" font-weight="normal" fill="#334155">0x2006C7C0</text>
 <line x1="360.0" y1="670.6" x2="382.0" y2="670.6" stroke="#94a3b8" stroke-width="1" stroke-dasharray="3,2"/>
-<text x="388.0" y="673.6" text-anchor="start" font-family="DejaVu Sans" font-size="10.6" font-weight="bold" fill="#0f172a">µOS++ heap 55,360 B: to 0x2007A000 (assert &gt;=46 KB)</text>
+<text x="388.0" y="673.6" text-anchor="start" font-family="DejaVu Sans" font-size="10.6" font-weight="bold" fill="#0f172a">µOS++ heap 49,584 B: to 0x2007A000 (assert &gt;=48 KB)</text>
 <rect x="180.0" y="734.3" width="180.0" height="31.8" rx="0" fill="#ddd6fe" stroke="#64748b" stroke-width="1"/>
 <text x="270.0" y="754.2" text-anchor="middle" font-family="DejaVu Sans" font-size="10.8" font-weight="bold" fill="#0f172a">top reserve 24 KB</text>
 <line x1="170.0" y1="734.3" x2="180.0" y2="734.3" stroke="#94a3b8" stroke-width="1" stroke-dasharray="3,2"/>

@@ -439,7 +439,7 @@ Profile summary:
 
 The link checks in `unix.ld` / `unix_rv.ld` enforce that the kernel image
 ends below `app_store_base`, that `.rv_sup_xip` fits before the app store,
-and that the RISC-V µOS++ heap stays above the 46 KB assert.
+and that the RISC-V µOS++ heap stays above the 48 KB assert.
 
 ## 6. App, library and supervisor build rules
 

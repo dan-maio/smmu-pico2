@@ -41,7 +41,7 @@ Verified against current `tests/rp2350-unix-lite/main.cpp`,
   `__StackTop` `0x20078008`, spare 16,376 B to `0x2007C000`.
   `weact-rp2350` ARM: `__StackTop` `0x200780a8`, spare 16,216 B.
 - `pico2` RISC-V: µOS++ heap 49,584 B (`0x2006de50`–`0x2007A000`; link
-  requires ≥46 KB). WeAct RISC-V heap 49,456 B
+  requires ≥48 KB). WeAct RISC-V heap 49,456 B
   (`0x2006ded0`–`0x2007A000`).
 - **Shared SRAM arena** `s_sram`: `(frames_kb + pool_kb) × 1024` storage
   (pico2 224/192 KB, WeAct 224/192 KB):

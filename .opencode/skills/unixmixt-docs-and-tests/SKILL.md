@@ -78,7 +78,7 @@ commit the PDFs whose Markdown changed and restore the others
      32 MB window, fixed shared-VA data window 4 MB
      `0x61B00000`–`0x61EFFFFF`, SHM at `0x61F00000`; image ends ARM
      `0x100fd9d0`, RV `0x101106b8`; ARM spare 16,376 B; RV heap 49,584 B
-     (link assert ≥46 KB).
+     (link assert ≥48 KB).
    - `weact-rp2350`: 16 MB flash, app store 12 MB at `0x10400000`,
      `flash_data_files=1`,
      `flash_cache_globals_kb=24`; 5 processes / 5 guest tasks; defaults

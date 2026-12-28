@@ -674,7 +674,7 @@ ARM/RV frames when idle).
 - **What:** the RISC-V root's µOS++ heap is what is left between its
   `.bss` + stacks and `arm_sup`. With the current lean Pico 2 build it is
   **49,584 B (~48 KB)** (`_Heap_Begin` `0x2006de50` to `_Heap_Limit`
-  `0x2007A000`; WeAct builds 49,456 B); the link refuses below 46 KB.
+  `0x2007A000`; WeAct builds 49,456 B); the link refuses below 48 KB.
   The upstream `--all` self-test used 56,992 B with a 41,600 B peak.
 - **Why:**
   - Every static buffer, and the `arm_sup` area, comes out of it.
@@ -683,7 +683,7 @@ ARM/RV frames when idle).
     the heap).
   - Below the peak the boot stops with `bad_alloc` (it did at 40,592 B);
     at 16.5 KB the root printed nothing at all.
-- **How to relax:** `unix_rv.ld` refuses a link with less than 46 KB
+- **How to relax:** `unix_rv.ld` refuses a link with less than 48 KB
   left, so a new static buffer fails at build time. Big temporaries
   borrow memory that is free while they are used: a pool block
   (`pool_tmp`, as `sdbench` does). On the upstream PSRAM build the boot
@@ -760,6 +760,6 @@ ARM/RV frames when idle).
 3. **Step 2 memory (answered).** `arm_sup.bin` is about 20 KB (20,212 B
    on `pico2`, 20,216 B on WeAct) in its 20 KB area at `0x2007A000`. The RISC-V root's RAM went from 496 KB to 488 KB;
    with the current lean Pico 2 build its µOS++ heap is 49,584 B (~48 KB,
-   from `0x2006de50` to `0x2007A000`; link refuses below 46 KB;
+   from `0x2006de50` to `0x2007A000`; link refuses below 48 KB;
    `weact-rp2350` builds 49,456 B).
    Static buffers must still stay small (9.17).

@@ -586,7 +586,7 @@ run time that a value suits the apps:
 |---|---|
 | configure (`cmake/os-config.cmake`) | a key missing or not a number; `frames_kb` not a multiple of 4 or above 2048 (`TLB_MAX_FRAMES` 512); `max_procs` outside 0–16; `16 × (2 + uos_threads_per_proc)` above 64 (`MAX_PROC_SLOTS`; libtlb_smmu's thread binds); `default_stack_kb` or `thread_stack_kb` 0 or above 64; a pool not a multiple of 4, or smaller than `default_stack_kb + default_heap_kb + thread_stack_kb`; `guest_max_tasks` outside 1–11; `app_area_align` not a power of two, or below 8; `app_area_base` not aligned to it; an app area outside PSRAM's free gap `0x11080000`–`0x110FFFFF`, or under 320 KB (256 KB of it hold the cached apps' globals);  `app_area_blocks` below 2; `lib_window_base` not `0x11100000`; `lib_window_kb` not a multiple of 4; `lib_area_kb` not a multiple of `lib_window_kb`, above 4096 or below one window; `psram_heap_kb` not a multiple of 4, or `lib_area_kb + psram_heap_kb` above 4096; an app store not 4 KB aligned or outside the flash |
 | compile | the mailbox above 1 KB; fewer thread binds than threads; an app area under 320 KB |
-| link | ARM root: SRAM overflow (`region 'RAM' overflowed`). RISC-V root: less than 46 KB of µOS++ heap left (`unix_rv.ld` assert). Both: the kernel image running into the app store |
+| link | ARM root: SRAM overflow (`region 'RAM' overflowed`). RISC-V root: less than 48 KB of µOS++ heap left (`unix_rv.ld` assert). Both: the kernel image running into the app store |
 
 **The SRAM budget.** The static costs are the shared SRAM arena
 `(frames_kb + sram_pool_kb_root) × 1024` (the TLB keeps at least
@@ -603,7 +603,7 @@ largest free block. What is left with today's values (the `--all` build):
 | Root | `pico2` spare SRAM | `weact-rp2350` spare SRAM |
 |---|---|---|
 | ARM | 16,376 B between the linker stack top (`__StackTop` `0x20078008`) and RAM end `0x2007C000` (µOS++ heap 32 KB, boot stack 8 KB; arena, 48 table slots, swap bitmap and 24 KB cache globals are inside `.bss`, already counted) | 16,216 B (`__StackTop` `0x200780a8`; 224 KB ARM `s_sram` storage (64 KB TLB floor + 160 KB process pool), 48 table slots 96 KB, 24 KB SRAM cache globals in `.bss`) |
-| RISC-V | µOS++ heap = **49,584 B (~48 KB)** from `_Heap_Begin` `0x2006de50` to `_Heap_Limit` `0x2007A000` in the current build; link refuses less than 46 KB | µOS++ heap = **49,456 B (~52 KB)** from `_Heap_Begin` `0x2006ded0` to `_Heap_Limit` `0x2007A000`; above the 46 KB link assert |
+| RISC-V | µOS++ heap = **49,584 B (~48 KB)** from `_Heap_Begin` `0x2006de50` to `_Heap_Limit` `0x2007A000` in the current build; link refuses less than 48 KB | µOS++ heap = **49,456 B (~48 KB)** from `_Heap_Begin` `0x2006ded0` to `_Heap_Limit` `0x2007A000`; above the 48 KB link assert |
 
 The RISC-V heap is used at run time (µOS++, `new`). The ARM root runs
 with 32 KB (its main/shell thread stack is 16 KB; the RISC-V root's is

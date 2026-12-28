@@ -110,7 +110,7 @@ converted to uppercase defines in `<build>/gen/os_config.h` and decimal
   `tests/rp2350-unix-mixt/root-rv/unix_rv.ld`):
   - kernel image end ≤ `app_store_base`;
   - ARM `.rv_sup_xip` at `0x102F0000` fits before `app_store_base`;
-  - RISC-V µOS++ heap ≥ 46 KB.
+  - RISC-V µOS++ heap ≥ 48 KB.
 - Current image ends (default 64 seeds):
   - `pico2`: ARM `0x100fd9d0`, RISC-V `0x101106b8`;
     `rv_sup_xip` slot `0x102F0000`–`0x10300000`.
