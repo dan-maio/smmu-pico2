@@ -10,29 +10,32 @@
 #   4. the test apps and both images (ARM and RISC-V roots), configured as
 #      `shell.sh --all` configures them, plus the user-mode test apps;
 #   5. the Linux host gate;
-#   6. only with --flash ROOT: flash and open the shell (README 7,
-#      `./shell.sh --root ROOT --all [--mux]`): it builds, flashes the Pico 2
-#      over the Debug Probe (OpenOCD) and opens the terminal on its UART.
-# Every command is traced (time-stamped) into $OUT/generate.log; the
-# interactive shell of step 6 stays on the terminal (only its command is logged).
+#   6. only with --flash ROOT: flash the Pico 2 with OpenOCD, the commands
+#      shell.sh runs (README 7.2): a rescue reset, then halt Core 0, both
+#      cores Arm, program + verify, reset run;
+#   7. then the shell on the board's UART (`shell.sh --attach`, `--mux` or
+#      `--test`: they join the running board, no rebuild); --no-shell skips it.
+# Every command is traced (time-stamped) into $OUT/generate.log, the OpenOCD
+# output into $OUT/flash.log; the shell of step 7 stays on the terminal.
 #
-# Usage: generate.sh [--flash arm|riscv [--mux | --test]]   (env: OUT, URL, REV)
+# Usage: generate.sh [--flash arm|riscv [--mux | --test | --no-shell]]   (env: OUT, URL, REV)
 #   --mux   one window per app (mux.py);  --test   the automatic UART tests
 set -euo pipefail
 OUT=${OUT:-/tmp/mmu-pico2-gen}
 URL=${URL:-https://github.com/dan-maio/smmu-pico2.git}
 REV=${REV:-main}
 P=$OUT/mmu-pico2
-FLASH=""; SHELL_OPT=""
+FLASH=""; SHELL_OPT="--attach"
 while [ $# -gt 0 ]; do
   case $1 in
     --flash) FLASH=${2:?--flash arm|riscv}; shift ;;
     --mux|--test) SHELL_OPT=$1 ;;
-    *) echo "usage: $0 [--flash arm|riscv [--mux|--test]]"; exit 2 ;;
+    --no-shell) SHELL_OPT="" ;;
+    *) echo "usage: $0 [--flash arm|riscv [--mux|--test|--no-shell]]"; exit 2 ;;
   esac; shift
 done
 mkdir -p "$OUT"
-exec 3>&1 4>&2                       # the terminal, for the shell of step 6
+exec 3>&1 4>&2                       # the terminal, for the shell of step 7
 exec > >(tee "$OUT/generate.log") 2>&1
 PS4='+ [$(date +%T)] '
 set -x
@@ -83,11 +86,35 @@ riscv-none-elf-size build/riscv/rp2350-unix-mixt-rv.elf
 # --- 5. Linux host gate -------------------------------------------------------
 make -C $T/host test
 
-# --- 6. Flash and open the shell (only with --flash) ---------------------------
+# --- 6. Flash (only with --flash), as shell.sh does --------------------------
 if [ -n "$FLASH" ]; then
-  ./shell.sh --board pico2 --root "$FLASH" --all $SHELL_OPT 1>&3 2>&4
+  case $FLASH in
+    arm)   ELF=$P/build/arm/rp2350-unix-lite.elf ;;
+    riscv) ELF=$P/build/riscv/rp2350-unix-mixt-rv.elf ;;
+    *) echo "--flash arm|riscv"; exit 2 ;;
+  esac
+  OCD=(openocd -f interface/cmsis-dap.cfg -c "cmsis-dap vid_pid 0x2e8a 0x000c"
+       -c "adapter speed 2000" -c "set FLASHSIZE 0x400000"
+       -c "gdb port disabled" -c "telnet port disabled" -c "tcl port disabled")
+  # 6a. rescue reset: the chip back to its boot ROM, whatever it ran
+  "${OCD[@]}" -c "set RESCUE 1" -f target/rp2350.cfg -c "init; shutdown" || true
+  # 6b. halt Core 0, ARCHSEL = 0 (both cores Arm), pulse Core 1's reset,
+  #     program + verify, reset run. Success is "Verified OK": a RISC-V image
+  #     takes the Arm debug ports away after the reset and OpenOCD exits 1.
+  "${OCD[@]}" -c "set USE_CORE { cm0 cm1 }" -c "set USE_SMP 0" -f target/rp2350.cfg \
+    -c "init" \
+    -c "targets rp2350.cm0; halt; mww 0x40120158 0; mww 0x40018004 0x01000000; mww 0x40018004 0; rp2350.cm1 arp_examine" \
+    -c "reset init" -c "program $ELF verify" -c "reset run" -c "shutdown" \
+    > "$OUT/flash.log" 2>&1 || true
+  grep -q "Verified OK" "$OUT/flash.log" || { cat "$OUT/flash.log"; echo "FLASH FAILED"; exit 1; }
+  echo "flashed: $ELF"
+
+  # --- 7. The shell on the board's UART (the boot self-test, then the prompt) -
+  if [ -n "$SHELL_OPT" ]; then
+    ./shell.sh --board pico2 $SHELL_OPT 1>&3 2>&4
+  fi
 fi
 
 set +x
 echo "DONE: $P (images: build/arm/rp2350-unix-lite.elf, build/riscv/rp2350-unix-mixt-rv.elf)"
-echo "Flash + shell: $0 --flash arm|riscv [--mux|--test]   (or: cd $P && ./shell.sh --root arm --all)"
+echo "Flash + shell: $0 --flash arm|riscv [--mux|--test|--no-shell]   (or: cd $P && ./shell.sh --root arm --all)"

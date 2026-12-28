@@ -1060,7 +1060,7 @@ cmake/os-config.cmake       selected os_config*.json -> gen/os_config.h (Section
 os_config.json              the OS constants for pico2: processes, SRAM pool, stacks, frames, app area, flash
 os_config-weact-rp2350.json the OS constants for weact-rp2350 (same schema, 16 MB flash, larger SRAM resources)
 scripts/clone-deps.sh       clone + patch procedure (µOS++ and SCL)
-scripts/generate.sh         the whole project for the Pico 2 from GitHub, every command logged (--flash arm|riscv: flash + shell)
+scripts/generate.sh         the whole project for the Pico 2 from GitHub, every command logged (--flash arm|riscv: flash, then the shell)
 scripts/format-sdcard.sh    prepares the SD card (FAT32 + 1 GB swap)
 patches/micro-os-plus-iii/  the eight µOS++ patches (kernel, PSRAM, multicore)
 patches/micro-os-plus-iii-riscv/  the RISC-V port patches (apps in U-mode, stack guard)
