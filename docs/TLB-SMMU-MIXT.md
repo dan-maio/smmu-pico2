@@ -306,7 +306,7 @@ the µOS++ tests:
 
 Then it commits the local patches of `patches/micro-os-plus-iii/` (8) and
 `patches/micro-os-plus-iii-riscv/` (2), on a branch named `tlb-smmu-local`
-in each clone (all of them: `patches.md`):
+in each clone (all of them: `patches.md`; since 30 December 2026 they are on the dan-maio branches and no longer applied: `patches.md`):
 - `scheduler::cpu_online()`, CPU hot-plug: Core 1 leaves scheduling for a
   guest app and joins it again afterwards (Section 5);
 - wake placement (Section 5.4);

@@ -102,7 +102,7 @@ The four steps, each described below:
 ```
  1. xpm install            compilers + OpenOCD      -> xpacks/.bin/
  2. scripts/clone-deps.sh  µOS++ IIIe SMP (git)     -> build/xpacks/@micro-os-plus/
-    (+ patches)            cpu_online(), wake placement, PSRAM fixes, on branch tlb-smmu-local
+    (+ changes)            cpu_online(), wake placement, PSRAM fixes: on the branches (patches/ = history)
  3. cmake --preset <root>  configure + build        -> build/<root>/*.elf
  4. ./shell.sh --root <root> [--mux]   build, flash with OpenOCD, open the terminal
 ```
@@ -243,10 +243,10 @@ It clones **only the packages the two roots use**, from
 
 | Package (git repository) | Branch, pinned commit | Gives (CMake INTERFACE target) | Used by |
 |---|---|---|---|
-| `micro-os-plus-iii` | `smp-2026-11-27`, `5ceef2e8` | `micro-os-plus::iii`: the kernel; plus the board files in its `tests/platforms/` | both roots |
-| `micro-os-plus-iii-cortexm` | `smp`, `9a29944` | `micro-os-plus::cortexm-rp2350`: the Cortex-M33 port, RP2350 variant | ARM root |
+| `micro-os-plus-iii` | `smp-2026-11-27`, `3824ea3c` | `micro-os-plus::iii`: the kernel; plus the board files in its `tests/platforms/` | both roots |
+| `micro-os-plus-iii-cortexm` | `smp`, `c515893` | `micro-os-plus::cortexm-rp2350`: the Cortex-M33 port, RP2350 variant | ARM root |
 | `micro-os-plus-iii-devices-rp2xxx` | `smp`, `45fb301` | `micro-os-plus::soc-rp2350`: the RP2350 CMSIS device headers, `system_rp2350.c` | ARM root |
-| `micro-os-plus-iii-riscv` | `smp`, `eb91a03` | `micro-os-plus::riscv`: the RISC-V port | RISC-V root |
+| `micro-os-plus-iii-riscv` | `smp`, `b524aa7` | `micro-os-plus::riscv`: the RISC-V port | RISC-V root |
 
 The `build/xpacks/@micro-os-plus/<package>` folder layout is the one that
 `xpm run link-deps` creates in the µOS++ tests. Each package keeps its own
@@ -257,9 +257,10 @@ The `build/xpacks/@micro-os-plus/<package>` folder layout is the one that
 - **Real clones:** these are full git clones of their branches, so
   `git log`, `git diff` and `git pull` work in them.
 - **Re-running:** running the script again is safe. A package already cloned
-  is left alone, and the patches are not applied twice (Section 5).
-The commits are pinned in `clone-deps.sh` (the ones dan-maio's
-`micro-os-plus-iii-suite` pins), so a fresh clone builds what was tested;
+  is left alone (Section 5).
+The commits are pinned in `clone-deps.sh` (dan-maio's branch commits of
+30 December 2026, which hold this project's former patches), so a fresh
+clone builds what was tested;
 `patches.md` says how to move to newer ones, and where the SMP µOS++
 comes from (dan-maio's fork; upstream µOS++ is single-core).
 
@@ -275,6 +276,13 @@ UOS_RISCV_BRANCH=smp UOS_RP2XXX_BRANCH=smp  scripts/clone-deps.sh
   build folders `build/arm` and `build/riscv` can stay.
 
 # 5. Patching the kernel
+
+> **History.** The patches below were applied by `clone-deps.sh` until 30
+> December 2026. Since then they are commits on the dan-maio branches
+> (kernel `caa3e55e`…`3824ea3c`, RISC-V port `049c902`, `b524aa7`, Cortex-M
+> port `c515893`, SCL `ff09f50`…`4605693`, common-elf-reader `6dce250`):
+> `clone-deps.sh` pins those commits and applies nothing. `patches/` stays
+> as history (`patches.md`, Section 0).
 
 ## 5.1 The patches
 
@@ -302,7 +310,7 @@ in `patches/micro-os-plus-iii/` (8 patches) and, for the RISC-V port,
 guest app, and `cpu_online (1, true)` when Core 1 comes back. Meanwhile
 Core 0 runs every thread.
 
-## 5.2 How they are applied
+## 5.2 How they were applied (until 30 December 2026)
 
 After cloning, `clone-deps.sh` does this in the kernel clone:
 
@@ -324,7 +332,7 @@ The clone of `micro-os-plus-iii-riscv` gets its patch the same way.
 git -C build/xpacks/@micro-os-plus/micro-os-plus-iii log --oneline -5
 ```
 
-## 5.3 Where the patches come from
+## 5.3 Where the patches came from
 
 Patches 1 and 2 are the commits `94f3ae66` (`cpu_online()`) and `aa8d0247`
 (wake placement) of the local µOS++ work tree, rebased onto
@@ -1069,6 +1077,7 @@ os_config-weact-rp2350.json the OS constants for weact-rp2350 (same schema, 16 M
 scripts/clone-deps.sh       clone + patch procedure (µOS++ and SCL)
 scripts/generate.sh         the whole project from GitHub, every command logged (--board pico2|weact, --flash arm|riscv: flash, then the shell)
 scripts/format-sdcard.sh    prepares the SD card (FAT32 + 1 GB swap)
+patches/                    history, not applied (upstream since 30 Dec 2026):
 patches/micro-os-plus-iii/  the eight µOS++ patches (kernel, PSRAM, multicore)
 patches/micro-os-plus-iii-riscv/  the RISC-V port patches (apps in U-mode, stack guard)
 patches/SCL-shared-new/     the seven SCL reloc patches (load_no_init, module::used, RISC-V,
@@ -1085,7 +1094,7 @@ tests/rp2350-unix-mixt/     elf-app.mk, arm_sup/, shared/, solver/, shm_cpp/, ca
 shell.sh                    build + flash + terminal / board tests
 README.md                   this document (PDFs can be generated with docs/build-pdf.sh)
 scl-static.md               SCL::static / xip-static instead of SCL::reloc (analysis)
-patches.md                  the local patches to µOS++, SCL and common-elf-reader: why, when, how
+patches.md                  the former local patches to µOS++, SCL and common-elf-reader (upstream since 30 Dec 2026): why, when, how
 docs/                       ABSTRACT, ABSTRACT_explained, TLB-SMMU-MIXT, new_app,
                             cpp_apps_design, elf_combinations, psram_flash_apps_design,
                             code_organization_and_build, dynamic_design, libraries,
@@ -1150,7 +1159,7 @@ also keeps the name: `build/arm/rp2350-unix-lite.elf`.
 | `xpacks/.bin/... is missing: run 'xpm install' first.` | tools not installed | `xpm install` |
 | `The compiler is ..., not the xPack in .../xpacks/.bin` | an old build folder, or no preset | `cmake --fresh --preset <root>` |
 | `... micro-os-plus-iii is missing: run scripts/clone-deps.sh first.` | µOS++ not cloned | `scripts/clone-deps.sh` |
-| `ERROR: the patches in .../patches/micro-os-plus-iii do not apply` | another kernel branch | refresh the patches (Section 5.3) |
+| `WARNING: ... is not built on the pinned commit` | a clone from before 30 December 2026 (patched on `tlb-smmu-local`) | delete `build/xpacks` and run `scripts/clone-deps.sh` again |
 | `ERROR: OpenOCD not found` | `xpm install` failed, or a wrong `OPENOCD` | `xpm install`; unset `OPENOCD` |
 | `ERROR: flashing failed` + OpenOCD log | probe not connected, or the chip is locked up | check the cable; a rescue reset is part of the next attempt |
 | `--mux`: `board did not respond` | another program has the serial port open | close it and try again |

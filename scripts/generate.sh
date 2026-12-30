@@ -6,8 +6,8 @@
 #      (branch main, or the commit REV);
 #   2. xpm install: the pinned xPack compilers and OpenOCD (package.json);
 #   3. scripts/clone-deps.sh: µOS++ IIIe SMP and SCL cloned from
-#      https://github.com/dan-maio at the pinned commits, the local patches
-#      applied with git am on branch tlb-smmu-local;
+#      https://github.com/dan-maio at the pinned commits, they hold the
+#      project's former patches (patches/ is history, not applied);
 #   4. the test apps and both images of the board (ARM and RISC-V roots;
 #      presets arm/riscv or weact-arm/weact-riscv, profile os_config.json or
 #      os_config-weact-rp2350.json), configured as `shell.sh --all` does,
@@ -69,7 +69,7 @@ ls -l xpacks/.bin | grep -E 'arm-none-eabi-gcc$|riscv-none-elf-gcc$|openocd$'
 export PATH="$P/xpacks/.bin:$PATH"
 arm-none-eabi-gcc --version | head -1; riscv-none-elf-gcc --version | head -1
 
-# --- 3. µOS++ and SCL from GitHub, patches applied (README 4) --------------
+# --- 3. µOS++ and SCL from GitHub, at the pinned commits (README 4) -------
 scripts/clone-deps.sh
 
 # --- 4. Test apps and the board's two images (README 6-7, shell.sh --all) ---

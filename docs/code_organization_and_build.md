@@ -54,13 +54,13 @@ cmake/
   gen-uos-exports.py            scans µOS++ objects -> gen/uos_exports.S
   gen-lib-loc.py                localizes libunix/libgcc symbols in .lib fixtures
 
-patches/
+patches/                        history, not applied (since 30 December 2026 they are on the dan-maio branches and no longer applied: `patches.md`)
   micro-os-plus-iii/            six SMP/board/platform kernel patches
   SCL-shared-new/               seven .ELF relocation-loader patches (0007 = streamed loader)
   elf32_read_parse-new/         one ELF reader patch (ARM THM_JUMP24)
 
 scripts/
-  clone-deps.sh                 clones µOS++ packages + SCL and applies patches
+  clone-deps.sh                 clones µOS++ packages + SCL at pinned commits
   format-sdcard.sh              creates FAT32 Partition 1 + raw swap Partition 2
 
 tlb_smmu/
@@ -294,8 +294,8 @@ the single unwinder).
   tests; `term.py` — plain terminal; `xfer.py` — CRC-verified UART file
   transfer.
 - `scripts/clone-deps.sh` — clones the µOS++ packages and SCL under
-  `build/xpacks`, applies `patches/` on a local branch, and is safe to
-  rerun. `scripts/format-sdcard.sh` — MBR FAT32 + raw swap card setup.
+  `build/xpacks` at pinned commits (until 30 December 2026 it also applied
+  `patches/`, now history: `patches.md`), and is safe to rerun. `scripts/format-sdcard.sh` — MBR FAT32 + raw swap card setup.
 - `docs/figures/make-figures.py`, `make-app-workflow*.py` — generate SVG/PNG
   diagrams; `docs/build-pdf.sh` builds the PDF documentation bundle.
 
@@ -314,9 +314,9 @@ the single unwinder).
   automatically if missing. `CMakeLists.txt` rejects a compiler whose path
   is not `<project>/xpacks/.bin/`.
 - `scripts/clone-deps.sh` clones into `build/xpacks/`:
-  - `@micro-os-plus/micro-os-plus-iii` (branch `smp-2026-11-27`) plus the
-    eight patches in `patches/micro-os-plus-iii/` (and one in
-    `patches/micro-os-plus-iii-riscv/`)
+  - `@micro-os-plus/micro-os-plus-iii` (branch `smp-2026-11-27`), at a
+    commit that holds the eight patches of `patches/micro-os-plus-iii/` (and
+    the port, those of `patches/micro-os-plus-iii-riscv/`; since 30 December 2026 they are on the dan-maio branches and no longer applied: `patches.md`)
   - `@micro-os-plus/micro-os-plus-iii-cortexm` (`smp`)
   - `@micro-os-plus/micro-os-plus-iii-devices-rp2xxx` (`smp`)
   - `@micro-os-plus/micro-os-plus-iii-riscv` (`smp`)

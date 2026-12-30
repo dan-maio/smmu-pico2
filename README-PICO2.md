@@ -490,7 +490,7 @@ RP2350B (16 MB) with both profiles: `mux.py --test` 19 pass and
   `vram_bss`/vtest, lean `PICO2_NO_PSRAM` boot path, profile-aware
   title/README/flash strings and `flash_put` data files.
 - `patches/SCL-shared-new/0007-reloc-streamed-split-set.patch` — SCL streamed
-  loader patch applied by `scripts/clone-deps.sh`.
+  loader patch (now SCL commit `4605693`, pinned by `scripts/clone-deps.sh`).
 - `cmake/guest-apps.cmake`, `cmake/gen-lib-loc.py` — build the 64 `APPS=all`
   files (built-ins, `mat`/`smp_mat_*` solvers, `shm_cpp`, shared-library
   fixtures and test apps for both ISAs), `TLB_LIB_FIXED_BASE` app define and
