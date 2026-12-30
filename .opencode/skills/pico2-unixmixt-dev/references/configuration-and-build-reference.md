@@ -10,6 +10,7 @@ If code/config changes, update both this file and the corresponding docs.
   - `@xpack-dev-tools/arm-none-eabi-gcc` `15.2.1-1.1.1`
   - `@xpack-dev-tools/riscv-none-elf-gcc` `15.2.0-1.1`
   - `@xpack-dev-tools/openocd` `0.12.0-7.1`
+  - `@xpack-dev-tools/cmake` `3.31.9-1.1`, `@xpack-dev-tools/ninja-build` `1.13.1-1.1`
 - `CMakeLists.txt` requires `CMAKE_C_COMPILER` under the project's
   `xpacks/.bin/`; `shell.sh` runs `xpm install` if `xpacks/.bin` lacks a
   compiler/OpenOCD.

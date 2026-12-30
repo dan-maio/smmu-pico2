@@ -309,6 +309,7 @@ the single unwinder).
   - `@xpack-dev-tools/arm-none-eabi-gcc` `15.2.1-1.1.1`
   - `@xpack-dev-tools/riscv-none-elf-gcc` `15.2.0-1.1`
   - `@xpack-dev-tools/openocd` `0.12.0-7.1`
+  - `@xpack-dev-tools/cmake` `3.31.9-1.1`, `@xpack-dev-tools/ninja-build` `1.13.1-1.1`
 - `xpm install` links these into `xpacks/.bin/`. `shell.sh` does this
   automatically if missing. `CMakeLists.txt` rejects a compiler whose path
   is not `<project>/xpacks/.bin/`.
